@@ -121,8 +121,9 @@ Envelope (both directions):
 | `device.status` | server → user | `{deviceId, online, lastSeenAt}` |
 | `device.revoked` | server → device | `{}` (agent wipes credential, returns to pairing) |
 | `device.permissions` | server → device | `{userId, permissions, unattendedAccess}` |
-| `telemetry.subscribe` / `telemetry.unsubscribe` | user → server | `{deviceId}` |
-| `telemetry.sample` | device → server → subscribed users | `TelemetrySample` |
+| `telemetry.subscribe` / `telemetry.unsubscribe` | user → server | `{deviceId}` (requires owner + `MONITOR`; else `error` `PERMISSION_DENIED`) |
+| `telemetry.subscribe` / `telemetry.unsubscribe` | server → device | `{deviceId}` — sent when the first subscriber joins / the last one leaves (and on device connect if subscribers exist); the agent switches between the 2 s and 60 s sampling intervals |
+| `telemetry.sample` | device → server → subscribed users | `TelemetrySample` (the server overwrites `deviceId` with the authenticated device) |
 | `session.request` | server → device | `{sessionId, userId, kind, connectionMethod, permissions, iceServers}` |
 | `session.accept` / `session.reject` | device → server | `{sessionId, reason?}` |
 | `session.accepted` | server → user | `{sessionId, iceServers}` |
