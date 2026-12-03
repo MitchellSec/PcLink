@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibTfm)</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Management" Version="10.0.15" />
+    <PackageReference Include="Vortice.DXGI" Version="3.8.3" />
+    <!-- MPL-2.0 (file-level copyleft; used unmodified as a library). Requires elevation for most sensors. -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PCLink.Core\PCLink.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,48 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace PCLink.Core.Protocol;
+
+/// <summary>CommandDto as delivered by <c>command.execute</c>.</summary>
+public sealed class CommandDto
+{
+    public string Id { get; set; } = "";
+    public string? DeviceId { get; set; }
+    /// <summary>Raw type string; parsed through the allow-list by the validator (unknown types are rejected, not crashed on).</summary>
+    public string Type { get; set; } = "";
+    public JsonElement Params { get; set; }
+    public CommandStatus? Status { get; set; }
+    public DateTimeOffset? CreatedAt { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+}
+
+public sealed class CommandUpdatePayload
+{
+    public string CommandId { get; set; } = "";
+    public CommandStatus Status { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Result { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Error { get; set; }
+}
+
+// ---- params ----
+public sealed record PowerDelayParams(int? DelaySeconds);
+public sealed record WakeOnLanParams(string? RelayDeviceId, List<string>? MacAddresses, string? MacAddress);
+public sealed record ProcessKillParams(int Pid, string Name);
+public sealed record AppLaunchParams(string AppId);
+public sealed record MediaKeyParams(MediaKey Key);
+public sealed record MediaSetVolumeParams(int Level);
+public sealed record ScreenshotParams(int MonitorIndex);
+
+// ---- results ----
+public sealed record EmptyResult;
+public sealed record WakeOnLanResult(bool Sent);
+public sealed record ProcessInfoDto(int Pid, string Name, double? CpuPercent, long? MemoryBytes, string Status, bool Protected);
+public sealed record ProcessListResult(List<ProcessInfoDto> Processes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Truncated = false);
+public sealed record AppInfoDto(string AppId, string Name);
+public sealed record AppListResult(List<AppInfoDto> Apps);
+public sealed record AppLaunchResult(int? Pid);
+public sealed record MediaInfoResult(string? Title, string? Artist, string? App, bool Playing, int? Volume, bool? Muted, List<string> OutputDevices);
+public sealed record ScreenshotResult(string Mime, string DataBase64, int Width, int Height);
+public sealed record MonitorDto(int Index, string Name, int Width, int Height, bool Primary);
+public sealed record MonitorListResult(List<MonitorDto> Monitors);

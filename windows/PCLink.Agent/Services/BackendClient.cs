@@ -1,0 +1,80 @@
+using System.Net;
+using System.Net.Http.Json;
+using PCLink.Core.Protocol;
+
+namespace PCLink.Agent.Services;
+
+public sealed class BackendException(HttpStatusCode status, string? code, string message) : Exception(message)
+{
+    public HttpStatusCode Status { get; } = status;
+    public string? Code { get; } = code;
+}
+
+/// <summary>REST client for the device-side endpoints of PROTOCOL.md.</summary>
+public sealed class BackendClient(HttpClient http, AgentConfigStore config)
+{
+    public const string AgentVersion = "0.1.0";
+
+    public Uri ApiBase
+    {
+        get
+        {
+            var b = ValidateBackendUrl(config.Current);
+            return new Uri(b.ToString().TrimEnd('/') + "/api/v1/");
+        }
+    }
+
+    /// <summary>Plain HTTP is only accepted for loopback (development); everything else must be HTTPS.</summary>
+    public static Uri ValidateBackendUrl(PCLink.Core.Config.AgentConfig cfg)
+    {
+        if (!Uri.TryCreate(cfg.BackendUrl, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttps && u.Scheme != Uri.UriSchemeHttp))
+            throw new InvalidOperationException("backendUrl in agent.json is not a valid http(s) URL.");
+        if (u.Scheme == Uri.UriSchemeHttp && !u.IsLoopback)
+            throw new InvalidOperationException("backendUrl must use HTTPS (plain HTTP is only allowed for localhost).");
+        return u;
+    }
+
+    public Uri WebSocketUri(string ticket)
+    {
+        var b = ValidateBackendUrl(config.Current);
+        var ub = new UriBuilder(b) { Scheme = b.Scheme == Uri.UriSchemeHttps ? "wss" : "ws" };
+        ub.Path = ub.Path.TrimEnd('/') + "/ws";
+        ub.Query = "ticket=" + Uri.EscapeDataString(ticket);
+        return ub.Uri;
+    }
+
+    public Task<PairingCodeResponse> CreatePairingCodeAsync(PairingCodeRequest req, CancellationToken ct) =>
+        SendAsync<PairingCodeResponse>(HttpMethod.Post, "pairing/codes", req, null, null, ct);
+
+    public Task<PairingStatusResponse> GetPairingStatusAsync(string pairingId, string pollSecret, CancellationToken ct) =>
+        SendAsync<PairingStatusResponse>(HttpMethod.Get, $"pairing/codes/{Uri.EscapeDataString(pairingId)}/status", null, null,
+            ("X-Pairing-Secret", pollSecret), ct);
+
+    public Task<DeviceChallengeResponse> ChallengeAsync(string deviceId, CancellationToken ct) =>
+        SendAsync<DeviceChallengeResponse>(HttpMethod.Post, "devices/auth/challenge", new DeviceChallengeRequest(deviceId), null, null, ct);
+
+    public Task<DeviceTokenResponse> TokenAsync(DeviceTokenRequest req, CancellationToken ct) =>
+        SendAsync<DeviceTokenResponse>(HttpMethod.Post, "devices/auth/token", req, null, null, ct);
+
+    public Task<WsTicketResponse> WsTicketAsync(string deviceToken, CancellationToken ct) =>
+        SendAsync<WsTicketResponse>(HttpMethod.Post, "ws/ticket", null, deviceToken, null, ct);
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, string? bearer, (string, string)? header, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(method, new Uri(ApiBase, path));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        if (bearer is not null) req.Headers.Authorization = new("Bearer", bearer);
+        if (header is { } h) req.Headers.TryAddWithoutValidation(h.Item1, h.Item2);
+        if (body is not null) req.Content = JsonContent.Create(body, body.GetType(), options: PcLinkJson.Options);
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode)
+        {
+            ProblemDetailsDto? pd = null;
+            try { pd = await resp.Content.ReadFromJsonAsync<ProblemDetailsDto>(PcLinkJson.Options, ct).ConfigureAwait(false); }
+            catch (Exception) { /* non-JSON error body */ }
+            throw new BackendException(resp.StatusCode, pd?.Code, $"{method} /api/v1/{path.Split('/')[0]}… failed: {(int)resp.StatusCode} {pd?.Code} {pd?.Detail ?? pd?.Title}".Trim());
+        }
+        return await resp.Content.ReadFromJsonAsync<T>(PcLinkJson.Options, ct).ConfigureAwait(false)
+               ?? throw new BackendException(resp.StatusCode, null, "Empty response body.");
+    }
+}

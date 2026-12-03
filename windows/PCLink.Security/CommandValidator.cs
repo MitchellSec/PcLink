@@ -1,0 +1,147 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using PCLink.Core.Protocol;
+
+namespace PCLink.Security;
+
+public sealed record CommandValidation(bool Ok, CommandType? Type, string? ErrorCode, string? Error)
+{
+    public static CommandValidation Success(CommandType t) => new(true, t, null, null);
+    public static CommandValidation Fail(string code, string message, CommandType? t = null) => new(false, t, code, message);
+}
+
+/// <summary>
+/// Agent-side re-validation of a <c>command.execute</c>: type allow-list, strict params schema, 60 s expiry,
+/// replay cache by command id, and (optionally) the locally known permission snapshot.
+/// </summary>
+public sealed partial class CommandValidator
+{
+    public static readonly TimeSpan MaxAge = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
+    private readonly ReplayCache _replay = new(TimeSpan.FromMinutes(10));
+
+    private static readonly Dictionary<CommandType, string[]> AllowedParams = new()
+    {
+        [CommandType.PowerShutdown] = ["delaySeconds"],
+        [CommandType.PowerRestart] = ["delaySeconds"],
+        [CommandType.PowerSleep] = [],
+        [CommandType.PowerLock] = [],
+        // macAddresses/macAddress are filled in by the backend when it routes the command to the relay PC.
+        [CommandType.WakeOnLan] = ["relayDeviceId", "macAddresses", "macAddress"],
+        [CommandType.ProcessList] = [],
+        [CommandType.ProcessKill] = ["pid", "name"],
+        [CommandType.AppList] = [],
+        [CommandType.AppLaunch] = ["appId"],
+        [CommandType.MediaKey] = ["key"],
+        [CommandType.MediaSetVolume] = ["level"],
+        [CommandType.MediaInfo] = [],
+        [CommandType.Screenshot] = ["monitorIndex"],
+        [CommandType.MonitorList] = [],
+    };
+
+    public static bool TryParseType(string? raw, out CommandType type)
+    {
+        type = default;
+        if (string.IsNullOrEmpty(raw)) return false;
+        try { type = JsonSerializer.Deserialize<CommandType>(JsonSerializer.Serialize(raw), PcLinkJson.Options); return true; }
+        catch (JsonException) { return false; }
+    }
+
+    /// <param name="grantedPermissions">Locally known permissions, or null when the backend has not sent a snapshot.</param>
+    public CommandValidation Validate(CommandDto cmd, DateTimeOffset now, IReadOnlySet<Permission>? grantedPermissions = null)
+    {
+        if (!Guid.TryParse(cmd.Id, out _)) return CommandValidation.Fail(ErrorCodes.ValidationFailed, "Command id must be a UUID.");
+        if (!TryParseType(cmd.Type, out var type)) return CommandValidation.Fail(ErrorCodes.ValidationFailed, $"Unknown command type '{Truncate(cmd.Type)}'.");
+
+        if (cmd.CreatedAt is null && cmd.ExpiresAt is null) return CommandValidation.Fail(ErrorCodes.ValidationFailed, "Command has no timestamps.", type);
+        if (cmd.ExpiresAt is { } exp && now > exp) return CommandValidation.Fail("EXPIRED", "Command expired.", type);
+        if (cmd.CreatedAt is { } created)
+        {
+            if (now - created > MaxAge) return CommandValidation.Fail("EXPIRED", "Command older than 60 s.", type);
+            if (created - now > ClockSkew) return CommandValidation.Fail(ErrorCodes.ValidationFailed, "Command timestamp is in the future.", type);
+        }
+        if (cmd.ExpiresAt is { } e2 && e2 - now > MaxAge + ClockSkew) return CommandValidation.Fail(ErrorCodes.ValidationFailed, "Command expiry exceeds 60 s.", type);
+
+        var paramError = ValidateParams(type, cmd.Params);
+        if (paramError is not null) return CommandValidation.Fail(ErrorCodes.ValidationFailed, paramError, type);
+
+        if (grantedPermissions is not null && !grantedPermissions.Contains(CommandPermissions.Required(type)))
+            return CommandValidation.Fail(ErrorCodes.PermissionDenied, $"Permission {CommandPermissions.Required(type)} not granted.", type);
+
+        // Replay check last so a rejected-but-valid id can't be used to poison the cache.
+        if (!_replay.TryAdd(cmd.Id, now)) return CommandValidation.Fail(ErrorCodes.ReplayDetected, "Command id already processed.", type);
+        return CommandValidation.Success(type);
+    }
+
+    public static string? ValidateParams(CommandType type, JsonElement p)
+    {
+        if (p.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            p = JsonDocument.Parse("{}").RootElement;
+        if (p.ValueKind != JsonValueKind.Object) return "params must be an object.";
+        var allowed = AllowedParams[type];
+        foreach (var prop in p.EnumerateObject())
+            if (!allowed.Contains(prop.Name)) return $"Unexpected parameter '{Truncate(prop.Name)}'.";
+
+        switch (type)
+        {
+            case CommandType.PowerShutdown or CommandType.PowerRestart:
+                if (p.TryGetProperty("delaySeconds", out var d) && d.ValueKind != JsonValueKind.Null && !IsIntInRange(d, 0, 600))
+                    return "delaySeconds must be an integer 0..600.";
+                break;
+            case CommandType.WakeOnLan:
+                if (p.TryGetProperty("relayDeviceId", out var r) && r.ValueKind != JsonValueKind.Null &&
+                    (r.ValueKind != JsonValueKind.String || !Guid.TryParse(r.GetString(), out _)))
+                    return "relayDeviceId must be a UUID.";
+                var macs = new List<string>();
+                if (p.TryGetProperty("macAddress", out var m) && m.ValueKind != JsonValueKind.Null)
+                {
+                    if (m.ValueKind != JsonValueKind.String) return "macAddress must be a string.";
+                    macs.Add(m.GetString()!);
+                }
+                if (p.TryGetProperty("macAddresses", out var ms) && ms.ValueKind != JsonValueKind.Null)
+                {
+                    if (ms.ValueKind != JsonValueKind.Array || ms.GetArrayLength() > 16) return "macAddresses must be an array (max 16).";
+                    foreach (var x in ms.EnumerateArray())
+                    {
+                        if (x.ValueKind != JsonValueKind.String) return "macAddresses must contain strings.";
+                        macs.Add(x.GetString()!);
+                    }
+                }
+                if (macs.Any(x => !MacRegex().IsMatch(x))) return "Invalid MAC address.";
+                break;
+            case CommandType.ProcessKill:
+                if (!p.TryGetProperty("pid", out var pid) || !IsIntInRange(pid, 1, int.MaxValue)) return "pid must be a positive integer.";
+                if (!p.TryGetProperty("name", out var n) || n.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(n.GetString()) || n.GetString()!.Length > 260)
+                    return "name is required (max 260 chars).";
+                break;
+            case CommandType.AppLaunch:
+                if (!p.TryGetProperty("appId", out var a) || a.ValueKind != JsonValueKind.String || !AppIdRegex().IsMatch(a.GetString()!))
+                    return "appId is invalid.";
+                break;
+            case CommandType.MediaKey:
+                if (!p.TryGetProperty("key", out var k) || k.ValueKind != JsonValueKind.String) return "key is required.";
+                try { JsonSerializer.Deserialize<MediaKey>(k.GetRawText(), PcLinkJson.Options); }
+                catch (JsonException) { return "key is not a supported media key."; }
+                break;
+            case CommandType.MediaSetVolume:
+                if (!p.TryGetProperty("level", out var l) || !IsIntInRange(l, 0, 100)) return "level must be an integer 0..100.";
+                break;
+            case CommandType.Screenshot:
+                if (!p.TryGetProperty("monitorIndex", out var mi) || !IsIntInRange(mi, 0, 31)) return "monitorIndex must be an integer 0..31.";
+                break;
+        }
+        return null;
+    }
+
+    private static bool IsIntInRange(JsonElement e, long min, long max) =>
+        e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var v) && v >= min && v <= max;
+
+    private static string Truncate(string? s) => s is null ? "" : s.Length <= 64 ? s : s[..64];
+
+    [GeneratedRegex("^[0-9A-Fa-f]{2}([-:]?[0-9A-Fa-f]{2}){5}$")]
+    private static partial Regex MacRegex();
+
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,128}$")]
+    private static partial Regex AppIdRegex();
+}

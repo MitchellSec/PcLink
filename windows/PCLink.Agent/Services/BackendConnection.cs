@@ -1,0 +1,229 @@
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using PCLink.Core.Ipc;
+using PCLink.Core.Protocol;
+using PCLink.Hardware;
+
+namespace PCLink.Agent.Services;
+
+/// <summary>
+/// Agent lifecycle against the backend: pairing (when there is no device id), device authentication,
+/// the WebSocket connection with reconnect/backoff, and live telemetry at the adaptive cadence.
+/// Session signaling and commands are handled in later stages; unknown message types are ignored.
+/// </summary>
+public sealed class BackendConnection(
+    AgentConfigStore config,
+    AgentState state,
+    BackendClient backend,
+    DeviceIdentity identity,
+    DeviceTokenProvider tokens,
+    HardwareCollector hardware,
+    ILogger<BackendConnection> log) : BackgroundService
+{
+    private const string RemoteWatcher = "remote";
+    private static readonly TimeSpan PairingPoll = TimeSpan.FromSeconds(3);
+
+    private readonly AdaptiveInterval _interval = new(
+        TimeSpan.FromSeconds(Math.Max(1, config.Current.TelemetryActiveIntervalSeconds)),
+        TimeSpan.FromSeconds(Math.Max(10, config.Current.TelemetryIdleIntervalSeconds)));
+
+    internal AdaptiveInterval Interval => _interval;
+    internal const string RemoteWatcherName = RemoteWatcher;
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        int attempt = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (config.Current.DeviceId is null)
+                {
+                    await PairAsync(ct).ConfigureAwait(false);
+                    attempt = 0;
+                    continue;
+                }
+                bool opened = await RunConnectionAsync(ct).ConfigureAwait(false);
+                if (opened) attempt = 0;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (BackendException ex) when (ex.Status == HttpStatusCode.Unauthorized && config.Current.DeviceId is not null)
+            {
+                // The backend no longer accepts this credential (device removed while we were offline).
+                log.LogWarning("Device credential rejected by the backend; returning to pairing.");
+                ResetToUnpaired();
+                continue;
+            }
+            catch (Exception ex)
+            {
+                state.ConnectionState = ConnectionStates.Error;
+                state.SetError(ex.Message);
+                log.LogWarning("Backend connection failed: {Message}", ex.Message);
+            }
+            state.ConnectionState = config.Current.DeviceId is null ? ConnectionStates.NotPaired : ConnectionStates.Disconnected;
+            await Task.Delay(Backoff(attempt++), ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>1 s, 2 s, 4 s … capped at 60 s, with ±20 % jitter.</summary>
+    internal static TimeSpan Backoff(int attempt)
+    {
+        double baseSeconds = Math.Min(60, Math.Pow(2, Math.Min(attempt, 6)));
+        double jitter = 0.8 + Random.Shared.NextDouble() * 0.4;
+        return TimeSpan.FromSeconds(baseSeconds * jitter);
+    }
+
+    private async Task PairAsync(CancellationToken ct)
+    {
+        state.ConnectionState = ConnectionStates.Pairing;
+        var info = hardware.GetDeviceInfo(BackendClient.AgentVersion);
+        var code = await backend.CreatePairingCodeAsync(new PairingCodeRequest(identity.PublicKeySpkiBase64, info), ct).ConfigureAwait(false);
+        state.Fingerprint = code.Fingerprint;
+        state.Pairing = new PairingInfoDto(code.Code, code.Fingerprint,
+            $"pclink://pair?code={Uri.EscapeDataString(code.Code)}&fp={Uri.EscapeDataString(code.Fingerprint)}", code.ExpiresAt);
+        // The Desktop app reads the code over IPC. The log line helps headless setups; the log folder is
+        // admin-only and the code is useless without a logged-in owner confirming it within 5 minutes.
+        log.LogInformation("Pairing code {Code} (fingerprint {Fingerprint}) valid until {Expires:u}", code.Code, code.Fingerprint, code.ExpiresAt);
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(PairingPoll, ct).ConfigureAwait(false);
+                var st = await backend.GetPairingStatusAsync(code.PairingId, code.PollSecret, ct).ConfigureAwait(false);
+                switch (st.Status)
+                {
+                    case PairingStatus.Confirmed when st.DeviceId is not null:
+                        config.Update(c => c.DeviceId = st.DeviceId);
+                        tokens.Invalidate();
+                        log.LogInformation("Paired as device {DeviceId}", st.DeviceId);
+                        return;
+                    case PairingStatus.Expired:
+                    case PairingStatus.Locked:
+                        log.LogInformation("Pairing code {Status}; issuing a new one", st.Status);
+                        return;
+                }
+            }
+        }
+        finally { state.Pairing = null; }
+    }
+
+    /// <returns>true when the socket opened (resets backoff).</returns>
+    private async Task<bool> RunConnectionAsync(CancellationToken ct)
+    {
+        state.ConnectionState = ConnectionStates.Connecting;
+        string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
+        var ticket = await backend.WsTicketAsync(token, ct).ConfigureAwait(false);
+        using var ws = new ClientWebSocket();
+        ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+        ws.Options.SetRequestHeader("X-Client", "windows/" + BackendClient.AgentVersion);
+        await ws.ConnectAsync(backend.WebSocketUri(ticket.Ticket), ct).ConfigureAwait(false);
+        state.ConnectionState = ConnectionStates.Connected;
+        state.SetError(null);
+        log.LogInformation("Connected to backend");
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var sendLock = new SemaphoreSlim(1, 1);
+        Task telemetry = TelemetryLoopAsync(ws, sendLock, linked.Token);
+        try
+        {
+            await ReceiveLoopAsync(ws, linked.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _interval.RemoveWatcher(RemoteWatcher);
+            await linked.CancelAsync().ConfigureAwait(false);
+            try { await telemetry.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        }
+        return true;
+    }
+
+    private async Task ReceiveLoopAsync(ClientWebSocket ws, CancellationToken ct)
+    {
+        var buffer = new byte[8 * 1024];
+        using var message = new MemoryStream();
+        while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+        {
+            var r = await ws.ReceiveAsync(buffer, ct).ConfigureAwait(false);
+            if (r.MessageType == WebSocketMessageType.Close) return;
+            message.Write(buffer, 0, r.Count);
+            if (message.Length > WsEnvelope.MaxMessageBytes)
+            {
+                await ws.CloseAsync(WebSocketCloseStatus.MessageTooBig, null, ct).ConfigureAwait(false);
+                return;
+            }
+            if (!r.EndOfMessage) continue;
+            WsEnvelope? env = null;
+            try { env = PcLinkJson.Deserialize<WsEnvelope>(message.ToArray()); }
+            catch (JsonException) { log.LogDebug("Ignoring malformed message"); }
+            message.SetLength(0);
+            if (env is not null) Handle(env);
+        }
+    }
+
+    /// <summary>Handles one inbound message. A malformed payload is logged and dropped, never allowed to tear down the socket.</summary>
+    internal void Handle(WsEnvelope env)
+    {
+        try { HandleCore(env); }
+        catch (JsonException) { log.LogDebug("Ignoring {Type} with a malformed payload", env.Type); }
+    }
+
+    private void HandleCore(WsEnvelope env)
+    {
+        switch (env.Type)
+        {
+            case WsTypes.TelemetrySubscribe:
+                _interval.SetWatcher(RemoteWatcher);
+                break;
+            case WsTypes.TelemetryUnsubscribe:
+                _interval.RemoveWatcher(RemoteWatcher);
+                break;
+            case WsTypes.DevicePermissions:
+                if (env.PayloadAs<DevicePermissionsPayload>() is { } perms)
+                    config.Update(c =>
+                    {
+                        c.Permissions.RemoveAll(p => p.UserId == perms.UserId);
+                        c.Permissions.Add(perms);
+                    });
+                break;
+            case WsTypes.DeviceRevoked:
+                log.LogWarning("This PC was removed from its owner's account; returning to pairing.");
+                ResetToUnpaired();
+                break;
+            case WsTypes.Error:
+                if (env.PayloadAs<ErrorPayload>() is { } err) log.LogDebug("Backend error {Code}: {Message}", err.Code, err.Message);
+                break;
+        }
+    }
+
+    private async Task TelemetryLoopAsync(ClientWebSocket ws, SemaphoreSlim sendLock, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+        {
+            var sample = hardware.Collect(config.Current.DeviceId);
+            state.LatestSample = sample;
+            state.SensorsAvailable = hardware.SensorsAvailable;
+            // Live samples only matter to watchers; when nobody watches, the idle tick keeps lastSeen fresh.
+            var env = WsEnvelope.Create(WsTypes.TelemetrySample, sample, config.Current.DeviceId);
+            byte[] bytes = PcLinkJson.SerializeToUtf8(env);
+            if (bytes.Length <= WsEnvelope.MaxMessageBytes)
+            {
+                await sendLock.WaitAsync(ct).ConfigureAwait(false);
+                try { await ws.SendAsync(bytes, WebSocketMessageType.Text, true, ct).ConfigureAwait(false); }
+                finally { sendLock.Release(); }
+            }
+            await _interval.WaitAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    private void ResetToUnpaired()
+    {
+        tokens.Invalidate();
+        identity.Reset();
+        config.Update(c => { c.DeviceId = null; c.Permissions.Clear(); });
+        state.ConnectionState = ConnectionStates.NotPaired;
+    }
+}
