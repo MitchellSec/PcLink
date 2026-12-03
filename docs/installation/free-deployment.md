@@ -7,7 +7,7 @@
 | Piece | Needs | Free options |
 |---|---|---|
 | Backend (REST + **persistent WebSocket**) | always-on process, ~512 MB RAM | Oracle Cloud Always Free VM · your own always-on PC / Raspberry Pi / NAS (via Tailscale or a tunnel) |
-| PostgreSQL | small DB (< 1 GB) | same VM (Docker) · Neon Free (1 GB/project, 100 CU-h/month, scales to zero after 5 min idle) |
+| PostgreSQL | small DB (< 1 GB) | same VM (Docker) · Neon Free (1 GB/project, 100 CU-h/month, scales to zero after 5 min idle) · Supabase Free (see supabase.md; use the dedicated `pclink` schema) |
 | TURN (coturn) | public IP + UDP ports | same Oracle VM · skip it entirely when using Tailscale |
 | Website | static hosting | Vercel Hobby (personal, non-commercial) |
 | Push notifications | FCM | Firebase Cloud Messaging (no cost) |

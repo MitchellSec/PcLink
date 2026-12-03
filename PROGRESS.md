@@ -56,6 +56,12 @@ _Last updated: 2026-12-03._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ⏳ verify-email / reset-password pages (needs the backend's public URL).
 
+### Database — Supabase project `pclink` (ref `gkxhmftcrhachaqgsmyc`, sa-east-1, free)
+* ✅ Dedicated schema `pclink` (not exposed by the Data API; anon/authenticated revoked). V1 migration verified on
+  its PostgreSQL 17 in a rolled-back transaction; security advisor clean. Setup: [docs/installation/supabase.md](docs/installation/supabase.md).
+* ⏳ Backend not connected yet: needs the DB password (reset in the dashboard, kept out of git) and a host for the backend.
+* The previous Supabase project "cursor" was paused on request (2026-12-03).
+
 ### Windows developer preview (`scripts/package-windows-preview.ps1`)
 * ✅ Self-contained agent zip (43 MB) + `install-service.ps1` / `uninstall-service.ps1` + README, SHA-256 and manifest.
   No installer/Desktop/tray yet; labelled "developer preview" everywhere.
@@ -90,5 +96,5 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
 2. Windows: named-pipe IPC server + Desktop app (show pairing code/QR, pause remote access), tray indicator.
 3. Android: app module + auth/devices/home features (pairing via QR/code, live dashboard). Needs Android SDK.
 4. Stage 4: sessions, signaling relay, TURN credentials.
-5. Host a backend (the downloadable agent needs one) and add verify-email/reset-password pages to the website.
+5. Host a backend on an always-on host pointing at Supabase (the downloadable agent needs one) and add verify-email/reset-password pages to the website.
 6. CI: `.github/workflows/windows.yml` calls `scripts/build-installer.ps1`, which does not exist yet (Inno Setup installer).
