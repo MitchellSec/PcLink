@@ -32,3 +32,6 @@ class IO {
 if (!('IntersectionObserver' in window)) {
   Object.defineProperty(window, 'IntersectionObserver', { writable: true, value: IO });
 }
+
+// jsdom does not implement scrolling.
+window.scrollTo = () => {};

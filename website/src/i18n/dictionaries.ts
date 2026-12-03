@@ -5,7 +5,7 @@ const en = {
   meta: {
     title: 'PC Link: your Windows PC, from your Android phone',
     description:
-      'Open-source app to see, control and look after your own Windows PCs from Android. Peer-to-peer, self-hostable, free to run.',
+      'App to see, control and look after your own Windows PCs from Android. Peer-to-peer, self-hostable, free to run.',
   },
   common: {
     skipToContent: 'Skip to content',
@@ -34,7 +34,7 @@ const en = {
     privacy: 'Privacy',
   },
   footer: {
-    tagline: 'Open source under the MIT license. Built for your own PCs only.',
+    tagline: 'MIT license. Built for your own PCs only.',
     project: 'Project',
     legal: 'Legal',
     license: 'MIT license',
@@ -46,9 +46,9 @@ const en = {
     title: 'Your Windows PC, one tap away on Android.',
     lead:
       'See the screen, move files, check temperatures, put it to sleep, or stream a game. PC Link connects your phone straight to your own PC, with nothing hidden from whoever sits in front of it.',
-    facts: ['Open source, MIT', 'Peer-to-peer first', 'Self-hostable backend', 'English and Português'],
+    facts: ['MIT license', 'Peer-to-peer first', 'Self-hostable backend', 'English and Português'],
     status:
-      'PC Link is in active development. Downloads appear here as soon as a release is published.',
+      'PC Link is in active development. A Windows developer preview is available on the Downloads page.',
     connectTitle: 'From pairing to the first frame',
     connectLead: 'Three steps, the same on Wi-Fi at home or on mobile data across town.',
     steps: [
@@ -82,8 +82,8 @@ const en = {
       { title: 'Honest numbers', body: 'Telemetry is real or marked Unavailable. Nothing is estimated to fill a gap.' },
       { title: 'Free to run', body: 'No paid service is required. Run the backend on a free VM, a Raspberry Pi, or the PC itself.' },
     ],
-    ctaTitle: 'Ready when the first release is',
-    ctaBody: 'Builds are published on GitHub Releases with SHA-256 checksums. The Downloads page reads them directly.',
+    ctaTitle: 'Try the Windows developer preview',
+    ctaBody: 'Every build is listed with its SHA-256 checksum. The preview pairs with a backend you run and sends real hardware telemetry.',
     ctaButton: 'Go to Downloads',
   },
   demo: {
@@ -175,14 +175,22 @@ const en = {
   },
   downloads: {
     title: 'Downloads',
-    lead: 'Official builds come from GitHub Releases. Verify the checksum before installing.',
+    lead: 'Official builds of PC Link. Verify the checksum before installing.',
     loading: 'Loading the latest release',
     latest: 'Latest release',
     publishedOn: 'Published {date}',
     android: 'Android',
     androidHint: 'APK for Android 8.0 and later. Allow installs from this source when asked.',
+    androidNotYet: 'The Android app is not available yet.',
     windows: 'Windows',
-    windowsHint: 'Installer for Windows 10 and 11 (x64). Installs the agent service and the desktop app.',
+    windowsHint: 'Zip for Windows 10 and 11 (x64): the agent plus install and uninstall scripts. No .NET installation needed.',
+    previewBadge: 'Developer preview',
+    previewTitle: 'This is an early build',
+    previewBody: [
+      'Only the Windows agent is included: it pairs with a PC Link backend and sends real hardware telemetry. There is no desktop app, tray icon or remote desktop yet.',
+      'You need your own PC Link backend (there is no public one). See the self-hosting guide in the docs.',
+    ],
+    previewDocs: 'Read the installation guide',
     download: 'Download {name}',
     size: '{size}',
     notInRelease: 'Not included in this release.',
@@ -196,10 +204,10 @@ const en = {
     allReleases: 'All releases on GitHub',
     emptyTitle: 'No releases published yet',
     emptyBody:
-      'PC Link is still being built. When the first version is tagged, its APK and installer will be listed here automatically.',
+      'PC Link is still being built. New builds will be listed here as soon as they are published.',
     emptyAction: 'Follow progress on GitHub',
     errorTitle: 'Could not load releases',
-    errorBody: 'GitHub did not answer as expected ({reason}). You can try again or open the releases page directly.',
+    errorBody: 'The download list could not be loaded ({reason}). Please try again.',
     errorRateLimit: 'GitHub rate limit reached, try again in a few minutes',
     errorNetwork: 'network error',
     retry: 'Try again',
@@ -218,6 +226,7 @@ const en = {
       'gamer-mode': 'Gamer mode',
       faq: 'FAQ',
       troubleshooting: 'Troubleshooting',
+      'self-hosting': 'Self-hosting the backend',
     },
     notFound: 'This page does not exist. Pick a topic from the list.',
     edit: 'Edit this page on GitHub',
@@ -243,7 +252,7 @@ const en = {
     ],
     contributeLink: 'Open issues',
     sourceTitle: 'Source code',
-    sourceBody: 'Everything, including this website, is on GitHub.',
+    sourceBody: 'Everything, including this website, lives in one repository.',
     sourceLink: 'View the repository',
     notTitle: 'What PC Link is not',
     notBody:
@@ -290,7 +299,7 @@ const en = {
         title: 'Third parties',
         paragraphs: [
           'Firebase Cloud Messaging (Google) delivers notifications if you turn them on. Tailscale is only involved if you install and choose it yourself; PC Link never sees your Tailscale credentials.',
-          'This website is static. It loads fonts from Google Fonts and, on the Downloads page, release information from the GitHub API. It sets no cookies and runs no analytics. Your theme and language choices are kept in your browser’s local storage.',
+          'This website is static. It loads fonts from Google Fonts and, on the Downloads page, a small file listing the available builds from this same site. It sets no cookies and runs no analytics. Your theme and language choices are kept in your browser’s local storage.',
         ],
       },
       {
@@ -318,7 +327,7 @@ const ptBR: Dictionary = {
   meta: {
     title: 'PC Link: seu PC com Windows, no seu celular Android',
     description:
-      'App de código aberto para ver, controlar e cuidar dos seus próprios PCs com Windows pelo Android. Ponto a ponto, auto-hospedável e gratuito.',
+      'App para ver, controlar e cuidar dos seus próprios PCs com Windows pelo Android. Ponto a ponto, auto-hospedável e gratuito.',
   },
   common: {
     skipToContent: 'Pular para o conteúdo',
@@ -347,7 +356,7 @@ const ptBR: Dictionary = {
     privacy: 'Privacidade',
   },
   footer: {
-    tagline: 'Código aberto sob a licença MIT. Feito apenas para os seus próprios PCs.',
+    tagline: 'Licença MIT. Feito apenas para os seus próprios PCs.',
     project: 'Projeto',
     legal: 'Legal',
     license: 'Licença MIT',
@@ -359,9 +368,9 @@ const ptBR: Dictionary = {
     title: 'Seu PC com Windows, a um toque no Android.',
     lead:
       'Veja a tela, mova arquivos, confira temperaturas, coloque para dormir ou jogue pelo streaming. O PC Link liga o celular direto ao seu PC, sem esconder nada de quem está na frente dele.',
-    facts: ['Código aberto, MIT', 'Ponto a ponto primeiro', 'Backend auto-hospedável', 'Português e inglês'],
+    facts: ['Licença MIT', 'Ponto a ponto primeiro', 'Backend auto-hospedável', 'Português e inglês'],
     status:
-      'O PC Link está em desenvolvimento ativo. Os downloads aparecem aqui assim que uma versão for publicada.',
+      'O PC Link está em desenvolvimento ativo. Um preview para desenvolvedores do Windows está na página de Downloads.',
     connectTitle: 'Do pareamento ao primeiro quadro',
     connectLead: 'Três passos, iguais no Wi-Fi de casa ou nos dados móveis do outro lado da cidade.',
     steps: [
@@ -395,8 +404,8 @@ const ptBR: Dictionary = {
       { title: 'Números honestos', body: 'A telemetria é real ou marcada como Indisponível. Nada é estimado para preencher lacunas.' },
       { title: 'Gratuito para usar', body: 'Nenhum serviço pago é necessário. Rode o backend numa VM gratuita, num Raspberry Pi ou no próprio PC.' },
     ],
-    ctaTitle: 'Pronto quando a primeira versão sair',
-    ctaBody: 'As versões são publicadas no GitHub Releases com checksums SHA-256. A página de Downloads lê direto de lá.',
+    ctaTitle: 'Experimente o preview para Windows',
+    ctaBody: 'Cada versão é listada com o checksum SHA-256. O preview pareia com um backend seu e envia telemetria real do hardware.',
     ctaButton: 'Ir para Downloads',
   },
   demo: {
@@ -488,14 +497,22 @@ const ptBR: Dictionary = {
   },
   downloads: {
     title: 'Downloads',
-    lead: 'As versões oficiais vêm do GitHub Releases. Confira o checksum antes de instalar.',
+    lead: 'Versões oficiais do PC Link. Confira o checksum antes de instalar.',
     loading: 'Carregando a versão mais recente',
     latest: 'Versão mais recente',
     publishedOn: 'Publicada em {date}',
     android: 'Android',
     androidHint: 'APK para Android 8.0 ou superior. Permita instalar desta fonte quando for pedido.',
+    androidNotYet: 'O app para Android ainda não está disponível.',
     windows: 'Windows',
-    windowsHint: 'Instalador para Windows 10 e 11 (x64). Instala o serviço do agente e o app de desktop.',
+    windowsHint: 'Zip para Windows 10 e 11 (x64): o agente e scripts para instalar e remover. Não precisa instalar o .NET.',
+    previewBadge: 'Preview para desenvolvedores',
+    previewTitle: 'Esta é uma versão inicial',
+    previewBody: [
+      'Inclui apenas o agente do Windows: ele pareia com um backend do PC Link e envia telemetria real do hardware. Ainda não há app de desktop, ícone na bandeja nem área de trabalho remota.',
+      'Você precisa de um backend do PC Link próprio (não existe um público). Veja o guia de auto-hospedagem na documentação.',
+    ],
+    previewDocs: 'Ler o guia de instalação',
     download: 'Baixar {name}',
     size: '{size}',
     notInRelease: 'Não incluído nesta versão.',
@@ -509,10 +526,10 @@ const ptBR: Dictionary = {
     allReleases: 'Todas as versões no GitHub',
     emptyTitle: 'Nenhuma versão publicada ainda',
     emptyBody:
-      'O PC Link ainda está sendo construído. Quando a primeira versão for marcada, o APK e o instalador aparecerão aqui automaticamente.',
+      'O PC Link ainda está sendo construído. As novas versões aparecerão aqui assim que forem publicadas.',
     emptyAction: 'Acompanhar no GitHub',
     errorTitle: 'Não foi possível carregar as versões',
-    errorBody: 'O GitHub não respondeu como esperado ({reason}). Tente de novo ou abra a página de versões diretamente.',
+    errorBody: 'Não foi possível carregar a lista de downloads ({reason}). Tente de novo.',
     errorRateLimit: 'limite de requisições do GitHub atingido, tente em alguns minutos',
     errorNetwork: 'erro de rede',
     retry: 'Tentar de novo',
@@ -531,6 +548,7 @@ const ptBR: Dictionary = {
       'gamer-mode': 'Modo gamer',
       faq: 'Perguntas frequentes',
       troubleshooting: 'Solução de problemas',
+      'self-hosting': 'Hospedar o backend',
     },
     notFound: 'Esta página não existe. Escolha um tópico da lista.',
     edit: 'Editar esta página no GitHub',
@@ -556,7 +574,7 @@ const ptBR: Dictionary = {
     ],
     contributeLink: 'Issues abertas',
     sourceTitle: 'Código-fonte',
-    sourceBody: 'Tudo, inclusive este site, está no GitHub.',
+    sourceBody: 'Tudo, inclusive este site, fica em um único repositório.',
     sourceLink: 'Ver o repositório',
     notTitle: 'O que o PC Link não é',
     notBody:
@@ -603,7 +621,7 @@ const ptBR: Dictionary = {
         title: 'Terceiros',
         paragraphs: [
           'O Firebase Cloud Messaging (Google) entrega notificações se você ativá-las. O Tailscale só participa se você mesmo instalar e escolher; o PC Link nunca vê suas credenciais do Tailscale.',
-          'Este site é estático. Ele carrega fontes do Google Fonts e, na página de Downloads, informações de versões pela API do GitHub. Não define cookies nem roda ferramentas de análise. Suas escolhas de tema e idioma ficam no armazenamento local do navegador.',
+          'Este site é estático. Ele carrega fontes do Google Fonts e, na página de Downloads, um pequeno arquivo com as versões disponíveis, deste mesmo site. Não define cookies nem roda ferramentas de análise. Suas escolhas de tema e idioma ficam no armazenamento local do navegador.',
         ],
       },
       {

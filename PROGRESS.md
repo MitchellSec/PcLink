@@ -10,7 +10,7 @@ _Last updated: 2026-12-03._
 | Stage | Status | Notes |
 |---|---|---|
 | 0 — Preparation | ✅ | Architecture, protocol v1, security model, agents/skills (commit `1528988`). |
-| 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android modules scaffolded (features empty). Website partial (no pages/entry). |
+| 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android modules scaffolded (features empty). Website live on Vercel with a Windows developer-preview download. |
 | 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. Android and website UI not done. |
 | 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot persistence/history, SessionHost, IPC server, tray, Desktop app not done. |
 | 4–10 | ⏳ | — |
@@ -47,10 +47,28 @@ _Last updated: 2026-12-03._
 * 🟡 core: model, network (RealtimeClient, SessionManager), security, data, designsystem + unit tests (unrun).
 * ⏳ app module sources and all `features/*` (only `build.gradle.kts` exist).
 
-### Website (`website/`) — incomplete
-* 🟡 i18n, theme, config, storage. ⏳ `index.html`, `main.tsx`, pages, components (folders empty).
+### Website (`website/`) — live at https://pclink-gamma.vercel.app (Vercel team Mayck Mitchell, project `pclink`)
+* ✅ Pages: home, features, downloads, docs (bundled from `docs/`), about, privacy, 404; pt-BR + en; light/dark.
+  `npm test`: 32 green (manifest validation incl. off-site URL rejection, downloads states, i18n key parity).
+* ✅ Downloads read `/dl/latest.json` (same site; GitHub links hidden while the repo is private).
+  Deploy: `scripts/deploy-website.ps1` (Vercel CLI login). Binaries are git-ignored.
+* ✅ Polished with /impeccable + /frontend-design: hairline lists instead of card walls, quieter unavailable
+  platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
+* ⏳ verify-email / reset-password pages (needs the backend's public URL).
+
+### Windows developer preview (`scripts/package-windows-preview.ps1`)
+* ✅ Self-contained agent zip (43 MB) + `install-service.ps1` / `uninstall-service.ps1` + README, SHA-256 and manifest.
+  No installer/Desktop/tray yet; labelled "developer preview" everywhere.
 
 ## Manual verifications
+
+### 2026-12-03 — Website + Windows preview download on Vercel
+1. Extracted the zip and started `PCLink.Agent.exe` with a temp `PCLINK_DATA_DIR`: process alive after 8 s
+   (retrying an unreachable backend, as expected).
+2. Production: `/`, `/downloads`, `/docs/installation`, `/features` → 200 (SPA rewrite); `/dl/latest.json` → 200 JSON;
+   `/.env.local` → 404. The zip downloaded from production hashes to the manifest's SHA-256
+   (`0e416608…7731f4`) and is served with `Content-Disposition: attachment`. Security headers (CSP, XFO) present.
+3. Visual check (impeccable shots, 1440 and 390 px, dark): home and downloads; no console errors locally.
 
 ### 2026-12-03 — Stage 2/3 end-to-end on a real Windows 11 PC (Positivo, no admin)
 Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PCLINK_DATA_DIR` in a temp folder.
@@ -71,5 +89,6 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
    PostgreSQL run of the e2e test.
 2. Windows: named-pipe IPC server + Desktop app (show pairing code/QR, pause remote access), tray indicator.
 3. Android: app module + auth/devices/home features (pairing via QR/code, live dashboard). Needs Android SDK.
-4. Website: Vite entry, pages (home, download, docs, verify-email/reset-password).
-5. Stage 4: sessions, signaling relay, TURN credentials.
+4. Stage 4: sessions, signaling relay, TURN credentials.
+5. Host a backend (the downloadable agent needs one) and add verify-email/reset-password pages to the website.
+6. CI: `.github/workflows/windows.yml` calls `scripts/build-installer.ps1`, which does not exist yet (Inno Setup installer).
