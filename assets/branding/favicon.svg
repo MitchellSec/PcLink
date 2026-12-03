@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <style>
+    .i { stroke: #0B1220 } .l { stroke: #0066FF }
+    @media (prefers-color-scheme: dark) { .i { stroke: #F5F7FA } .l { stroke: #3D8BFF } }
+  </style>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g class="i" stroke-width="5">
+      <rect x="4" y="10" width="34" height="24" rx="4"/>
+      <path d="M3 42H41"/>
+      <rect x="45" y="26" width="15" height="30" rx="4"/>
+    </g>
+    <path class="l" d="M24 22L52 41" stroke-width="5.5"/>
+  </g>
+</svg>

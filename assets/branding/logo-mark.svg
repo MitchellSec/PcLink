@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">PC Link</title>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#0B1220" stroke-width="4">
+      <rect x="4" y="10" width="34" height="24" rx="4"/>
+      <path d="M3 41H41"/>
+      <rect x="45" y="26" width="15" height="30" rx="4"/>
+    </g>
+    <path d="M24 22L52 41" stroke="#0066FF" stroke-width="4.5"/>
+  </g>
+</svg>

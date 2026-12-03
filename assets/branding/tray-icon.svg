@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-labelledby="t">
+  <title id="t">PC Link</title>
+  <!-- Simplified 16 px glyph on a 1 px pixel grid. Light ink for the default dark Windows taskbar;
+       swap stroke #F5F7FA for #0B1220 when the system uses a light taskbar. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#F5F7FA" stroke-width="1">
+      <rect x="1.5" y="2.5" width="9" height="7" rx="1.5"/>
+      <path d="M0.5 11.5H11.5"/>
+      <rect x="12.5" y="6.5" width="3" height="8" rx="1"/>
+    </g>
+    <path d="M6 6L14 10.5" stroke="#3D8BFF" stroke-width="1.5"/>
+  </g>
+</svg>

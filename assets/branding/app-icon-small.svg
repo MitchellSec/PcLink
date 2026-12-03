@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-labelledby="t">
+  <title id="t">PC Link</title>
+  <!-- Pixel-fitted variant of app-icon.svg used for the 16 px layers. -->
+  <rect width="16" height="16" rx="3" fill="#111827"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#F5F7FA" stroke-width="1">
+      <rect x="2.5" y="3.5" width="7" height="5" rx="1"/>
+      <path d="M1.5 10.5H10.5"/>
+      <rect x="11.5" y="6.5" width="3" height="6.5" rx="1"/>
+    </g>
+    <path d="M6 6L13 10" stroke="#3D8BFF" stroke-width="1.5"/>
+  </g>
+</svg>
