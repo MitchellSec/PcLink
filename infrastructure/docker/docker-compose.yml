@@ -1,0 +1,80 @@
+# PC Link self-hosted stack: backend + PostgreSQL + coturn.
+# Usage: cp .env.example .env  (fill secrets)  &&  docker compose up -d
+# Put a TLS reverse proxy (Caddy below, optional profile "tls") in front of the backend for HTTPS/WSS.
+name: pclink
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pclink
+      POSTGRES_USER: pclink
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pclink -d pclink"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  backend:
+    build:
+      context: ../../backend
+    image: pclink-backend:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pclink
+      SPRING_DATASOURCE_USERNAME: pclink
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      PCLINK_JWT_SECRET: ${PCLINK_JWT_SECRET:?set PCLINK_JWT_SECRET (>= 32 random bytes, base64)}
+      PCLINK_TURN_SECRET: ${PCLINK_TURN_SECRET:-}
+      PCLINK_TURN_URLS: ${PCLINK_TURN_URLS:-}
+      PCLINK_PUBLIC_BASE_URL: ${PCLINK_PUBLIC_BASE_URL:-http://localhost:8080}
+      PCLINK_CORS_ALLOWED_ORIGINS: ${PCLINK_CORS_ALLOWED_ORIGINS:-}
+      PCLINK_MAIL_HOST: ${PCLINK_MAIL_HOST:-}
+      PCLINK_MAIL_PORT: ${PCLINK_MAIL_PORT:-587}
+      PCLINK_MAIL_USERNAME: ${PCLINK_MAIL_USERNAME:-}
+      PCLINK_MAIL_PASSWORD: ${PCLINK_MAIL_PASSWORD:-}
+      PCLINK_MAIL_FROM: ${PCLINK_MAIL_FROM:-}
+      PCLINK_FCM_CREDENTIALS: ${PCLINK_FCM_CREDENTIALS:-}
+    ports:
+      - "127.0.0.1:8080:8080"   # only exposed locally; publish through the TLS proxy
+    networks: [internal, edge]
+
+  coturn:
+    image: coturn/coturn:4.7-alpine
+    restart: unless-stopped
+    network_mode: host          # TURN needs a large UDP relay port range; host networking avoids NAT-in-NAT
+    volumes:
+      - ../coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    command: ["-c", "/etc/coturn/turnserver.conf", "--static-auth-secret=${PCLINK_TURN_SECRET:?set PCLINK_TURN_SECRET}", "--realm=${PCLINK_TURN_REALM:-pclink}", "--external-ip=${PCLINK_TURN_EXTERNAL_IP:-}"]
+    profiles: ["turn"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    environment:
+      PCLINK_DOMAIN: ${PCLINK_DOMAIN:-localhost}
+    depends_on: [backend]
+    networks: [edge]
+    profiles: ["tls"]
+
+volumes:
+  pgdata:
+  caddy_data:
+
+networks:
+  internal:
+    internal: true
+  edge:

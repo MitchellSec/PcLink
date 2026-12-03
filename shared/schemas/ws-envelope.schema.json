@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pclink.dev/schemas/ws-envelope.schema.json",
+  "title": "PC Link WebSocket envelope v1",
+  "type": "object",
+  "required": ["v", "id", "type", "ts", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": 1 },
+    "id": { "type": "string", "format": "uuid" },
+    "type": {
+      "enum": [
+        "hello", "error",
+        "device.status", "device.revoked", "device.permissions",
+        "telemetry.subscribe", "telemetry.unsubscribe", "telemetry.sample",
+        "session.request", "session.accept", "session.reject", "session.accepted",
+        "session.rejected", "session.ended", "session.end",
+        "signal.offer", "signal.answer", "signal.ice",
+        "command.execute", "command.update",
+        "security.event"
+      ]
+    },
+    "ts": { "type": "string", "format": "date-time" },
+    "sessionId": { "type": ["string", "null"], "format": "uuid" },
+    "deviceId": { "type": ["string", "null"], "format": "uuid" },
+    "payload": { "type": "object" }
+  }
+}

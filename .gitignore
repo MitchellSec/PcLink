@@ -1,0 +1,51 @@
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+*.suo
+*.user
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+*.pfx
+*.p12
+*.pem
+*.key
+google-services.json
+secrets/
+.claude/settings.local.json
+
+# Java / Maven
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+
+# Android / Gradle
+android/.gradle/
+android/**/build/
+android/local.properties
+android/captures/
+android/.kotlin/
+
+# .NET
+windows/**/bin/
+windows/**/obj/
+windows/**/TestResults/
+windows/Installer/Output/
+*.binlog
+
+# Node
+website/node_modules/
+website/dist/
+website/.vercel/
+
+# Build output
+dist/
+artifacts/
+graphify-out/
