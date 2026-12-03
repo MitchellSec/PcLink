@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_retry">Retry</string>
+    <string name="ds_cancel">Cancel</string>
+    <string name="ds_confirm">Confirm</string>
+    <string name="ds_close">Close</string>
+    <string name="ds_back">Back</string>
+    <string name="ds_unavailable">Unavailable</string>
+    <string name="ds_loading">Loading</string>
+    <string name="ds_status_online">Online</string>
+    <string name="ds_status_connecting">Connecting</string>
+    <string name="ds_status_offline">Offline</string>
+    <string name="ds_status_relay">Relay (TURN)</string>
+    <string name="ds_status_tailscale">Tailscale</string>
+    <string name="ds_chart_summary">%1$s chart, latest value %2$s</string>
+    <string name="ds_chart_empty">%1$s chart, no data yet</string>
+    <string name="ds_error_network">No connection. Check your internet and try again.</string>
+    <string name="ds_error_timeout">The request took too long. Try again.</string>
+    <string name="ds_error_generic">Something went wrong. Try again.</string>
+    <string name="ds_error_unauthorized">Your session has ended. Sign in again.</string>
+    <string name="ds_error_forbidden">You don\'t have permission for this action.</string>
+    <string name="ds_error_not_found">Not found.</string>
+    <string name="ds_error_rate_limited">Too many attempts. Wait a moment and try again.</string>
+    <string name="ds_error_device_offline">The PC is offline.</string>
+    <string name="ds_error_permission_denied">This permission is not granted for the PC.</string>
+    <string name="ds_error_conflict">This conflicts with the current state. Refresh and try again.</string>
+    <string name="ds_error_validation">Check the highlighted fields.</string>
+</resources>

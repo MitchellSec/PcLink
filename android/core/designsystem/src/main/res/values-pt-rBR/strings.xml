@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_retry">Tentar novamente</string>
+    <string name="ds_cancel">Cancelar</string>
+    <string name="ds_confirm">Confirmar</string>
+    <string name="ds_close">Fechar</string>
+    <string name="ds_back">Voltar</string>
+    <string name="ds_unavailable">Indisponível</string>
+    <string name="ds_loading">Carregando</string>
+    <string name="ds_status_online">Online</string>
+    <string name="ds_status_connecting">Conectando</string>
+    <string name="ds_status_offline">Offline</string>
+    <string name="ds_status_relay">Retransmissão (TURN)</string>
+    <string name="ds_status_tailscale">Tailscale</string>
+    <string name="ds_chart_summary">Gráfico de %1$s, valor mais recente %2$s</string>
+    <string name="ds_chart_empty">Gráfico de %1$s, ainda sem dados</string>
+    <string name="ds_error_network">Sem conexão. Verifique sua internet e tente novamente.</string>
+    <string name="ds_error_timeout">A solicitação demorou demais. Tente novamente.</string>
+    <string name="ds_error_generic">Algo deu errado. Tente novamente.</string>
+    <string name="ds_error_unauthorized">Sua sessão terminou. Entre novamente.</string>
+    <string name="ds_error_forbidden">Você não tem permissão para esta ação.</string>
+    <string name="ds_error_not_found">Não encontrado.</string>
+    <string name="ds_error_rate_limited">Muitas tentativas. Aguarde um pouco e tente novamente.</string>
+    <string name="ds_error_device_offline">O PC está offline.</string>
+    <string name="ds_error_permission_denied">Esta permissão não foi concedida para o PC.</string>
+    <string name="ds_error_conflict">Isso conflita com o estado atual. Atualize e tente novamente.</string>
+    <string name="ds_error_validation">Verifique os campos destacados.</string>
+</resources>
