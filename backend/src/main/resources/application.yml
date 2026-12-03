@@ -1,0 +1,80 @@
+spring:
+  application:
+    name: pclink-backend
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pclink}
+    username: ${SPRING_DATASOURCE_USERNAME:pclink}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      enabled: false
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: ${PCLINK_FORWARD_HEADERS:none}
+  error:
+    include-message: never
+    include-stacktrace: never
+  tomcat:
+    max-http-form-post-size: 64KB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    enabled: ${PCLINK_API_DOCS:false}
+
+pclink:
+  jwt:
+    secret: ${PCLINK_JWT_SECRET:}
+  auth:
+    require-email-verification: ${PCLINK_REQUIRE_EMAIL_VERIFICATION:true}
+  mail:
+    host: ${PCLINK_MAIL_HOST:}
+    port: ${PCLINK_MAIL_PORT:587}
+    username: ${PCLINK_MAIL_USERNAME:}
+    password: ${PCLINK_MAIL_PASSWORD:}
+    from: ${PCLINK_MAIL_FROM:PC Link <no-reply@pclink.dev>}
+    link-base-url: ${PCLINK_PUBLIC_BASE_URL:http://localhost:5173}
+  turn:
+    secret: ${PCLINK_TURN_SECRET:}
+    urls: ${PCLINK_TURN_URLS:}
+  cors:
+    allowed-origins: ${PCLINK_CORS_ALLOWED_ORIGINS:}
+  fcm:
+    credentials: ${PCLINK_FCM_CREDENTIALS:}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:file:./target/devdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+pclink:
+  jwt:
+    secret: ${PCLINK_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+  auth:
+    require-email-verification: false
+  mail:
+    log-links: true
+  cors:
+    allowed-origins: http://localhost:5173
