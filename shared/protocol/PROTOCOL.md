@@ -53,6 +53,26 @@ Login requires a verified e-mail **unless** `pclink.auth.require-email-verificat
 
 `fingerprint` = first 16 bytes of SHA-256(SPKI DER), hex, grouped `AB12-CD34-...` (8 groups of 4).
 
+### Connect by code (personal servers only — `first-user-only`) — public, rate-limited
+Added 2026-12-04 (v1, additive). Lets the phone connect with only the code shown on the PC: no server address and no
+e-mail/password. Seeing the code on the PC's screen is the proof of ownership (same trust as pairing), confirmed by
+the fingerprint check. On `open` servers every `/connect/*` call returns `403 FORBIDDEN`.
+
+| `POST /connect/preview` | `{code}` → `{hostname, osVersion, manufacturer, model, fingerprint, expiresAt, paired: bool}` |
+| `POST /connect/confirm` | `{code, deviceName, platform, locale?}` → `200 TokenPair` (a user session for the server's owner) |
+| `POST /agent/link-code` (device token) | → `201 {code, expiresAt}` — a code for an **already paired** PC |
+
+`code` is either a PENDING pairing code (PC not paired yet: confirm creates the owner account if the server has none,
+pairs the PC to it with `MONITOR`, named after its hostname) or a link code from `/agent/link-code` (PC already paired:
+confirm signs in as that PC's owner). Link codes use the pairing alphabet, are single-use, live 10 minutes and are
+kept in memory. Unknown codes count against a per-IP failure budget (`PAIRING_LOCKED` when exhausted); invalid →
+`PAIRING_CODE_INVALID`, expired → `PAIRING_CODE_EXPIRED`. An owner created this way has no usable password.
+
+**Connection code** (what the PC window shows; client-side only, the server never sees it): 15 symbols of the pairing
+alphabet `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, shown as `XXXXX-XXXXX-XXXXX`. Symbols 1–7 = the PC's IPv4 address as a
+big-endian unsigned 32-bit number in base 31 (most significant digit first, zero-padded); symbols 8–15 = the code
+above. The server is `http://<ipv4>:18080`. Clients accept the code with or without dashes/spaces, case-insensitive.
+
 ### Device auth (agent)
 | `POST /devices/auth/challenge` | `{deviceId}` → `{challenge (base64 32 bytes), expiresAt (60 s)}` |
 | `POST /devices/auth/token` | `{deviceId, challenge, signature (base64 DER ECDSA-SHA256 over UTF-8 "pclink-device-auth:v1:{deviceId}:{challenge}")}` → `{accessToken, expiresAt}` |

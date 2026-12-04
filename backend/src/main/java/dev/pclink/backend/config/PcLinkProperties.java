@@ -37,6 +37,9 @@ public class PcLinkProperties {
         rateLimits.put("pairing-fail-user", new RateLimit(5, Duration.ofMinutes(15)));
         rateLimits.put("device-auth-ip", new RateLimit(30, Duration.ofMinutes(1)));
         rateLimits.put("device-auth-device", new RateLimit(10, Duration.ofMinutes(1)));
+        rateLimits.put("connect-ip", new RateLimit(30, Duration.ofMinutes(1)));
+        rateLimits.put("connect-fail-ip", new RateLimit(10, Duration.ofMinutes(15)));
+        rateLimits.put("link-code-device", new RateLimit(20, Duration.ofMinutes(10)));
         rateLimits.put("ws-ticket", new RateLimit(30, Duration.ofMinutes(1)));
         rateLimits.put("commands-user", new RateLimit(60, Duration.ofMinutes(1)));
     }

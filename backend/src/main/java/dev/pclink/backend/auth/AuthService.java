@@ -179,15 +179,23 @@ public class AuthService {
         if (passwordEncoder.upgradeEncoding(user.getPasswordHash())) {
             user.changePassword(passwordEncoder.encode(req.password()), user.getPasswordChangedAt());
         }
-        String deviceName = req.deviceName() == null || req.deviceName().isBlank() ? "Unknown device"
-                : req.deviceName().trim();
-        String platform = req.platform() == null || req.platform().isBlank() ? "UNKNOWN"
-                : req.platform().trim().toUpperCase(Locale.ROOT);
+        return startSession(user, req.deviceName(), req.platform(), client, "password");
+    }
+
+    /**
+     * Opens a new user session (refresh-token family) for an already authenticated user: after a password login,
+     * or after a connect-by-code on a personal server.
+     */
+    @Transactional
+    public TokenPair startSession(User user, String rawDeviceName, String rawPlatform, ClientInfo client, String method) {
+        String deviceName = rawDeviceName == null || rawDeviceName.isBlank() ? "Unknown device" : rawDeviceName.trim();
+        String platform = rawPlatform == null || rawPlatform.isBlank() ? "UNKNOWN"
+                : rawPlatform.trim().toUpperCase(Locale.ROOT);
         UserSession session = sessions.save(new UserSession(user.getId(), deviceName, platform, client.ip(),
                 client.userAgent(), clock.instant()));
         TokenPair pair = issuePair(user, session);
         audit.record(AuditEvent.LOGIN_SUCCESS, user.getId(), null,
-                Map.of("sessionId", session.getId().toString(), "platform", platform));
+                Map.of("sessionId", session.getId().toString(), "platform", platform, "method", method));
         ws.securityEvent(user.getId(), "NEW_LOGIN");
         return pair;
     }

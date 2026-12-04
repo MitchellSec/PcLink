@@ -38,8 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PairingService {
     /** No 0/O, 1/I/L — 31 symbols. Must match the Android {@code PairingUri} regex. */
-    static final String ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    static final int CODE_LENGTH = 8;
+    public static final String ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    public static final int CODE_LENGTH = 8;
     static final Duration TTL = Duration.ofMinutes(5);
     static final int MAX_FAILED_ATTEMPTS = 5;
 
@@ -159,7 +159,7 @@ public class PairingService {
         }
     }
 
-    static String normalize(String raw) {
+    public static String normalize(String raw) {
         if (raw == null) {
             return null;
         }

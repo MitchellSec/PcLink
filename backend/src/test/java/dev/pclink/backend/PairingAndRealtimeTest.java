@@ -244,6 +244,9 @@ class PairingAndRealtimeTest {
 
     @Test
     void meProfileAndSessions() throws Exception {
+        // Open (multi-user) server: connect-by-code is disabled.
+        Resp connect = call("POST", "/connect/preview", Map.of("code", "AAAAAAAA"), null);
+        assertThat(connect.status()).isEqualTo(403);
         String token = login("me@example.com");
         assertThat(call("GET", "/me", null, token).body().get("email").asString()).isEqualTo("me@example.com");
         assertThat(call("PATCH", "/me", Map.of("displayName", "Novo"), token).body().get("displayName").asString())
