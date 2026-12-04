@@ -26,4 +26,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="PCLink.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The PC Link page (StatusPageServer) -->
+    <EmbeddedResource Include="StatusPage\*" LogicalName="StatusPage.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\assets\icons\pclink-64.png" LogicalName="StatusPage.icon.png" />
+  </ItemGroup>
 </Project>

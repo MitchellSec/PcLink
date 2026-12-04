@@ -3,9 +3,27 @@
 # typing it in the phone app connects the phone as the server's only owner (no address, no password).
 # The window is the indicator that PC Link is running. Closing it stops the agent AND the server (they share
 # this console). With "Start with Windows" chosen in the installer, Windows opens this window minimized at sign-in.
+# The connection code is shown on the PC Link page (a local page in its own window, opened by the agent).
+# -Background (used at Windows sign-in) starts PC Link without opening the page; clicking the PC Link icon while
+# it is already running just opens the page again.
+param([switch] $Background)
 $ErrorActionPreference = 'Stop'
 $app  = $PSScriptRoot
 $data = Join-Path $env:LOCALAPPDATA 'PCLink'
+
+function Open-PcLinkPage([string] $url) {
+    $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($edge) { Start-Process $edge -ArgumentList "--app=$url", '--window-size=560,860', "--user-data-dir=`"$data\page-profile`"", '--no-first-run' }
+    else { Start-Process $url }
+}
+
+$running = Get-Process PCLink.Agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app\*" }
+if ($running) {
+    $urlFile = Join-Path $data 'status-page.url'
+    if (-not $Background -and (Test-Path $urlFile)) { Open-PcLinkPage (Get-Content $urlFile -Raw).Trim() }
+    [Environment]::Exit(0)   # this extra window is not needed: PC Link already runs in its own
+}
 $port = 18080
 $host.UI.RawUI.WindowTitle = 'PC Link'
 New-Item -ItemType Directory -Force $data, "$data\backend", "$data\logs" | Out-Null
@@ -53,8 +71,7 @@ if (-not (Test-Backend)) {
 $tailscale = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -like '100.*' -and $_.InterfaceAlias -like '*Tailscale*' })
 Write-Host '  Servidor pronto.' -ForegroundColor Green
-Write-Host '  No celular, abra o app PC Link e digite o CODIGO DE CONEXAO que aparece abaixo.' -ForegroundColor Gray
-Write-Host '  Confira se a impressao digital no celular e a mesma desta janela.' -ForegroundColor Gray
+Write-Host '  O CODIGO DE CONEXAO aparece na pagina do PC Link. Para abrir de novo, clique no icone PC Link.' -ForegroundColor Gray
 if ($tailscale.Count -eq 0) {
     Write-Host '  Para usar fora de casa, instale o Tailscale no PC e no celular (veja o guia no site).' -ForegroundColor DarkGray
 }
@@ -62,5 +79,6 @@ Write-Host '  Feche esta janela para parar o PC Link.' -ForegroundColor DarkGray
 Write-Host ''
 
 $env:PCLINK_DATA_DIR = $data
+$env:PCLINK_OPEN_PAGE = if ($Background) { '0' } else { '1' }
 Set-Location $data
 & (Join-Path $app 'Agent\PCLink.Agent.exe')

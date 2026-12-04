@@ -37,7 +37,10 @@ _Last updated: 2026-12-04._
 * ⏳ Sessions + signaling, TURN credentials, commands, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 147 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 158 green
+* ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
+  strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
+  Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
 * ✅ Connection code (`ConnectionCode`, 15 symbols = IPv4 + code) shown in the PC Link window for each LAN /
   Tailscale address; link code refreshed every 9 min or after use. Covered by `ConnectionCodeTests`.
 * ✅ (manual e2e) Agent worker `BackendConnection`: pairing → device token → WebSocket → telemetry at
@@ -107,6 +110,12 @@ _Last updated: 2026-12-04._
 * ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-04 — PC Link page on the dev PC
+Installed build: launching from the icon opened the "PC Link" Edge app window with the code for 192.168.1.20, the
+countdown and the fingerprint (screenshot checked). Run key now passes `-Background` (no page at sign-in); a second
+click on the icon only reopens the page. The dev PC's Wi-Fi ("Ser Wi-Fi") isolates clients and its Fortinet
+firewall blocks Tailscale's control server: phone tests need another network (home Wi-Fi or the phone's hotspot).
 
 ### 2026-12-04 — Connect by code (installer launcher + Android emulator)
 Isolated launcher (temp `LOCALAPPDATA`) + release APK on the Pixel 6 AVD, code carrying the PC's LAN IP.

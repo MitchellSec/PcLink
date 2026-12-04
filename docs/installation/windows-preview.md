@@ -40,14 +40,16 @@ Aplicativos de inicialização (dá para desligar lá), e a desinstalação remo
 
 ### The PC Link window / A janela do PC Link
 Opening **PC Link** starts the server (`http://<PC IP>:18080`, embedded database, a random secret per install) and
-the agent, and shows a **connection code** (`XXXXX-XXXXX-XXXXX`) with a fingerprint. The code carries the PC's
-address and a one-time code, so the phone needs nothing else.
+the agent, and opens the **PC Link page** (a local page in its own window) with the **connection code**
+(`XXXXX-XXXXX-XXXXX`) and the fingerprint. The code carries the PC's address and a one-time code, so the phone needs
+nothing else. At Windows sign-in PC Link starts without the page; click the PC Link icon to open it again.
 **The window is the indicator that PC Link is running: closing it stops the agent and the server.** When the
 notebook is off or asleep, the phone shows the PC as offline; it comes back when you turn it on and sign in.
 Data and logs live in `%LOCALAPPDATA%\PCLink`. Uninstall from Windows Settings → Apps.
 
-A janela inicia o servidor e o agente e mostra o **código de conexão** (`XXXXX-XXXXX-XXXXX`), que já leva o
-endereço do PC e um código de uso único.
+A janela inicia o servidor e o agente e abre a **página do PC Link** com o **código de conexão**
+(`XXXXX-XXXXX-XXXXX`), que já leva o endereço do PC e um código de uso único. Ao ligar o PC, ele inicia sem abrir a
+página; clique no ícone PC Link para abri-la.
 **Ela indica que o PC Link está rodando: fechar a janela para o agente e o servidor.** Com o notebook desligado ou
 suspenso, o celular mostra o PC como offline; ele volta quando você liga e entra no Windows.
 

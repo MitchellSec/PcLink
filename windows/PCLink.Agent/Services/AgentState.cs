@@ -10,6 +10,9 @@ public static class ConnectionStates
         Disconnected = "DISCONNECTED", Error = "ERROR";
 }
 
+/// <param name="Code">8-symbol pairing or link code (no address); <paramref name="Paired"/> tells which one.</param>
+public sealed record CurrentCode(string Code, DateTimeOffset ExpiresAt, string Fingerprint, bool Paired);
+
 /// <summary>Runtime state shared between the backend connection, the Desktop IPC server and the telemetry loop.</summary>
 public sealed class AgentState
 {
@@ -19,6 +22,8 @@ public sealed class AgentState
     public volatile TelemetrySample? LatestSample;
     public volatile bool SensorsAvailable;
     public string? Fingerprint { get; set; }
+    /// <summary>The code currently offered to the phone (pairing or link code), shown on the local PC Link page.</summary>
+    public volatile CurrentCode? Code;
     public ConcurrentDictionary<string, ActiveSessionDto> Sessions { get; } = new();
 
     public void SetError(string? error) { LastError = error; }

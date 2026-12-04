@@ -44,12 +44,34 @@ public static class ConnectionCodeDisplay
         return b.Length == 4 && b[0] == 100 && (b[1] & 0xC0) == 64;
     }
 
+    private static string? _pageUrl;
+
+    /// <summary>The PC Link page is up: the codes are shown there, the console only says where to find them.</summary>
+    public static void UsePage(string url)
+    {
+        lock (Gate) _pageUrl = url;
+        if (!Environment.UserInteractive || Console.IsOutputRedirected) return;
+        bool pt = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
+        lock (Gate)
+        {
+            var previous = Console.ForegroundColor;
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine();
+            Console.WriteLine(pt
+                ? "  O código de conexão aparece na página do PC Link. Para abrir de novo, clique no ícone PC Link."
+                : "  The connection code is on the PC Link page. To open it again, click the PC Link icon.");
+            Console.ForegroundColor = previous;
+            Console.WriteLine();
+        }
+    }
+
     public static void Show(string code, DateTimeOffset expiresAt, string fingerprint, IReadOnlyList<LocalAddress> addresses)
     {
         if (!Environment.UserInteractive || Console.IsOutputRedirected) return;
         bool pt = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
         lock (Gate)
         {
+            if (_pageUrl is not null) return;
             var previous = Console.ForegroundColor;
             try
             {

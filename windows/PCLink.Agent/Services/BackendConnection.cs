@@ -91,6 +91,7 @@ public sealed class BackendConnection(
         // The Desktop app reads the code over IPC. The log line helps headless setups; the log folder is
         // admin-only and the code is useless without a logged-in owner confirming it within 5 minutes.
         log.LogInformation("Pairing code {Code} (fingerprint {Fingerprint}) valid until {Expires:u}", code.Code, code.Fingerprint, code.ExpiresAt);
+        state.Code = new CurrentCode(code.Code, code.ExpiresAt, code.Fingerprint, Paired: false);
         ConnectionCodeDisplay.Show(code.Code, code.ExpiresAt, code.Fingerprint, ConnectionCodeDisplay.Addresses());
         try
         {
@@ -221,6 +222,7 @@ public sealed class BackendConnection(
             {
                 string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
                 var link = await backend.CreateLinkCodeAsync(token, ct).ConfigureAwait(false);
+                state.Code = new CurrentCode(link.Code, link.ExpiresAt, identity.Fingerprint, Paired: true);
                 ConnectionCodeDisplay.Show(link.Code, link.ExpiresAt, identity.Fingerprint, ConnectionCodeDisplay.Addresses());
             }
             catch (BackendException ex) when (ex.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
@@ -265,5 +267,6 @@ public sealed class BackendConnection(
         identity.Reset();
         config.Update(c => { c.DeviceId = null; c.Permissions.Clear(); });
         state.ConnectionState = ConnectionStates.NotPaired;
+        state.Code = null;
     }
 }

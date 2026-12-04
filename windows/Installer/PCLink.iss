@@ -60,7 +60,7 @@ Name: "{userdesktop}\PC Link"; Filename: "{sys}\WindowsPowerShell\v1.0\powershel
 ; Start with Windows: a value in HKCU\...\Run (listed in Task Manager > Startup apps, removed on uninstall).
 ; Not a Startup-folder shortcut: on the dev notebook Windows skipped that shortcut after a reboot.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PC Link"; \
-  ValueData: """{sys}\WindowsPowerShell\v1.0\powershell.exe"" -NoLogo -NoExit -WindowStyle Minimized -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
+  ValueData: """{sys}\WindowsPowerShell\v1.0\powershell.exe"" -NoLogo -NoExit -WindowStyle Minimized -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"" -Background"; \
   Flags: uninsdeletevalue; Tasks: startup
 
 [InstallDelete]
@@ -76,3 +76,8 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Get-Process PCLink.Agent -ErrorAction SilentlyContinue | Stop-Process -Force; Get-CimInstance Win32_Process -Filter \""Name='java.exe'\"" | Where-Object {{ $_.ExecutablePath -like '{app}*' } | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }"""; \
   Flags: runhidden; RunOnceId: "StopPCLink"
+
+[UninstallDelete]
+; The PC Link page's own browser profile and address file (created at run time).
+Type: filesandordirs; Name: "{localappdata}\PCLink\page-profile"
+Type: files; Name: "{localappdata}\PCLink\status-page.url"

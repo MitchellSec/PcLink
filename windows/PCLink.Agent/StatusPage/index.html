@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>PC Link</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="page.css">
+  <script src="page.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <g stroke="currentColor" stroke-width="4">
+            <rect x="4" y="10" width="34" height="24" rx="4"/>
+            <path d="M3 41H41"/>
+            <rect x="45" y="26" width="15" height="30" rx="4"/>
+          </g>
+          <path d="M24 22L52 41" stroke="var(--primary)" stroke-width="4.5"/>
+        </g>
+      </svg>
+      <span>PC Link</span>
+    </div>
+    <span class="badge" id="status"><span class="dot"></span><span id="status-text">…</span></span>
+  </header>
+
+  <main>
+    <section class="intro">
+      <span class="eyebrow" data-i18n="eyebrow"></span>
+      <h1 id="title"></h1>
+      <p class="lead" id="lead"></p>
+    </section>
+
+    <section class="card code-card" aria-live="polite">
+      <div id="codes" class="codes"></div>
+      <p id="empty" class="empty" hidden></p>
+      <div id="timer" class="timer" hidden>
+        <div class="bar"><span id="bar-fill"></span></div>
+        <p class="mono muted" id="timer-text"></p>
+      </div>
+    </section>
+
+    <section class="card fp-card" id="fp-card" hidden>
+      <span class="eyebrow" data-i18n="fingerprint"></span>
+      <p class="fp mono" id="fingerprint"></p>
+      <p class="muted small" data-i18n="fingerprintHint"></p>
+    </section>
+
+    <ol class="steps">
+      <li><span class="mono">01</span><span data-i18n="step1"></span></li>
+      <li><span class="mono">02</span><span data-i18n="step2"></span></li>
+      <li><span class="mono">03</span><span data-i18n="step3"></span></li>
+    </ol>
+  </main>
+
+  <footer class="foot">
+    <p class="muted small" data-i18n="footer"></p>
+    <p class="mono muted small" id="hostname"></p>
+  </footer>
+</body>
+</html>

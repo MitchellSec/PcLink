@@ -24,5 +24,6 @@ builder.Services.AddSingleton(sp => new BackendClient(
     sp.GetRequiredService<AgentConfigStore>()));
 builder.Services.AddSingleton<DeviceTokenProvider>();
 builder.Services.AddHostedService<BackendConnection>();
+builder.Services.AddHostedService<StatusPageServer>();
 
 await builder.Build().RunAsync();
