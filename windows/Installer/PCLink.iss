@@ -41,7 +41,7 @@ en.StartupGroup=Startup:
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-; Opt-in and visible: a shortcut in the user's Startup folder (Task Manager > Startup apps), removed on uninstall.
+; Opt-in and visible: see [Registry] (Task Manager > Startup apps), removed on uninstall.
 Name: "startup"; Description: "{cm:StartWithWindows}"; GroupDescription: "{cm:StartupGroup}"
 
 [Files]
@@ -56,9 +56,16 @@ Name: "{group}\{cm:UninstallProgram,PC Link}"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\PC Link"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Parameters: "-NoLogo -NoExit -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
   WorkingDir: "{app}"; IconFilename: "{app}\pclink.ico"; Tasks: desktopicon
-Name: "{userstartup}\PC Link"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoLogo -NoExit -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
-  WorkingDir: "{app}"; IconFilename: "{app}\pclink.ico"; Flags: runminimized; Tasks: startup
+[Registry]
+; Start with Windows: a value in HKCU\...\Run (listed in Task Manager > Startup apps, removed on uninstall).
+; Not a Startup-folder shortcut: on the dev notebook Windows skipped that shortcut after a reboot.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PC Link"; \
+  ValueData: """{sys}\WindowsPowerShell\v1.0\powershell.exe"" -NoLogo -NoExit -WindowStyle Minimized -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
+  Flags: uninsdeletevalue; Tasks: startup
+
+[InstallDelete]
+; Earlier versions used a Startup-folder shortcut.
+Type: files; Name: "{userstartup}\PC Link.lnk"
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \

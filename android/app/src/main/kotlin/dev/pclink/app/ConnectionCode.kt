@@ -30,7 +30,5 @@ data class ConnectionCode(val host: String, val code: String) {
             return ConnectionCode(host, raw.drop(ADDRESS_LENGTH))
         }
 
-        /** Formats what the user typed as XXXXX-XXXXX-XXXXX while they type. */
-        fun format(text: String): String = clean(text).take(LENGTH).chunked(5).joinToString("-")
     }
 }

@@ -36,9 +36,4 @@ class ConnectionCodeTest {
         }
     }
 
-    @Test
-    fun formatsWhileTyping() {
-        assertEquals("DW67B-Z5A", ConnectionCode.format("dw67bz5a"))
-        assertEquals("DW67B-Z5ABC-D2345", ConnectionCode.format("dw67b-z5abc-d2345-extra"))
-    }
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -73,6 +74,8 @@ fun PcField(
     keyboardType: KeyboardType = KeyboardType.Text,
     password: Boolean = false,
     mono: Boolean = false,
+    /** A code typed by hand: upper-case keyboard, no autocorrect or suggestions. */
+    code: Boolean = false,
 ) {
     val c = PcLinkTheme.colors
     OutlinedTextField(
@@ -83,7 +86,11 @@ fun PcField(
         singleLine = true,
         textStyle = if (mono) PcLinkTheme.typography.headline.copy(fontFamily = PcLinkTheme.typography.metric.fontFamily) else PcLinkTheme.typography.body,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
+        keyboardOptions = if (code) {
+            KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)
+        } else {
+            KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType)
+        },
         shape = PcLinkShapes.small,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = c.primary, unfocusedBorderColor = c.borderStrong, cursorColor = c.primary,

@@ -59,7 +59,7 @@ fun ConnectScreen(onConnected: () -> Unit, onAdvanced: () -> Unit, vm: ConnectVi
         if (p == null) {
             Headline(stringResource(R.string.connect_eyebrow), stringResource(R.string.connect_title), stringResource(R.string.connect_body))
             Spacer(Modifier.height(Spacing.s))
-            PcField(s.code, vm::onCode, stringResource(R.string.connect_code), placeholder = "XXXXX-XXXXX-XXXXX", mono = true)
+            PcField(s.code, vm::onCode, stringResource(R.string.connect_code), placeholder = "XXXXX-XXXXX-XXXXX", mono = true, code = true)
             if (s.malformed) Notice(stringResource(R.string.connect_malformed), error = true)
             s.error?.let { Notice(connectErrorText(it), error = true) }
             Spacer(Modifier.weight(1f))
@@ -212,11 +212,11 @@ fun PairScreen(onClose: () -> Unit, onPaired: (String) -> Unit, vm: PairViewMode
         if (p == null) {
             Headline(stringResource(R.string.pair_eyebrow), stringResource(R.string.pair_title_code), stringResource(R.string.pair_body_code), topSpace = false)
             Spacer(Modifier.height(Spacing.s))
-            PcField(s.code, vm::onCode, stringResource(R.string.pair_code), placeholder = "ABCD2345", mono = true)
+            PcField(s.code, vm::onCode, stringResource(R.string.pair_code), placeholder = "ABCD2345", mono = true, code = true)
             s.error?.let { Notice(errorText(it), error = true) }
             Spacer(Modifier.weight(1f))
             PcButton(stringResource(R.string.pair_next), vm::next, Modifier.fillMaxWidth(), loading = s.busy,
-                enabled = s.code.length == 8 || s.code.length == dev.pclink.app.ConnectionCode.LENGTH)
+                enabled = dev.pclink.app.ConnectionCode.clean(s.code).length.let { it == 8 || it == dev.pclink.app.ConnectionCode.LENGTH })
         } else {
             Headline(stringResource(R.string.pair_eyebrow), stringResource(R.string.pair_title_check), stringResource(R.string.pair_body_check), topSpace = false)
             PcCard {

@@ -60,7 +60,9 @@ class ConnectViewModel @Inject constructor(private val repo: PcLinkRepository) :
     private val _state = MutableStateFlow(ConnectUiState())
     val state: StateFlow<ConnectUiState> = _state.asStateFlow()
 
-    fun onCode(v: String) = _state.update { it.copy(code = ConnectionCode.format(v), malformed = false, error = null) }
+    // Kept exactly as typed: rewriting the text while the keyboard composes drops characters. Case, dashes and
+    // spaces are ignored when parsing.
+    fun onCode(v: String) = _state.update { it.copy(code = v.take(24), malformed = false, error = null) }
 
     fun next() {
         val s = _state.value
@@ -183,7 +185,7 @@ class PairViewModel @Inject constructor(private val repo: PcLinkRepository) : Vi
     private val _state = MutableStateFlow(PairUiState())
     val state: StateFlow<PairUiState> = _state.asStateFlow()
 
-    fun onCode(v: String) = _state.update { it.copy(code = ConnectionCode.clean(v).take(ConnectionCode.LENGTH), error = null) }
+    fun onCode(v: String) = _state.update { it.copy(code = v.take(24), error = null) }
     fun onName(v: String) = _state.update { it.copy(name = v.take(64)) }
 
     fun next() {
