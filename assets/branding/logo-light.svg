@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 228 64" width="228" height="64" role="img" aria-labelledby="t">
   <title id="t">PC Link (for light backgrounds)</title>
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <g stroke="#0B1220" stroke-width="4">
+    <g stroke="#121314" stroke-width="4">
       <rect x="4" y="10" width="34" height="24" rx="4"/>
       <path d="M3 41H41"/>
       <rect x="45" y="26" width="15" height="30" rx="4"/>
     </g>
-    <path d="M24 22L52 41" stroke="#0066FF" stroke-width="4.5"/>
+    <path d="M24 22L52 41" stroke="#C2430E" stroke-width="4.5"/>
   </g>
-  <g fill="none" stroke="#0B1220" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="none" stroke="#121314" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M82 46V20h9a8 8 0 0 1 0 16h-9"/>
     <path d="M133.96 24.64A13 13 0 1 0 133.96 41.36"/>
     <path d="M150 20v26h14"/>
@@ -16,5 +16,5 @@
     <path d="M184 30v16M184 36.5a7 7 0 0 1 14 0V46"/>
     <path d="M208 20v26M220 29l-12 10M212.5 35.5L221 46"/>
   </g>
-  <circle cx="174" cy="22" r="3" fill="#0B1220"/>
+  <circle cx="174" cy="22" r="3" fill="#121314"/>
 </svg>

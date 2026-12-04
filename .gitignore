@@ -49,3 +49,4 @@ website/.vercel/
 dist/
 artifacts/
 graphify-out/
+.impeccable/hook.cache.json

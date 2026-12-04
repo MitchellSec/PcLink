@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "docs/design/android-preview.html"
+        ],
+        "createdAt": "2026-12-03T21:34:13.424Z",
+        "reason": "Claude: line 189 is the dimmed screen behind a modal scrim (opacity .35 on purpose); line 203 fixed with --on-danger"
+      }
+    ]
+  }
+}

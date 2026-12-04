@@ -2,11 +2,11 @@
   <title id="t">PC Link</title>
   <!-- Simplified 16 px glyph on a 1 px pixel grid. Dark ink variant for light taskbars. -->
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <g stroke="#0B1220" stroke-width="1">
+    <g stroke="#121314" stroke-width="1">
       <rect x="1.5" y="2.5" width="9" height="7" rx="1.5"/>
       <path d="M0.5 11.5H11.5"/>
       <rect x="12.5" y="6.5" width="3" height="8" rx="1"/>
     </g>
-    <path d="M6 6L14 10.5" stroke="#0066FF" stroke-width="1.5"/>
+    <path d="M6 6L14 10.5" stroke="#C2430E" stroke-width="1.5"/>
   </g>
 </svg>

@@ -68,6 +68,15 @@ _Last updated: 2026-12-03._
 
 ## Manual verifications
 
+### 2026-12-03 — Visual redesign "Signal Room" (website + Android design system)
+1. Website restyled (tokens, Geist fonts, home hero with PC + phone scene, steps, capability grid, features/about as
+   indexed lists, footer). `tsc` clean, `npm test` 32 green. Checked in the browser pane at 1440 px and 800 px,
+   dark and light; mobile layout hides the PC window and keeps the phone.
+2. Android `core/designsystem`: new colour tokens (+ `primarySoft`, `borderStrong`), radii, `overline` type style;
+   MetricTile uses mono overline labels, ConnectionBadge is outlined. **Not compiled here** (no Android SDK).
+3. Android screens previewed as static HTML in docs/design/android-preview.html (Meus PCs, painel, pareamento,
+   energia), dark and light.
+
 ### 2026-12-03 — Website + Windows preview download on Vercel
 1. Extracted the zip and started `PCLink.Agent.exe` with a temp `PCLINK_DATA_DIR`: process alive after 8 s
    (retrying an unreachable backend, as expected).
