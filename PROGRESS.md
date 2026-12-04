@@ -3,14 +3,14 @@
 Live status for [ROADMAP.md](ROADMAP.md). Legend: ✅ done & tested · 🟡 implemented, needs manual/hardware
 validation · 🚧 in progress · ⏳ not started.
 
-_Last updated: 2026-12-03._
+_Last updated: 2026-12-04._
 
 ## Stage status
 
 | Stage | Status | Notes |
 |---|---|---|
 | 0 — Preparation | ✅ | Architecture, protocol v1, security model, agents/skills (commit `1528988`). |
-| 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android modules scaffolded (features empty). Website live on Vercel with a Windows developer-preview download. |
+| 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android app module builds (debug APK). Website live on Vercel with a Windows developer-preview download; per-user Windows installer builds. |
 | 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. Android and website UI not done. |
 | 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot persistence/history, SessionHost, IPC server, tray, Desktop app not done. |
 | 4–10 | ⏳ | — |
@@ -41,11 +41,17 @@ _Last updated: 2026-12-03._
   revoke wipes key + config, unknown types) and backoff.
 * 🐛 Fixed: a malformed payload in an inbound message threw out of `Handle` and dropped the WebSocket; now ignored.
 * 🟡 Libraries: Core (protocol/IPC DTOs), Hardware (PDH/DXGI/WMI/LHM), Input — compiled, not unit-tested yet.
-* ⏳ SessionHost, Desktop (WinUI 3), IPC server, tray, installer, command execution.
+* ✅ Per-user Inno Setup installer (see below). Agent exe carries the PC Link icon.
+* ⏳ SessionHost, Desktop (WinUI 3), IPC server, tray, command execution.
 
-### Android (`android/`) — not built here (no Android SDK platforms on this machine)
-* 🟡 core: model, network (RealtimeClient, SessionManager), security, data, designsystem + unit tests (unrun).
-* ⏳ app module sources and all `features/*` (only `build.gradle.kts` exist).
+### Android (`android/`) — `./gradlew assembleDebug` ✅ (22 MB debug APK) · `./gradlew testDebugUnitTest`: 14 green
+* ✅ core: model, network (RealtimeClient, SessionManager, `ServerEndpoint` runtime server URL), security, data,
+  designsystem — compiled; unit tests green (data 4, network 9, security 1). All modules on compileSdk 37.2
+  (Compose 1.13 requires it).
+* 🟡 app module (single module for now): server → sign in → my PCs → pair (code) → live dashboard; pt-BR + en.
+  Compiles; **not yet run on a device/emulator**. Cleartext HTTP allowed for the LAN-hosted preview backend (the app
+  warns on non-HTTPS servers) — tighten once a hosted HTTPS backend exists.
+* ⏳ `features/*` modules still empty (their test tasks are allowed to discover no tests).
 
 ### Website (`website/`) — live at https://pclink-gamma.vercel.app (Vercel team Mayck Mitchell, project `pclink`)
 * ✅ Pages: home, features, downloads, docs (bundled from `docs/`), about, privacy, 404; pt-BR + en; light/dark.
@@ -54,6 +60,8 @@ _Last updated: 2026-12-03._
   Deploy: `scripts/deploy-website.ps1` (Vercel CLI login). Binaries are git-ignored.
 * ✅ Polished with /impeccable + /frontend-design: hairline lists instead of card walls, quieter unavailable
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
+* ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
+  (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
 * ⏳ verify-email / reset-password pages (needs the backend's public URL).
 
 ### Database — Supabase project `pclink` (ref `gkxhmftcrhachaqgsmyc`, sa-east-1, free)
@@ -64,9 +72,24 @@ _Last updated: 2026-12-03._
 
 ### Windows developer preview (`scripts/package-windows-preview.ps1`)
 * ✅ Self-contained agent zip (43 MB) + `install-service.ps1` / `uninstall-service.ps1` + README, SHA-256 and manifest.
-  No installer/Desktop/tray yet; labelled "developer preview" everywhere.
+  Labelled "developer preview" everywhere. Superseded by the installer below.
+
+### Windows installer (`scripts/build-installer.ps1`, `windows/Installer/`)
+* ✅ `PCLink-Setup-<version>.exe` (140 MB, Inno Setup 6, per-user, no admin, no service): self-contained agent,
+  local backend jar, trimmed Java 21 runtime (jlink), launcher `PCLink.ps1` (per-install JWT secret, starts the
+  backend hidden, runs the agent in a visible window = on-screen indicator), Start-menu/desktop shortcuts, pt-BR + en.
+  `-Publish` copies it to `website/public/dl` and rewrites the manifest (`scripts/write-downloads-manifest.ps1`).
+* ⏳ Not deployed to the website yet; CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-04 — Windows installer, Android build
+1. `scripts/build-installer.ps1` → `PCLink-Setup-0.1.0-preview.1.exe` (140.4 MB). The bundled jlink runtime starts
+   the backend jar (`dev`, port 18099): `/actuator/health` UP after 5 s.
+2. Silent install to a temp folder (`/VERYSILENT /DIR=…`): exit 0, Agent/backend/runtime/launcher present, Start-menu
+   shortcuts created; silent uninstall: exit 0, files removed.
+3. Android: `assembleDebug` + `testDebugUnitTest` green after bumping library modules to compileSdk 37.2 and adding
+   the Retrofit serialization converter to `core:data` tests. App not launched on a device.
 
 ### 2026-12-04 — Windows preview installed in user mode on the dev PC (no admin)
 1. Zip hash matched `latest.json`; extracted with `Expand-Archive` to `%LOCALAPPDATA%\Programs\PCLink` with the backend
@@ -117,4 +140,5 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
 3. Android: app module + auth/devices/home features (pairing via QR/code, live dashboard). Needs Android SDK.
 4. Stage 4: sessions, signaling relay, TURN credentials.
 5. Host a backend on an always-on host pointing at Supabase (the downloadable agent needs one) and add verify-email/reset-password pages to the website.
-6. CI: `.github/workflows/windows.yml` calls `scripts/build-installer.ps1`, which does not exist yet (Inno Setup installer).
+6. Run the installer + debug APK on real hardware (install the APK on a phone on the same Wi-Fi, pair with the
+   installed PC), then `build-installer.ps1 -Publish` and redeploy the website. Check CI runners have Inno Setup + JDK 21.
