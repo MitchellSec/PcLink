@@ -67,6 +67,7 @@ export function Layout() {
             >
               {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
             </button>
+            <Link className="btn btn-primary btn-sm header-cta" to="/downloads">{t.nav.downloads}</Link>
             <button
               type="button"
               className="icon-btn menu-btn"
@@ -110,6 +111,12 @@ export function Layout() {
               <li><Link to="/privacy">{t.nav.privacy}</Link></li>
               <li>{LICENSE_URL ? <a href={LICENSE_URL}>{t.footer.license}</a> : t.footer.license}</li>
             </ul>
+          </div>
+        </div>
+        <div className="container">
+          <div className="footer-wordmark">
+            <span>© {new Date().getFullYear()} PC Link</span>
+            <span>{t.footer.license}</span>
           </div>
         </div>
       </footer>

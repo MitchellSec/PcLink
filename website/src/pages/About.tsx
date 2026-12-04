@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useI18n } from '../i18n/I18nContext';
 import { GITHUB_URL, ISSUES_URL, LICENSE_URL } from '../lib/config';
 
@@ -7,36 +8,37 @@ export function About() {
   return (
     <div className="container">
       <header className="page-head">
+        <span className="eyebrow">{t.nav.about}</span>
         <h1>{a.title}</h1>
         <p className="lead">{a.lead}</p>
       </header>
-      <div className="grid grid-2" style={{ padding: '32px 0 56px' }}>
-        <section className="card stack">
-          <h2 style={{ fontSize: 22 }}>{a.projectTitle}</h2>
-          {a.projectBody.map((p) => <p key={p}>{p}</p>)}
-        </section>
-        <section className="card stack">
-          <h2 style={{ fontSize: 22 }}>{a.licenseTitle}</h2>
+      <div className="about-list">
+        <Item title={a.projectTitle}>{a.projectBody.map((p) => <p key={p}>{p}</p>)}</Item>
+        <Item title={a.licenseTitle}>
           <p>{a.licenseBody}</p>
           {LICENSE_URL && <a href={LICENSE_URL}>{a.licenseLink}</a>}
-        </section>
-        <section className="card stack">
-          <h2 style={{ fontSize: 22 }}>{a.contributeTitle}</h2>
+        </Item>
+        <Item title={a.contributeTitle}>
           {a.contributeBody.map((p) => <p key={p}>{p}</p>)}
           {ISSUES_URL && <a href={ISSUES_URL}>{a.contributeLink}</a>}
-        </section>
-        <section className="card stack">
-          <h2 style={{ fontSize: 22 }}>{a.notTitle}</h2>
-          <p>{a.notBody}</p>
-        </section>
+        </Item>
+        <Item title={a.notTitle}><p>{a.notBody}</p></Item>
         {GITHUB_URL && (
-          <section className="card stack">
-            <h2 style={{ fontSize: 22 }}>{a.sourceTitle}</h2>
+          <Item title={a.sourceTitle}>
             <p>{a.sourceBody}</p>
             <a href={GITHUB_URL}>{a.sourceLink}</a>
-          </section>
+          </Item>
         )}
       </div>
     </div>
+  );
+}
+
+function Item({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="about-item">
+      <h2>{title}</h2>
+      <div className="stack">{children}</div>
+    </section>
   );
 }

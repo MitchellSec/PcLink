@@ -43,6 +43,10 @@ const en = {
     noTracking: 'This website uses no cookies and no analytics.',
   },
   home: {
+    eyebrow: 'Remote access for your own PCs',
+    connectEyebrow: 'How it works',
+    whatEyebrow: 'Capabilities',
+    principlesEyebrow: 'Principles',
     title: 'Your Windows PC, one tap away on Android.',
     lead:
       'See the screen, move files, check temperatures, put it to sleep, or stream a game. PC Link connects your phone straight to your own PC, with nothing hidden from whoever sits in front of it.',
@@ -365,6 +369,10 @@ const ptBR: Dictionary = {
     noTracking: 'Este site não usa cookies nem ferramentas de análise.',
   },
   home: {
+    eyebrow: 'Acesso remoto aos seus próprios PCs',
+    connectEyebrow: 'Como funciona',
+    whatEyebrow: 'Recursos',
+    principlesEyebrow: 'Princípios',
     title: 'Seu PC com Windows, a um toque no Android.',
     lead:
       'Veja a tela, mova arquivos, confira temperaturas, coloque para dormir ou jogue pelo streaming. O PC Link liga o celular direto ao seu PC, sem esconder nada de quem está na frente dele.',

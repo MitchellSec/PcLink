@@ -7,25 +7,28 @@ export function Features() {
   return (
     <div className="container">
       <header className="page-head">
+        <span className="eyebrow">{t.nav.features}</span>
         <h1>{f.title}</h1>
         <p className="lead">{f.lead}</p>
         <p className="badge badge-warn" style={{ justifySelf: 'start' }}>
           {ROADMAP_URL ? <a href={ROADMAP_URL} style={{ color: 'inherit' }}>{f.roadmapNote}</a> : f.roadmapNote}
         </p>
       </header>
-      <div className="grid grid-2" style={{ padding: '32px 0 56px' }}>
+      <ol className="feature-list">
         {f.sections.map((s) => (
-          <section key={s.id} id={s.id} className="card feature">
-            <h2 style={{ fontSize: 22 }}>{s.title}</h2>
-            <p className="muted">{s.body}</p>
-            <ul>
-              {s.points.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </section>
+          <li key={s.id} id={s.id} className="feature">
+            <h2>{s.title}</h2>
+            <div className="feature-body">
+              <p>{s.body}</p>
+              <ul>
+                {s.points.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </div>
+          </li>
         ))}
-      </div>
+      </ol>
     </div>
   );
 }

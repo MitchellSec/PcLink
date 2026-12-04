@@ -8,19 +8,22 @@ export function Home() {
     <>
       <section className="container hero">
         <div className="hero-text">
-          <h1>{h.title}</h1>
-          <p className="lead">{h.lead}</p>
-          <ul className="facts">
-            {h.facts.map((f) => (
-              <li key={f} className="badge">{f}</li>
-            ))}
-          </ul>
-          <div className="cta-row">
-            <Link className="btn btn-primary" to="/downloads">{t.common.downloadWindows}</Link>
+          <span className="eyebrow rise">{h.eyebrow}</span>
+          <h1 className="rise rise-2">{h.title}</h1>
+          <p className="lead rise rise-3">{h.lead}</p>
+          <div className="cta-row rise rise-4">
+            <Link className="btn btn-primary" to="/downloads">
+              {t.common.downloadWindows} <Arrow />
+            </Link>
             <Link className="btn btn-outline" to="/docs">{t.common.learnMore}</Link>
           </div>
+          <ul className="facts">
+            {h.facts.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
           <p className="status" role="note">
-            <span className="dot" style={{ background: 'var(--warning)', marginTop: 7, flex: 'none' }} aria-hidden="true" />
+            <span className="dot" aria-hidden="true" />
             {h.status}
           </p>
         </div>
@@ -28,16 +31,17 @@ export function Home() {
       </section>
 
       <section className="section">
-        <div className="container stack" style={{ gap: 24 }}>
+        <div className="container stack" style={{ gap: 48 }}>
           <div className="section-head">
+            <span className="eyebrow">{h.connectEyebrow}</span>
             <h2>{h.connectTitle}</h2>
-            <p className="muted">{h.connectLead}</p>
+            <p className="lead">{h.connectLead}</p>
           </div>
-          <ol className="grid grid-3 steps" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+          <ol className="steps">
             {h.steps.map((s) => (
-              <li key={s.title} className="card step">
+              <li key={s.title} className="step">
                 <h3>{s.title}</h3>
-                <p className="muted">{s.body}</p>
+                <p>{s.body}</p>
               </li>
             ))}
           </ol>
@@ -45,42 +49,48 @@ export function Home() {
       </section>
 
       <section className="section">
-        <div className="container stack" style={{ gap: 24 }}>
-          <h2>{h.whatTitle}</h2>
+        <div className="container stack" style={{ gap: 48 }}>
+          <div className="section-head">
+            <span className="eyebrow">{h.whatEyebrow}</span>
+            <h2>{h.whatTitle}</h2>
+          </div>
           <ul className="rows">
             {h.whatItems.map((w) => (
               <li key={w.title}>
                 <h3>{w.title}</h3>
-                <p className="muted">{w.body}</p>
+                <p>{w.body}</p>
               </li>
             ))}
           </ul>
-          <Link to="/features">{h.seeAll}</Link>
+          <Link className="see-all" to="/features">{h.seeAll} <Arrow /></Link>
         </div>
       </section>
 
       <section className="section">
-        <div className="container stack" style={{ gap: 24 }}>
-          <h2>{h.principlesTitle}</h2>
+        <div className="container principles-wrap">
+          <div className="section-head" style={{ alignContent: 'start' }}>
+            <span className="eyebrow">{h.principlesEyebrow}</span>
+            <h2>{h.principlesTitle}</h2>
+          </div>
           <ul className="principles">
             {h.principles.map((p) => (
               <li key={p.title}>
                 <h3>{p.title}</h3>
-                <p className="muted">{p.body}</p>
+                <p>{p.body}</p>
               </li>
             ))}
           </ul>
         </div>
       </section>
 
-      <section className="section">
+      <section className="section cta-section">
         <div className="container">
-          <div className="card cta-band" style={{ padding: 32 }}>
+          <div className="cta-band">
             <div className="section-head">
               <h2>{h.ctaTitle}</h2>
-              <p className="muted">{h.ctaBody}</p>
+              <p>{h.ctaBody}</p>
             </div>
-            <Link className="btn btn-primary" to="/downloads">{h.ctaButton}</Link>
+            <Link className="btn btn-primary" to="/downloads">{h.ctaButton} <Arrow /></Link>
           </div>
         </div>
       </section>
@@ -88,34 +98,63 @@ export function Home() {
   );
 }
 
-/** Conceptual illustration of the planned Android dashboard; labelled as simulated. */
+function Arrow() {
+  return (
+    <svg className="arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 8h10M9 4l4 4-4 4" />
+    </svg>
+  );
+}
+
+/** Conceptual illustration: a Windows PC and the planned Android dashboard, joined by the session link. Simulated values. */
 function Demo() {
   const { t } = useI18n();
   const d = t.demo;
   return (
-    <figure className="demo" aria-label={d.label} style={{ margin: 0 }}>
+    <figure className="scene" aria-label={d.label}>
+      <div className="scene-grid" aria-hidden="true" />
+      <div className="pc" aria-hidden="true">
+        <div className="pc-bar"><i /><i /><i /><span>{d.deviceName}</span></div>
+        <div className="pc-screen">
+          <div className="pc-pane chart">
+            <svg viewBox="0 0 120 60" preserveAspectRatio="none">
+              <path d="M0 48 L12 44 L24 50 L36 34 L48 38 L60 22 L72 30 L84 26 L96 36 L108 24 L120 28" fill="none" stroke="var(--primary)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </div>
+          <div className="pc-pane"><b /><b /><b /><b /></div>
+          <div className="pc-pane"><b /><b /><b /></div>
+        </div>
+        <div className="pc-task"><span className="tray">{d.sessionTray}</span><span>Windows 11</span></div>
+      </div>
+      <svg className="link-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M40 62 C 52 62, 50 78, 62 78" vectorEffect="non-scaling-stroke" />
+      </svg>
       <div className="phone" aria-hidden="true">
-        <div className="phone-head">
-          <strong>{d.deviceName}</strong>
-          <span className="badge"><span className="dot" />{d.online}</span>
-        </div>
-        <span className="muted" style={{ fontSize: 13 }}>{d.direct}</span>
-        <div className="tiles">
-          <Tile label={d.cpu} value="23%" />
-          <Tile label={d.gpuTemp} value="54°C" />
-          <Tile label={d.ram} value="61%" />
-          <Tile label={d.disk} value="48%" />
-        </div>
-        <div className="spark">
-          <span className="muted" style={{ fontSize: 12 }}>{d.cpuHistory}</span>
-          <svg viewBox="0 0 120 28" preserveAspectRatio="none" style={{ width: '100%', height: 28 }}>
-            <path d="M0 20 L10 18 L20 22 L30 14 L40 16 L50 9 L60 13 L70 11 L80 17 L90 12 L100 15 L110 10 L120 13" fill="none" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-          </svg>
-        </div>
-        <div className="demo-actions">
-          <span>{d.actions.desktop}</span>
-          <span>{d.actions.files}</span>
-          <span>{d.actions.power}</span>
+        <div className="phone-inner">
+          <div className="phone-notch" />
+          <div className="phone-head">
+            <strong>{d.deviceName}</strong>
+            <span className="pill"><span className="dot" />{d.online}</span>
+          </div>
+          <span className="route">{d.direct} · 18 ms</span>
+          <div className="tiles">
+            <Tile label={d.cpu} value="23" unit="%" fill={23} />
+            <Tile label={d.gpuTemp} value="54" unit="°C" fill={54} />
+            <Tile label={d.ram} value="61" unit="%" fill={61} />
+            <Tile label={d.disk} value="48" unit="%" fill={48} />
+          </div>
+          <div className="spark">
+            <span className="label">{d.cpuHistory}</span>
+            <svg viewBox="0 0 120 28" preserveAspectRatio="none" style={{ width: '100%', height: 30 }}>
+              <path className="area" d="M0 20 L10 18 L20 22 L30 14 L40 16 L50 9 L60 13 L70 11 L80 17 L90 12 L100 15 L110 10 L120 13 L120 28 L0 28 Z" />
+              <path className="line" d="M0 20 L10 18 L20 22 L30 14 L40 16 L50 9 L60 13 L70 11 L80 17 L90 12 L100 15 L110 10 L120 13" fill="none" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </div>
+          <div className="demo-actions">
+            <span>{d.actions.desktop}</span>
+            <span>{d.actions.files}</span>
+            <span>{d.actions.power}</span>
+          </div>
         </div>
       </div>
       <figcaption>{d.caption}</figcaption>
@@ -123,11 +162,12 @@ function Demo() {
   );
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
+function Tile({ label, value, unit, fill }: { label: string; value: string; unit: string; fill: number }) {
   return (
     <div className="tile">
       <div className="label">{label}</div>
-      <div className="value tabular">{value}</div>
+      <div className="value tabular">{value}<small>{unit}</small></div>
+      <div className="bar"><i style={{ width: `${fill}%` }} /></div>
     </div>
   );
 }
