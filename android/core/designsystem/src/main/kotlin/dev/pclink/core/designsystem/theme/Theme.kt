@@ -12,20 +12,20 @@ private fun PcLinkColors.toScheme() = if (isDark) {
     darkColorScheme(
         primary = primary, onPrimary = onPrimary, secondary = secondary, onSecondary = background,
         background = background, onBackground = text, surface = surface, onSurface = text,
-        surfaceVariant = surfaceVariant, onSurfaceVariant = textMuted, outline = border, outlineVariant = border,
+        surfaceVariant = surfaceVariant, onSurfaceVariant = textMuted, outline = borderStrong, outlineVariant = border,
         error = error, onError = onPrimary, surfaceContainer = surface, surfaceContainerLow = surface,
         surfaceContainerHigh = surfaceVariant, surfaceContainerHighest = surfaceVariant,
-        secondaryContainer = surfaceVariant, onSecondaryContainer = text, primaryContainer = surfaceVariant,
+        secondaryContainer = surfaceVariant, onSecondaryContainer = text, primaryContainer = primarySoft,
         onPrimaryContainer = primary,
     )
 } else {
     lightColorScheme(
         primary = primary, onPrimary = onPrimary, secondary = secondary, onSecondary = surface,
         background = background, onBackground = text, surface = surface, onSurface = text,
-        surfaceVariant = surfaceVariant, onSurfaceVariant = textMuted, outline = border, outlineVariant = border,
+        surfaceVariant = surfaceVariant, onSurfaceVariant = textMuted, outline = borderStrong, outlineVariant = border,
         error = error, onError = onPrimary, surfaceContainer = surface, surfaceContainerLow = surface,
         surfaceContainerHigh = surfaceVariant, surfaceContainerHighest = surfaceVariant,
-        secondaryContainer = surfaceVariant, onSecondaryContainer = text, primaryContainer = surfaceVariant,
+        secondaryContainer = surfaceVariant, onSecondaryContainer = text, primaryContainer = primarySoft,
         onPrimaryContainer = primary,
     )
 }

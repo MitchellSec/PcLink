@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -44,7 +45,7 @@ fun ConnectionBadge(status: ConnectionStatus, modifier: Modifier = Modifier) {
     }
     Row(
         modifier
-            .background(colors.surfaceVariant, PcLinkShapes.pill)
+            .border(1.dp, colors.border, PcLinkShapes.pill)
             .padding(horizontal = Spacing.m, vertical = Spacing.xs + 2.dp)
             .semantics(mergeDescendants = true) { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,

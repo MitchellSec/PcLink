@@ -56,7 +56,7 @@ fun MetricTile(
                 Icon(icon, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.padding(start = Spacing.xs))
             }
-            Text(label, style = PcLinkTheme.typography.label, color = colors.textMuted)
+            Text(label.uppercase(), style = PcLinkTheme.typography.overline, color = colors.textMuted)
         }
         Spacer(Modifier.height(Spacing.s))
         Text(

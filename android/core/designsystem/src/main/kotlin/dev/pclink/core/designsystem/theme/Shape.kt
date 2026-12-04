@@ -5,9 +5,9 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 object PcLinkShapes {
-    val small = RoundedCornerShape(8.dp)   // inputs, chips
-    val medium = RoundedCornerShape(16.dp) // cards
-    val large = RoundedCornerShape(24.dp)  // sheets, large cards
+    val small = RoundedCornerShape(10.dp)  // inputs, chips, tiles
+    val medium = RoundedCornerShape(14.dp) // cards
+    val large = RoundedCornerShape(22.dp)  // sheets, large cards
     val pill = RoundedCornerShape(percent = 50)
 }
 
