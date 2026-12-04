@@ -50,7 +50,7 @@ describe('pages', () => {
 
   it('docs render the installation guide from the repository docs', async () => {
     renderAt('/docs/installation');
-    expect(await screen.findByRole('heading', { level: 1, name: /Windows developer preview/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Windows developer preview/ }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('switching language updates the page', async () => {

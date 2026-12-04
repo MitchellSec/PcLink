@@ -87,8 +87,8 @@ function Release({ manifest, locale }: { manifest: DownloadManifest; locale: str
       )}
 
       <div className="grid grid-2">
-        <PlatformCard title={d.windows} hint={d.windowsHint} file={windows} locale={locale} missing={d.notInRelease} />
-        <PlatformCard title={d.android} hint={d.androidHint} file={android} locale={locale} missing={d.androidNotYet} />
+        <PlatformCard platform="windows" title={d.windows} hint={d.windowsHint} steps={d.windowsSteps} file={windows} locale={locale} missing={d.notInRelease} />
+        <PlatformCard platform="android" title={d.android} hint={d.androidHint} steps={d.androidSteps} file={android} locale={locale} missing={d.androidNotYet} />
       </div>
 
       <section className="card stack">
@@ -107,13 +107,20 @@ function Release({ manifest, locale }: { manifest: DownloadManifest; locale: str
   );
 }
 
-function PlatformCard({ title, hint, file, locale, missing }: {
-  title: string; hint: string; file: DownloadFile | undefined; locale: string; missing: string;
+function PlatformCard({ platform, title, hint, steps, file, locale, missing }: {
+  platform: 'windows' | 'android'; title: string; hint: string; steps: readonly string[];
+  file: DownloadFile | undefined; locale: string; missing: string;
 }) {
   const { t } = useI18n();
   return (
     <section className={file ? 'card dl-card' : 'card dl-card unavailable'}>
-      <h3>{title}</h3>
+      <div className="dl-app">
+        <img src="/icon-512.png" alt="" width={56} height={56} className="dl-icon" />
+        <div className="stack" style={{ gap: 2 }}>
+          <h3>PC Link</h3>
+          <span className="dl-platform"><PlatformGlyph platform={platform} />{title}</span>
+        </div>
+      </div>
       {file ? (
         <>
           <p className="muted">{hint}</p>
@@ -123,10 +130,25 @@ function PlatformCard({ title, hint, file, locale, missing }: {
             </a>
           </div>
           <span className="muted mono tabular">{formatBytes(file.size, locale)}</span>
+          <ol className="dl-steps">
+            {steps.map((st) => <li key={st}>{st}</li>)}
+          </ol>
         </>
       ) : (
         <p className="muted">{missing}</p>
       )}
     </section>
+  );
+}
+
+function PlatformGlyph({ platform }: { platform: 'windows' | 'android' }) {
+  return platform === 'windows' ? (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+      <path d="M1 2.5 6.8 1.7v5.6H1zM7.6 1.6 15 .6v6.7H7.6zM1 8.1h5.8v5.6L1 12.9zM7.6 8.1H15v6.8l-7.4-1z" />
+    </svg>
+  ) : (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+      <path d="M3 6.5h10v6a1 1 0 0 1-1 1h-1v2h-1.5v-2h-3v2H5v-2H4a1 1 0 0 1-1-1zM3.2 5.5a4.9 4.9 0 0 1 2.3-3.3l-.8-1.3.5-.3.8 1.3a5 5 0 0 1 4 0l.8-1.3.5.3-.8 1.3a4.9 4.9 0 0 1 2.3 3.3zM6 3.6a.6.6 0 1 0 0 1.2.6.6 0 0 0 0-1.2m4 0a.6.6 0 1 0 0 1.2.6.6 0 0 0 0-1.2M1 7h1.4v4.5H1zM13.6 7H15v4.5h-1.4z" />
+    </svg>
   );
 }

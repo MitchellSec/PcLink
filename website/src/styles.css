@@ -318,3 +318,10 @@ pre { background: var(--surface-variant); border: 1px solid var(--border); borde
 .link-line path { animation: march 1.2s linear infinite; }
 @keyframes march { to { stroke-dashoffset: -18; } }
 .tile .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Download cards: the app as it appears once installed */
+.dl-app { display: flex; align-items: center; gap: 14px; }
+.dl-icon { width: 56px; height: 56px; border-radius: 13px; flex: none; box-shadow: 0 0 0 1px var(--border); }
+.dl-platform { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.dl-steps { margin: 0; padding: 14px 0 0 20px; border-top: 1px dashed var(--border); display: grid; gap: 8px; font-size: 14px; color: var(--secondary); }
+.dl-steps li::marker { font: 500 12px var(--font-mono); color: var(--primary); }
