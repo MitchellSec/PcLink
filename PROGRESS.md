@@ -11,7 +11,7 @@ _Last updated: 2026-12-04._
 |---|---|---|
 | 0 — Preparation | ✅ | Architecture, protocol v1, security model, agents/skills (commit `1528988`). |
 | 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android app module builds (debug APK). Website live on Vercel with a Windows developer-preview download; per-user Windows installer builds. |
-| 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. Android and website UI not done. |
+| 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. **Android app ✅ (emulator e2e, published APK)**. Website account pages not done. |
 | 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot persistence/history, SessionHost, IPC server, tray, Desktop app not done. |
 | 4–10 | ⏳ | — |
 
@@ -44,12 +44,14 @@ _Last updated: 2026-12-04._
 * ✅ Per-user Inno Setup installer (see below). Agent exe carries the PC Link icon.
 * ⏳ SessionHost, Desktop (WinUI 3), IPC server, tray, command execution.
 
-### Android (`android/`) — `./gradlew assembleDebug` ✅ (22 MB debug APK) · `./gradlew testDebugUnitTest`: 14 green
+### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 14 green
 * ✅ core: model, network (RealtimeClient, SessionManager, `ServerEndpoint` runtime server URL), security, data,
   designsystem — compiled; unit tests green (data 4, network 9, security 1). All modules on compileSdk 37.2
   (Compose 1.13 requires it).
-* 🟡 app module (single module for now): server → sign in → my PCs → pair (code) → live dashboard; pt-BR + en.
-  Compiles; **not yet run on a device/emulator**. Cleartext HTTP allowed for the LAN-hosted preview backend (the app
+* ✅ (emulator e2e) app module (single module for now): server → sign in / create account → my PCs → pair (code +
+  fingerprint) → live dashboard → remove PC; pt-BR + en. Published as `PCLink-Android-<version>.apk` on the website.
+  Release signing: local preview key in `%USERPROFILE%.pclink-signing` (outside git; `android/keystore.properties`
+  points to it — back it up, updates need the same key). R8 rules in `app/proguard-rules.pro`. Cleartext HTTP allowed for the LAN-hosted preview backend (the app
   warns on non-HTTPS servers) — tighten once a hosted HTTPS backend exists.
 * ⏳ `features/*` modules still empty (their test tasks are allowed to discover no tests).
 
@@ -85,6 +87,22 @@ _Last updated: 2026-12-04._
 * ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-04 — Android app end to end on an emulator, APK published
+Emulator: Pixel 6 AVD, Android 36 (google_apis x86_64, WHPX). Isolated backend (installer's jlink runtime, `dev`,
+port 18090) + agent with a temp `PCLINK_DATA_DIR`; the release APK (R8, signed) installed with adb.
+1. Server `http://10.0.2.2:18090` → HTTP warning shown → connected. Created an account in the app → "My PCs" empty.
+2. Pair: code from the agent → fingerprint on the phone matched the agent's → confirmed → dashboard "Online",
+   "Live · every 2 s": CPU 41 % / 1.2 GHz, RAM 13.4/15.8 GB, disk C: 54 %; GPU load and temperatures "Unavailable"
+   (agent not elevated — no fabricated values).
+3. App restart keeps the session and lists the PC online. "Remove this PC" → list empty; the agent wiped its key and
+   issued a code with a new fingerprint; re-paired with it.
+4. 🐛 Found and fixed: the list stayed "0 PCs" when returning from pairing (now reloads on every resume) and "1 PCS"
+   (now a plural resource). Re-verified on the emulator: "1 PC · 1 ONLINE" right after pairing. pt-BR checked.
+5. Production: `/dl/PCLink-Android-0.1.0-preview.1.apk` → 200, `application/vnd.android.package-archive`, sha256
+   `0b03bd5f…917831` = the APK tested above; `latest.json` lists Windows + Android. Install guide describes the app.
+6. The PC's installed PC Link was updated in place with the latest installer (data and desktop shortcut kept; files
+   match the new build).
 
 ### 2026-12-04 — Windows installer, Android build
 1. `scripts/build-installer.ps1` → `PCLink-Setup-0.1.0-preview.1.exe` (140.4 MB). The bundled jlink runtime starts
@@ -146,5 +164,5 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
 3. Android: app module + auth/devices/home features (pairing via QR/code, live dashboard). Needs Android SDK.
 4. Stage 4: sessions, signaling relay, TURN credentials.
 5. Host a backend on an always-on host pointing at Supabase (the downloadable agent needs one) and add verify-email/reset-password pages to the website.
-6. Run the installer + debug APK on real hardware (install the APK on a phone on the same Wi-Fi, pair with the
-   installed PC), then publish the APK too. Check CI runners have Inno Setup + JDK 21.
+6. Test on a real phone on the same Wi-Fi against the installed PC (emulator e2e done). Check CI runners have Inno
+   Setup + JDK 21. Android status bar icons are white on the light theme at launch — use dark icons.

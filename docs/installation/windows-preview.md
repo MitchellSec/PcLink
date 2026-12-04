@@ -1,12 +1,12 @@
 # Windows developer preview / Preview para desenvolvedores do Windows
 
 > **Preview.** The installer brings the Windows agent and its own local server. The agent pairs with that server
-> and sends real hardware telemetry (CPU, GPU, RAM, disks, network). There is no desktop app, tray icon or remote
-> desktop yet, and the Android app is not released, so pairing is confirmed through the server API.
+> and sends real hardware telemetry (CPU, GPU, RAM, disks, network) to the PC Link Android app. There is no
+> desktop app, tray icon or remote desktop yet.
 >
 > **Preview.** O instalador traz o agente do Windows e o próprio servidor local. O agente pareia com esse servidor
-> e envia telemetria real do hardware. Ainda não há app de desktop, ícone na bandeja nem área de trabalho remota, e
-> o app Android não foi lançado, então o pareamento é confirmado pela API do servidor.
+> e envia telemetria real do hardware para o app Android do PC Link. Ainda não há app de desktop, ícone na bandeja
+> nem área de trabalho remota.
 
 ## 1. Download and verify / Baixe e confira
 Download `PCLink-Setup-<version>.exe` from the Downloads page and compare its hash with the one shown there:
@@ -34,9 +34,25 @@ Configurações → Aplicativos.
 The local server listens on your network so a phone on the same Wi-Fi can reach it, over plain HTTP. Use it only
 on a network you trust. / O servidor local escuta na rede, sem HTTPS: use só em uma rede de confiança.
 
-## 3. Pair / Pareie
-The window shows a pairing code (8 characters) and the PC fingerprint. The code is valid for 5 minutes; a new one
-is issued when it expires. With an account on the local server:
+## 3. Pair with the Android app / Pareie com o app Android
+1. On the phone (same Wi-Fi as the PC), download `PCLink-Android-<version>.apk` from the Downloads page, open it and
+   allow installs from that source when Android asks. Android 8.0 or later.
+2. Open PC Link on the phone and type the server address shown in the PC Link window (`http://<PC IP>:18080`).
+3. Create your account, tap **Pair a PC** and type the 8-character code from the PC window (valid for 5 minutes;
+   a new one appears when it expires).
+4. **Compare the fingerprint** on the phone with the one in the PC window. Confirm only if they match.
+   The dashboard then shows live CPU, RAM, GPU, temperatures and disk, updated every 2 s.
+
+No celular (mesmo Wi-Fi do PC), baixe o APK na página de Downloads e instale. Abra o PC Link, digite o endereço do
+servidor mostrado na janela do PC Link, crie sua conta, toque em **Parear um PC** e digite o código de 8 caracteres.
+**Confira o fingerprint** no celular com o da janela do PC antes de confirmar.
+
+If the phone cannot reach the server, check that both are on the same network and that Windows Firewall allows
+PC Link (Windows asks the first time the server starts). / Se o celular não alcançar o servidor, confira a rede e se
+o Firewall do Windows permite o PC Link (o Windows pergunta na primeira vez que o servidor inicia).
+
+### Without the app (API) / Sem o app (API)
+The same pairing can be done from PowerShell on the PC:
 
 ```powershell
 $api = 'http://localhost:18080/api/v1'
