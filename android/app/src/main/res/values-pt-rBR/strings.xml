@@ -5,12 +5,12 @@
 
     <string name="server_eyebrow">Passo 1 de 2</string>
     <string name="server_title">Conecte ao seu servidor</string>
-    <string name="server_body">A janela do PC Link no seu PC com Windows mostra o servidor. Mude aqui só se você hospeda o seu próprio servidor.</string>
+    <string name="server_body">Digite o endereço do servidor que aparece na janela do PC Link no seu PC.</string>
     <string name="server_label">Endereço do servidor</string>
-    <string name="server_hint">https://pclink.exemplo.com</string>
+    <string name="server_hint">http://192.168.1.20:18080</string>
     <string name="server_check">Conectar</string>
-    <string name="server_invalid">Digite um endereço como https://pclink.exemplo.com</string>
-    <string name="server_unreachable">Não foi possível acessar o servidor. Confira o endereço e sua conexão com a internet.</string>
+    <string name="server_invalid">Digite um endereço como http://192.168.1.20:18080</string>
+    <string name="server_unreachable">Não foi possível acessar o servidor. Confira o endereço e se o PC Link está aberto no PC. Fora de casa, ative o Tailscale no celular e use o endereço Tailscale do PC.</string>
     <string name="server_insecure">Este servidor usa HTTP (sem criptografia). Use só na sua rede de casa.</string>
 
     <string name="auth_eyebrow">Passo 2 de 2</string>
@@ -26,6 +26,7 @@
     <string name="auth_change_server">Trocar servidor</string>
     <string name="auth_invalid_credentials">E-mail ou senha incorretos.</string>
     <string name="auth_password_rules">Use pelo menos 10 caracteres, e não uma senha comum.</string>
+    <string name="auth_registration_closed">Este servidor só aceita a conta do dono. Entre com ela.</string>
 
     <plurals name="devices_count">
         <item quantity="one">%1$d PC · %2$d online</item>

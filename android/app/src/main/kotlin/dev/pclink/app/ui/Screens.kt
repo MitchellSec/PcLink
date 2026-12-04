@@ -83,7 +83,10 @@ fun AuthScreen(onSignedIn: () -> Unit, onChangeServer: () -> Unit, vm: AuthViewM
         PcField(s.email, { v -> vm.update { it.copy(email = v) } }, stringResource(R.string.auth_email), keyboardType = KeyboardType.Email)
         PcField(s.password, { v -> vm.update { it.copy(password = v) } }, stringResource(R.string.auth_password), password = true)
         if (s.register) Text(stringResource(R.string.auth_password_rules), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
-        s.error?.let { Notice(errorText(it), error = true) }
+        s.error?.let {
+            val closed = s.register && it is dev.pclink.core.model.AppError.Api && it.code == dev.pclink.core.model.ErrorCode.FORBIDDEN
+            Notice(if (closed) stringResource(R.string.auth_registration_closed) else errorText(it), error = true)
+        }
         Spacer(Modifier.weight(1f))
         val valid = s.email.contains('@') && s.password.length >= (if (s.register) 10 else 1) && (!s.register || s.name.isNotBlank())
         PcButton(stringResource(if (s.register) R.string.auth_register else R.string.auth_login), vm::submit,
