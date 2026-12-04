@@ -10,14 +10,18 @@ _Last updated: 2026-12-04._
 | Stage | Status | Notes |
 |---|---|---|
 | 0 — Preparation | ✅ | Architecture, protocol v1, security model, agents/skills (commit `1528988`). |
-| 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android app builds. **Distribution model (2026-12-04): source code only** — the website and GitHub publish code + step-by-step; each person builds the installer/APK and runs a personal server on their own PC. |
+| 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android app builds. **Distribution model (2026-12-04):** the website publishes the source code (ZIP of HEAD), the signed Android APK and the step-by-step; each person builds the Windows installer and runs a personal server on their own PC. The phone connects with only the **connection code** shown in the PC window. |
 | 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. **Android app ✅ (emulator e2e, published APK)**. Website account pages not done. |
 | 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot persistence/history, SessionHost, IPC server, tray, Desktop app not done. |
 | 4–10 | ⏳ | — |
 
 ## Component status
 
-### Backend (`backend/`) — builds, `./mvnw test` green (3 tests, H2, no Docker needed)
+### Backend (`backend/`) — builds, `./mvnw test` green (4 tests, H2, no Docker needed)
+* ✅ Connect by code (personal servers only, else 403): `POST /connect/preview|confirm` (public) accept a pending
+  pairing code (creates the owner + pairs the PC) or a link code (`POST /agent/link-code`, device token; in-memory,
+  single use, 10 min) that signs the phone in as the owner; `device.linkCodeUsed` → agent shows a new one.
+  Covered by `ConnectByCodeTest`.
 * ✅ Registration mode `pclink.auth.registration` (`PCLINK_REGISTRATION`): `open` (default) or `first-user-only`
   (personal server: once the owner exists, `register` → 403 `FORBIDDEN`). Covered by `FirstUserOnlyRegistrationTest`.
 * ✅ Auth: register / verify / login / refresh (rotation + reuse detection) / logout / forgot / reset.
@@ -33,7 +37,9 @@ _Last updated: 2026-12-04._
 * ⏳ Sessions + signaling, TURN credentials, commands, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 132 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 147 green
+* ✅ Connection code (`ConnectionCode`, 15 symbols = IPv4 + code) shown in the PC Link window for each LAN /
+  Tailscale address; link code refreshed every 9 min or after use. Covered by `ConnectionCodeTests`.
 * ✅ (manual e2e) Agent worker `BackendConnection`: pairing → device token → WebSocket → telemetry at
   2 s (watched) / 60 s (idle) → `device.revoked` wipes key and returns to pairing; reconnect with backoff.
 * ✅ `PCLink.Tests` (xUnit, in CI via the solution): Security — ReplayCache, DeviceAuth (DER, message format),
@@ -46,7 +52,9 @@ _Last updated: 2026-12-04._
 * ✅ Per-user Inno Setup installer (see below). Agent exe carries the PC Link icon.
 * ⏳ SessionHost, Desktop (WinUI 3), IPC server, tray, command execution.
 
-### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 14 green
+### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 17 green
+* ✅ (emulator e2e) Start screen **Connect**: type the PC's code → fingerprint card → Connect (no address, no
+  account). "Advanced" keeps the server/sign-in flow. `ConnectionCodeTest` shares the Windows vectors.
 * ✅ core: model, network (RealtimeClient, SessionManager, `ServerEndpoint` runtime server URL), security, data,
   designsystem — compiled; unit tests green (data 4, network 9, security 1). All modules on compileSdk 37.2
   (Compose 1.13 requires it).
@@ -58,7 +66,10 @@ _Last updated: 2026-12-04._
 * ⏳ `features/*` modules still empty (their test tasks are allowed to discover no tests).
 
 ### Website (`website/`) — live at https://pclink-gamma.vercel.app (Vercel team Mayck Mitchell, project `pclink`)
-* ✅ 2026-12-04: no hosted binaries. `/downloads` is now "Get the code" (requirements, clone, build installer + APK,
+* ✅ 2026-12-04 (later): `/downloads` = "Get PC Link": source ZIP (`git archive` HEAD), Android APK and SHA256SUMS in
+  `/dl` (git-ignored, written by `deploy-website.ps1`), 5 steps ending in "connect with the code". Verified in
+  production: all three files 200, ZIP has no keystore/.env. Docs + README describe connect-by-code.
+* (superseded) 2026-12-04: no hosted binaries. `/downloads` is now "Get the code" (requirements, clone, build installer + APK,
   connect, Tailscale); manifest code and `write-downloads-manifest.ps1` / `package-windows-preview.ps1` removed;
   `deploy-website.ps1` refuses to deploy if `public/dl` exists and sets `VITE_GITHUB_REPO`. `npm test`: 9 green.
 * ✅ Pages: home, features, downloads, docs (bundled from `docs/`), about, privacy, 404; pt-BR + en; light/dark.
@@ -83,7 +94,8 @@ _Last updated: 2026-12-04._
 ### Windows installer (`scripts/build-installer.ps1`, `windows/Installer/`)
 * ✅ 2026-12-04 personal-server mode: launcher sets `PCLINK_REGISTRATION=first-user-only`, keeps the server in the
   same console (closing the window stops server + agent — verified), shows LAN and Tailscale (`100.x`) addresses.
-  Optional task **Start PC Link with Windows** = shortcut in the user's Startup folder, minimized (visible window,
+  Optional task **Start PC Link with Windows** = HKCU `Run` value "PC Link" (the Startup-folder shortcut was
+  skipped by Windows after a reboot on the dev notebook; the installer deletes the old shortcut), minimized (visible window,
   removed on uninstall). No `-Publish` any more: the installer stays local.
 * ✅ `PCLink-Setup-<version>.exe` (140 MB, Inno Setup 6, per-user, no admin, no service): self-contained agent,
   local backend jar, trimmed Java 21 runtime (jlink), launcher `PCLink.ps1` (per-install JWT secret, starts the
@@ -95,6 +107,14 @@ _Last updated: 2026-12-04._
 * ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-04 — Connect by code (installer launcher + Android emulator)
+Isolated launcher (temp `LOCALAPPDATA`) + release APK on the Pixel 6 AVD, code carrying the PC's LAN IP.
+1. Unpaired PC: typed only the window's code → fingerprint matched → Connect → "1 PC · 1 ONLINE", live dashboard.
+2. Signed out → typed the new (link) code shown in the window → signed in as the owner; the window showed a fresh
+   code right after.
+3. New installer on the dev PC (`/TASKS=desktopicon,startup`): HKCU Run value present, old Startup `.lnk` gone,
+   Desktop only gained "PC Link"; launched → health UP, window shows the code. Autostart after a reboot: to confirm.
 
 ### 2026-12-04 — Personal server mode (installer + Android emulator)
 Isolated run of the new launcher (`LOCALAPPDATA` pointed at a temp folder) + fresh release APK on the Pixel 6 AVD.
@@ -176,11 +196,12 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
   overwrites `deviceId` in `telemetry.sample`. Clients already tolerate both.
 
 ## Next actions
-1. Real phone: install the self-built APK, create the owner account on the dev PC's server, pair; then test
-   from mobile data through Tailscale (owner installs and signs in to Tailscale on both).
-2. Backend: telemetry snapshots (every 5 min) + `/telemetry/latest|history`; retention jobs; Testcontainers run.
-3. Windows: named-pipe IPC server + Desktop app (pairing code/QR, pause remote access), tray indicator.
-4. Stage 4: sessions, signaling relay, TURN credentials.
-5. Optional later: always-on server (Oracle Cloud free VM — `scripts/deploy-server.ps1` is ready) so the phone sees
+1. Real phone: install the APK from the site, connect with the code from the dev PC's window (becomes owner); reboot
+   the notebook to confirm the HKCU Run autostart; then test from mobile data with Tailscale's code.
+2. GitHub: push blocked until `gh auth refresh -h github.com -s workflow` (token lacks the `workflow` scope).
+3. Backend: telemetry snapshots (every 5 min) + `/telemetry/latest|history`; retention jobs; Testcontainers run.
+4. Windows: named-pipe IPC server + Desktop app (pairing code/QR, pause remote access), tray indicator.
+5. Stage 4: sessions, signaling relay, TURN credentials.
+6. Optional later: always-on server (Oracle Cloud free VM — `scripts/deploy-server.ps1` is ready) so the phone sees
    the PC's history even while the notebook is off.
-6. CI: check runners have Inno Setup + JDK 21. Android status bar icons are white on the light theme at launch.
+7. CI: check runners have Inno Setup + JDK 21. Android status bar icons are white on the light theme at launch.
