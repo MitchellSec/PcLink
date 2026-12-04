@@ -1,6 +1,7 @@
 ; PC Link for Windows - developer preview installer (Inno Setup 6).
 ; Built by scripts/build-installer.ps1, which stages the files in windows/Installer/Staging.
-; Per-user install: no administrator rights, no service; the agent runs in a visible window.
+; Per-user install: no administrator rights, no service; the agent runs in a visible window and connects to the
+; public PC Link server written to server.url at build time.
 
 #ifndef AppVersion
   #define AppVersion "0.1.0-preview.1"
@@ -35,6 +36,11 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[InstallDelete]
+; Earlier previews bundled a local server and a Java runtime; the public server replaced them.
+Type: filesandordirs; Name: "{app}\backend"
+Type: filesandordirs; Name: "{app}\runtime"
 
 [Files]
 Source: "Staging\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

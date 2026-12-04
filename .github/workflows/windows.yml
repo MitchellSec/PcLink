@@ -23,6 +23,6 @@ jobs:
         with: { name: windows-test-results, path: TestResults }
       - name: Publish and build installer
         shell: pwsh
-        run: ./scripts/build-installer.ps1
+        run: ./scripts/build-installer.ps1 -ServerUrl "${{ vars.PCLINK_SERVER_URL || 'https://pclink.example.com' }}"
       - uses: actions/upload-artifact@v7
         with: { name: windows-installer, path: "windows/Installer/Output/*.exe" }

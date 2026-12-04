@@ -46,7 +46,7 @@ jobs:
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-        run: ./scripts/build-installer.ps1 -Version $env:GITHUB_REF_NAME.TrimStart('v')
+        run: ./scripts/build-installer.ps1 -ServerUrl "${{ vars.PCLINK_SERVER_URL }}" -Version $env:GITHUB_REF_NAME.TrimStart('v')
       - uses: actions/upload-artifact@v7
         with: { name: windows-release, path: "windows/Installer/Output/*.exe" }
 
