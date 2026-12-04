@@ -1,0 +1,218 @@
+package dev.pclink.app
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.pclink.core.model.AppError
+import dev.pclink.core.model.AppResult
+import dev.pclink.core.model.DeviceDto
+import dev.pclink.core.model.DeviceStatusPayload
+import dev.pclink.core.model.PairingPreviewDto
+import dev.pclink.core.model.PcLinkJson
+import dev.pclink.core.model.TelemetrySample
+import dev.pclink.core.model.WsTypes
+import dev.pclink.core.network.AuthState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class StartDestination { LOADING, SERVER, AUTH, DEVICES }
+
+@HiltViewModel
+class AppViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+    private val started = MutableStateFlow(false)
+
+    val destination: StateFlow<StartDestination> = repo.authState.map { state ->
+        when {
+            state is AuthState.Unknown -> StartDestination.LOADING
+            repo.savedServer == null -> StartDestination.SERVER
+            state is AuthState.LoggedIn -> StartDestination.DEVICES
+            else -> StartDestination.AUTH
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, StartDestination.LOADING)
+
+    init {
+        viewModelScope.launch { repo.start(); started.value = true }
+    }
+}
+
+data class ServerUiState(val url: String = "", val busy: Boolean = false, val error: Boolean = false, val done: Boolean = false)
+
+@HiltViewModel
+class ServerViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+    private val _state = MutableStateFlow(ServerUiState(url = repo.savedServer ?: "http://"))
+    val state: StateFlow<ServerUiState> = _state.asStateFlow()
+
+    fun onUrl(v: String) = _state.update { it.copy(url = v, error = false) }
+
+    fun connect() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, error = false) }
+        viewModelScope.launch {
+            val ok = repo.connect(_state.value.url)
+            _state.update { it.copy(busy = false, error = !ok, done = ok) }
+        }
+    }
+}
+
+data class AuthUiState(
+    val register: Boolean = false,
+    val name: String = "",
+    val email: String = "",
+    val password: String = "",
+    val busy: Boolean = false,
+    val error: AppError? = null,
+    val server: String? = null,
+    val done: Boolean = false,
+)
+
+@HiltViewModel
+class AuthViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+    private val _state = MutableStateFlow(AuthUiState(server = repo.savedServer))
+    val state: StateFlow<AuthUiState> = _state.asStateFlow()
+
+    fun update(f: (AuthUiState) -> AuthUiState) = _state.update { f(it).copy(error = null) }
+
+    fun submit() {
+        val s = _state.value
+        if (s.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            val r = if (s.register) repo.register(s.name, s.email, s.password) else repo.login(s.email, s.password)
+            _state.update { it.copy(busy = false, error = (r as? AppResult.Failure)?.error, done = r is AppResult.Success) }
+        }
+    }
+}
+
+data class DevicesUiState(val loading: Boolean = true, val devices: List<DeviceDto> = emptyList(), val error: AppError? = null, val loggedOut: Boolean = false)
+
+@HiltViewModel
+class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+    private val _state = MutableStateFlow(DevicesUiState())
+    val state: StateFlow<DevicesUiState> = _state.asStateFlow()
+
+    init {
+        refresh()
+        viewModelScope.launch {
+            repo.realtime.events.filter { it.type == WsTypes.DEVICE_STATUS }.collect { env ->
+                val p = runCatching { PcLinkJson.decodeFromJsonElement(DeviceStatusPayload.serializer(), env.payload) }.getOrNull()
+                    ?: return@collect
+                _state.update { s -> s.copy(devices = s.devices.map { if (it.id == p.deviceId) it.copy(online = p.online, lastSeenAt = p.lastSeenAt ?: it.lastSeenAt) else it }) }
+            }
+        }
+    }
+
+    fun refresh() {
+        _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            when (val r = repo.devices()) {
+                is AppResult.Success -> _state.update { it.copy(loading = false, devices = r.value) }
+                is AppResult.Failure -> _state.update { it.copy(loading = false, error = r.error) }
+            }
+        }
+    }
+
+    fun logout() { viewModelScope.launch { repo.logout(); _state.update { it.copy(loggedOut = true) } } }
+}
+
+data class PairUiState(
+    val code: String = "",
+    val preview: PairingPreviewDto? = null,
+    val name: String = "",
+    val busy: Boolean = false,
+    val error: AppError? = null,
+    val pairedId: String? = null,
+)
+
+@HiltViewModel
+class PairViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+    private val _state = MutableStateFlow(PairUiState())
+    val state: StateFlow<PairUiState> = _state.asStateFlow()
+
+    fun onCode(v: String) = _state.update { it.copy(code = v.filter { c -> c.isLetterOrDigit() }.take(8).uppercase(), error = null) }
+    fun onName(v: String) = _state.update { it.copy(name = v.take(64)) }
+
+    fun next() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val r = repo.preview(_state.value.code)) {
+                is AppResult.Success -> _state.update { it.copy(busy = false, preview = r.value, name = r.value.hostname ?: "PC") }
+                is AppResult.Failure -> _state.update { it.copy(busy = false, error = r.error) }
+            }
+        }
+    }
+
+    fun confirm() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            val s = _state.value
+            when (val r = repo.confirm(s.code, s.name.ifBlank { s.preview?.hostname ?: "PC" })) {
+                is AppResult.Success -> _state.update { it.copy(busy = false, pairedId = r.value.id) }
+                is AppResult.Failure -> _state.update { it.copy(busy = false, error = r.error) }
+            }
+        }
+    }
+
+    fun back() = _state.update { it.copy(preview = null, error = null) }
+}
+
+data class DashboardUiState(
+    val device: DeviceDto? = null,
+    val sample: TelemetrySample? = null,
+    val cpuHistory: List<Float?> = emptyList(),
+    val removed: Boolean = false,
+)
+
+@HiltViewModel
+class DashboardViewModel @Inject constructor(
+    private val repo: PcLinkRepository,
+    savedState: androidx.lifecycle.SavedStateHandle,
+) : ViewModel() {
+    private val deviceId: String = checkNotNull(savedState["id"])
+    private val _state = MutableStateFlow(DashboardUiState())
+    val state: StateFlow<DashboardUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            (repo.device(deviceId) as? AppResult.Success)?.let { r -> _state.update { it.copy(device = r.value) } }
+        }
+        viewModelScope.launch {
+            repo.realtime.events.collect { env ->
+                when (env.type) {
+                    WsTypes.TELEMETRY_SAMPLE -> {
+                        val s = runCatching { PcLinkJson.decodeFromJsonElement(TelemetrySample.serializer(), env.payload) }.getOrNull()
+                        if (s != null && (s.deviceId == deviceId || env.deviceId == deviceId)) {
+                            _state.update { st ->
+                                st.copy(sample = s, cpuHistory = (st.cpuHistory + s.cpu?.usagePercent?.toFloat()).takeLast(30))
+                            }
+                        }
+                    }
+                    WsTypes.DEVICE_STATUS -> {
+                        val p = runCatching { PcLinkJson.decodeFromJsonElement(DeviceStatusPayload.serializer(), env.payload) }.getOrNull()
+                        if (p?.deviceId == deviceId) _state.update { it.copy(device = it.device?.copy(online = p.online)) }
+                    }
+                }
+            }
+        }
+        repo.realtime.subscribeTelemetry(deviceId)
+    }
+
+    fun remove() {
+        viewModelScope.launch {
+            if (repo.removeDevice(deviceId) is AppResult.Success) _state.update { it.copy(removed = true) }
+        }
+    }
+
+    override fun onCleared() {
+        repo.realtime.unsubscribeTelemetry(deviceId)
+    }
+}

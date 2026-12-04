@@ -35,7 +35,9 @@ val githubRepo = (findProperty("pclink.githubRepo") as String?) ?: "pclink/pclin
 
 android {
     namespace = "dev.pclink.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "dev.pclink.android"
@@ -94,31 +96,24 @@ android {
 
 dependencies {
     implementation(project(":core:designsystem"))
-    implementation(project(":core:data"))
+    implementation(project(":core:model"))
+    implementation(project(":core:network"))
     implementation(project(":core:security"))
-    implementation(project(":features:auth"))
-    implementation(project(":features:home"))
-    implementation(project(":features:devices"))
-    implementation(project(":features:control"))
-    implementation(project(":features:files"))
-    implementation(project(":features:settings"))
-    implementation(project(":features:tools"))
 
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.material)
     implementation(libs.androidx.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
-    implementation(libs.work.runtime)
-    implementation(libs.androidx.hilt.work)
-    ksp(libs.androidx.hilt.compiler)
-    implementation(libs.firebase.messaging)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
 }

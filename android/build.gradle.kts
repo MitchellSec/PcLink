@@ -11,3 +11,17 @@ plugins {
     alias(libs.plugins.room) apply false
     alias(libs.plugins.google.services) apply false
 }
+
+// Hilt 2.61 bundles kotlin-metadata-jvm 2.4, which cannot read Kotlin 2.5 metadata. Force the matching version.
+subprojects {
+    configurations.configureEach {
+        resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:${libs.versions.kotlin.get()}")
+    }
+}
+
+// features/* modules have no sources yet; don't fail `testDebugUnitTest` there for having no tests to discover.
+subprojects {
+    if (path.startsWith(":features:")) {
+        tasks.withType<Test>().configureEach { failOnNoDiscoveredTests = false }
+    }
+}

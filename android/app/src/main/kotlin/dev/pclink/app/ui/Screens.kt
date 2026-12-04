@@ -1,0 +1,250 @@
+package dev.pclink.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.pclink.app.AuthViewModel
+import dev.pclink.app.DashboardViewModel
+import dev.pclink.app.DevicesViewModel
+import dev.pclink.app.PairViewModel
+import dev.pclink.app.R
+import dev.pclink.app.ServerViewModel
+import dev.pclink.core.designsystem.component.ConnectionBadge
+import dev.pclink.core.designsystem.component.ConnectionStatus
+import dev.pclink.core.designsystem.component.MetricTile
+import dev.pclink.core.designsystem.component.PcButton
+import dev.pclink.core.designsystem.component.PcButtonStyle
+import dev.pclink.core.designsystem.component.PcCard
+import dev.pclink.core.designsystem.component.Sparkline
+import dev.pclink.core.designsystem.theme.PcLinkShapes
+import dev.pclink.core.designsystem.theme.PcLinkTheme
+import dev.pclink.core.designsystem.theme.Spacing
+import dev.pclink.core.model.DeviceDto
+import java.util.Locale
+import kotlin.math.roundToInt
+
+// ---------- Server ----------
+
+@Composable
+fun ServerScreen(onConnected: () -> Unit, vm: ServerViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.done) { if (s.done) onConnected() }
+    PcScreen {
+        Headline(stringResource(R.string.server_eyebrow), stringResource(R.string.server_title), stringResource(R.string.server_body))
+        Spacer(Modifier.height(Spacing.s))
+        PcField(s.url, vm::onUrl, stringResource(R.string.server_label), placeholder = stringResource(R.string.server_hint),
+            keyboardType = KeyboardType.Uri, mono = true)
+        if (s.error) Notice(stringResource(R.string.server_unreachable), error = true)
+        if (s.url.startsWith("http://") && s.url.length > 8) Notice(stringResource(R.string.server_insecure))
+        Spacer(Modifier.weight(1f))
+        PcButton(stringResource(R.string.server_check), vm::connect, Modifier.fillMaxWidth(), loading = s.busy, enabled = s.url.length > 8)
+        PreviewTag()
+    }
+}
+
+// ---------- Auth ----------
+
+@Composable
+fun AuthScreen(onSignedIn: () -> Unit, onChangeServer: () -> Unit, vm: AuthViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.done) { if (s.done) onSignedIn() }
+    PcScreen {
+        Headline(
+            stringResource(R.string.auth_eyebrow),
+            stringResource(if (s.register) R.string.auth_title_register else R.string.auth_title_login),
+            s.server,
+        )
+        Spacer(Modifier.height(Spacing.s))
+        if (s.register) PcField(s.name, { v -> vm.update { it.copy(name = v) } }, stringResource(R.string.auth_name))
+        PcField(s.email, { v -> vm.update { it.copy(email = v) } }, stringResource(R.string.auth_email), keyboardType = KeyboardType.Email)
+        PcField(s.password, { v -> vm.update { it.copy(password = v) } }, stringResource(R.string.auth_password), password = true)
+        if (s.register) Text(stringResource(R.string.auth_password_rules), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        s.error?.let { Notice(errorText(it), error = true) }
+        Spacer(Modifier.weight(1f))
+        val valid = s.email.contains('@') && s.password.length >= (if (s.register) 10 else 1) && (!s.register || s.name.isNotBlank())
+        PcButton(stringResource(if (s.register) R.string.auth_register else R.string.auth_login), vm::submit,
+            Modifier.fillMaxWidth(), loading = s.busy, enabled = valid)
+        PcButton(stringResource(if (s.register) R.string.auth_switch_to_login else R.string.auth_switch_to_register),
+            { vm.update { it.copy(register = !it.register) } }, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
+        PcButton(stringResource(R.string.auth_change_server), onChangeServer, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
+    }
+}
+
+// ---------- Devices ----------
+
+@Composable
+fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onLoggedOut: () -> Unit, vm: DevicesViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.loggedOut) { if (s.loggedOut) onLoggedOut() }
+    PcScreen {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = vm::refresh) { Text(stringResource(R.string.devices_refresh), color = PcLinkTheme.colors.text) }
+            TextButton(onClick = vm::logout) { Text(stringResource(R.string.devices_logout), color = PcLinkTheme.colors.textMuted) }
+        }
+        Spacer(Modifier.height(40.dp))
+        Overline(stringResource(R.string.devices_count, s.devices.size, s.devices.count { it.online }))
+        Text(stringResource(R.string.devices_title), style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
+        s.error?.let { Notice(errorText(it), error = true) }
+        if (!s.loading && s.devices.isEmpty() && s.error == null) {
+            PcCard {
+                Text(stringResource(R.string.devices_empty_title), style = PcLinkTheme.typography.headline, color = PcLinkTheme.colors.text)
+                Spacer(Modifier.height(Spacing.xs))
+                Text(stringResource(R.string.devices_empty_body), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+            }
+        }
+        s.devices.forEach { d -> DeviceCard(d) { onOpen(d.id) } }
+        Spacer(Modifier.weight(1f))
+        PcButton(stringResource(R.string.devices_pair), onPair, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun DeviceCard(d: DeviceDto, onClick: () -> Unit) {
+    PcCard(onClick = onClick) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(d.name, style = PcLinkTheme.typography.headline, color = PcLinkTheme.colors.text, modifier = Modifier.weight(1f))
+            ConnectionBadge(if (d.online) ConnectionStatus.ONLINE else ConnectionStatus.OFFLINE)
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        Overline(listOfNotNull(d.hostname, d.osVersion).joinToString(" · "))
+    }
+}
+
+// ---------- Pair ----------
+
+@Composable
+fun PairScreen(onClose: () -> Unit, onPaired: (String) -> Unit, vm: PairViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.pairedId) { s.pairedId?.let(onPaired) }
+    PcScreen {
+        Row(Modifier.fillMaxWidth()) {
+            TextButton(onClick = { if (s.preview != null) vm.back() else onClose() }) {
+                Text(stringResource(dev.pclink.core.designsystem.R.string.ds_back), color = PcLinkTheme.colors.text)
+            }
+        }
+        val p = s.preview
+        if (p == null) {
+            Headline(stringResource(R.string.pair_eyebrow), stringResource(R.string.pair_title_code), stringResource(R.string.pair_body_code), topSpace = false)
+            Spacer(Modifier.height(Spacing.s))
+            PcField(s.code, vm::onCode, stringResource(R.string.pair_code), placeholder = "ABCD2345", mono = true)
+            s.error?.let { Notice(errorText(it), error = true) }
+            Spacer(Modifier.weight(1f))
+            PcButton(stringResource(R.string.pair_next), vm::next, Modifier.fillMaxWidth(), loading = s.busy, enabled = s.code.length == 8)
+        } else {
+            Headline(stringResource(R.string.pair_eyebrow), stringResource(R.string.pair_title_check), stringResource(R.string.pair_body_check), topSpace = false)
+            PcCard {
+                Overline(stringResource(R.string.pair_fingerprint))
+                Spacer(Modifier.height(Spacing.xs))
+                Text(p.fingerprint.replace("-", " "), style = PcLinkTheme.typography.headline.copy(fontFamily = PcLinkTheme.typography.metric.fontFamily),
+                    color = PcLinkTheme.colors.text)
+                Spacer(Modifier.height(Spacing.s))
+                Text(listOfNotNull(p.hostname, p.manufacturer, p.model, p.osVersion).joinToString(" · "),
+                    style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+            }
+            PcField(s.name, vm::onName, stringResource(R.string.pair_name))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = true, onCheckedChange = null, enabled = false,
+                    colors = CheckboxDefaults.colors(disabledCheckedColor = PcLinkTheme.colors.primary))
+                Spacer(Modifier.padding(start = Spacing.s))
+                Text(stringResource(R.string.pair_perm_monitor), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text)
+            }
+            s.error?.let { Notice(errorText(it), error = true) }
+            Spacer(Modifier.weight(1f))
+            PcButton(stringResource(R.string.pair_confirm), vm::confirm, Modifier.fillMaxWidth(), loading = s.busy)
+        }
+    }
+}
+
+// ---------- Dashboard ----------
+
+@Composable
+fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, vm: DashboardViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.removed) { if (s.removed) onRemoved() }
+    val d = s.device
+    val t = s.sample
+    PcScreen {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text(stringResource(dev.pclink.core.designsystem.R.string.ds_back), color = PcLinkTheme.colors.text) }
+            Spacer(Modifier.weight(1f))
+            if (d != null) ConnectionBadge(if (d.online) ConnectionStatus.ONLINE else ConnectionStatus.OFFLINE)
+        }
+        Spacer(Modifier.height(Spacing.l))
+        Overline(listOfNotNull(d?.osVersion, t?.cpu?.name).joinToString(" · ").ifEmpty { " " })
+        Text(d?.name ?: "", style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
+        Overline(
+            when {
+                d != null && !d.online -> stringResource(R.string.dash_offline)
+                t == null -> stringResource(R.string.dash_waiting)
+                else -> stringResource(R.string.dash_live)
+            },
+        )
+        val gpu = t?.gpus?.maxByOrNull { it.usagePercent ?: -1.0 }
+        val mem = t?.memory
+        val memPct = mem?.usagePercent ?: mem?.let { m -> if (m.totalBytes != null && m.usedBytes != null && m.totalBytes!! > 0) m.usedBytes!! * 100.0 / m.totalBytes!! else null }
+        TileRow {
+            MetricTile(stringResource(R.string.dash_cpu), t?.cpu?.usagePercent?.toFloat(), ::pct, Modifier.weight(1f),
+                caption = t?.cpu?.clockMhz?.let { String.format(Locale.getDefault(), "%.1f GHz", it / 1000) })
+            MetricTile(stringResource(R.string.dash_ram), memPct?.toFloat(), ::pct, Modifier.weight(1f),
+                caption = mem?.let { m -> if (m.usedBytes != null && m.totalBytes != null) "${gb(m.usedBytes!!)} / ${gb(m.totalBytes!!)}" else null })
+        }
+        TileRow {
+            MetricTile(stringResource(R.string.dash_gpu), gpu?.usagePercent?.toFloat(), ::pct, Modifier.weight(1f), caption = gpu?.name)
+            MetricTile(stringResource(R.string.dash_gpu_temp), t?.gpus?.mapNotNull { it.temperatureC }?.maxOrNull()?.toFloat(), ::temp, Modifier.weight(1f))
+        }
+        TileRow {
+            MetricTile(stringResource(R.string.dash_cpu_temp), t?.cpu?.temperatureC?.toFloat(), ::temp, Modifier.weight(1f))
+            val disk = t?.disks?.firstOrNull()
+            val used = disk?.let { if (it.totalBytes != null && it.freeBytes != null && it.totalBytes!! > 0) (it.totalBytes!! - it.freeBytes!!) * 100.0 / it.totalBytes!! else null }
+            MetricTile(stringResource(R.string.dash_disk, disk?.name?.trimEnd('\\') ?: ""), used?.toFloat(), ::pct, Modifier.weight(1f),
+                caption = disk?.freeBytes?.let { stringResource(R.string.dash_free, gb(it)) })
+        }
+        PcCard {
+            Overline(stringResource(R.string.dash_cpu_history))
+            Spacer(Modifier.height(Spacing.s))
+            Sparkline(s.cpuHistory, stringResource(R.string.dash_cpu), t?.cpu?.usagePercent?.let { pct(it.toFloat()) }, capacity = 30, height = 56.dp)
+        }
+        Text(stringResource(R.string.dash_coming), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        Spacer(Modifier.weight(1f))
+        PcButton(stringResource(R.string.dash_remove), vm::remove, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
+    }
+}
+
+@Composable
+private fun TileRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s), content = content)
+
+private fun pct(v: Float) = "${v.roundToInt()}%"
+private fun temp(v: Float) = "${v.roundToInt()}°C"
+private fun gb(bytes: Long) = String.format(Locale.getDefault(), "%.1f GB", bytes / 1_073_741_824.0)
+
+@Composable
+private fun PreviewTag() {
+    Box(
+        Modifier
+            .border(1.dp, PcLinkTheme.colors.border, PcLinkShapes.pill)
+            .padding(horizontal = Spacing.m, vertical = Spacing.xs),
+    ) { Overline(stringResource(R.string.preview_badge)) }
+}

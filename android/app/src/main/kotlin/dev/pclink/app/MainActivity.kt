@@ -1,0 +1,87 @@
+package dev.pclink.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import dagger.hilt.android.AndroidEntryPoint
+import dev.pclink.app.ui.AuthScreen
+import dev.pclink.app.ui.DashboardScreen
+import dev.pclink.app.ui.DevicesScreen
+import dev.pclink.app.ui.PairScreen
+import dev.pclink.app.ui.ServerScreen
+import dev.pclink.core.designsystem.theme.PcLinkTheme
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent { PcLinkTheme { App() } }
+    }
+}
+
+private object Routes {
+    const val SERVER = "server"
+    const val AUTH = "auth"
+    const val DEVICES = "devices"
+    const val PAIR = "pair"
+    const val DASHBOARD = "device/{id}"
+    fun dashboard(id: String) = "device/$id"
+}
+
+@Composable
+private fun App(vm: AppViewModel = hiltViewModel()) {
+    val destination by vm.destination.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize().background(PcLinkTheme.colors.background)) {
+        if (destination != StartDestination.LOADING) {
+            val start = remember {
+                when (destination) {
+                    StartDestination.SERVER -> Routes.SERVER
+                    StartDestination.AUTH -> Routes.AUTH
+                    else -> Routes.DEVICES
+                }
+            }
+            AppNavHost(rememberNavController(), start)
+        }
+    }
+}
+
+@Composable
+private fun AppNavHost(nav: NavHostController, start: String) {
+    fun NavHostController.reset(route: String) = navigate(route) { popUpTo(0) { inclusive = true } }
+    NavHost(nav, startDestination = start) {
+        composable(Routes.SERVER) { ServerScreen(onConnected = { nav.reset(Routes.AUTH) }) }
+        composable(Routes.AUTH) {
+            AuthScreen(onSignedIn = { nav.reset(Routes.DEVICES) }, onChangeServer = { nav.reset(Routes.SERVER) })
+        }
+        composable(Routes.DEVICES) {
+            DevicesScreen(
+                onOpen = { nav.navigate(Routes.dashboard(it)) },
+                onPair = { nav.navigate(Routes.PAIR) },
+                onLoggedOut = { nav.reset(Routes.AUTH) },
+            )
+        }
+        composable(Routes.PAIR) {
+            PairScreen(onClose = { nav.popBackStack() }, onPaired = { id ->
+                nav.navigate(Routes.dashboard(id)) { popUpTo(Routes.DEVICES) }
+            })
+        }
+        composable(Routes.DASHBOARD) {
+            DashboardScreen(onBack = { nav.popBackStack() }, onRemoved = { nav.reset(Routes.DEVICES) })
+        }
+    }
+}

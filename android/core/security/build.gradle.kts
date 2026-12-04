@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "dev.pclink.core.security"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

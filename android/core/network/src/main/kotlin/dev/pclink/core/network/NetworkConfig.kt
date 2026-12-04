@@ -13,7 +13,7 @@ data class NetworkConfig(
     val apiBaseUrl: String get() = baseUrl.trimEnd('/') + "/api/v1/"
 
     fun webSocketUrl(ticket: String): String {
-        val root = baseUrl.trimEnd('/')
+        val root = (ServerEndpoint.baseUrl ?: baseUrl).trimEnd('/')
         val ws = when {
             root.startsWith("https://") -> "wss://" + root.removePrefix("https://")
             root.startsWith("http://") -> "ws://" + root.removePrefix("http://")

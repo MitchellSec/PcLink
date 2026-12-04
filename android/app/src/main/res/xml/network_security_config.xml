@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Developer preview: the self-hosted backend may run on the PC over plain HTTP on the local network
+     (no public backend exists yet). The app warns when the server is not HTTPS. Restrict this once a
+     hosted HTTPS backend is the default. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

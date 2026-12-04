@@ -35,6 +35,7 @@ object NetworkModule {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
+        .addInterceptor(ServerUrlInterceptor())
         .addInterceptor(ClientHeaderInterceptor(config.clientVersion))
         .apply { if (config.debugLogging) addInterceptor(SafeLoggingInterceptor()) }
         .build()

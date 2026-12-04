@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PC Link</string>
+    <string name="preview_badge">Developer preview</string>
+
+    <string name="server_eyebrow">Step 1 of 2</string>
+    <string name="server_title">Connect to your server</string>
+    <string name="server_body">Open PC Link on your Windows PC. Its window shows the server address to type here (same Wi-Fi network).</string>
+    <string name="server_label">Server address</string>
+    <string name="server_hint">http://192.168.1.20:18080</string>
+    <string name="server_check">Connect</string>
+    <string name="server_invalid">Enter an address like http://192.168.1.20:18080</string>
+    <string name="server_unreachable">Could not reach the server. Check the address and that the phone is on the same Wi-Fi as the PC.</string>
+    <string name="server_insecure">This server uses HTTP (not encrypted). Use it only on your own home network.</string>
+
+    <string name="auth_eyebrow">Step 2 of 2</string>
+    <string name="auth_title_login">Sign in</string>
+    <string name="auth_title_register">Create your account</string>
+    <string name="auth_email">E-mail</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_name">Your name</string>
+    <string name="auth_login">Sign in</string>
+    <string name="auth_register">Create account</string>
+    <string name="auth_switch_to_register">New here? Create an account</string>
+    <string name="auth_switch_to_login">Already have an account? Sign in</string>
+    <string name="auth_change_server">Change server</string>
+    <string name="auth_invalid_credentials">Wrong e-mail or password.</string>
+    <string name="auth_password_rules">Use at least 10 characters, not a common password.</string>
+
+    <string name="devices_count">%1$d PCs · %2$d online</string>
+    <string name="devices_title">My PCs</string>
+    <string name="devices_empty_title">No PC paired yet</string>
+    <string name="devices_empty_body">Open PC Link on your Windows PC, then tap Pair a PC and type the 8-character code shown in its window.</string>
+    <string name="devices_pair">Pair a PC</string>
+    <string name="devices_refresh">Refresh</string>
+    <string name="devices_logout">Sign out</string>
+    <string name="devices_last_seen">Last seen %1$s</string>
+
+    <string name="pair_eyebrow">Pair</string>
+    <string name="pair_title_code">Type the pairing code</string>
+    <string name="pair_body_code">The code (8 characters) is in the PC Link window on your PC. It is valid for 5 minutes.</string>
+    <string name="pair_code">Pairing code</string>
+    <string name="pair_next">Continue</string>
+    <string name="pair_title_check">Check the fingerprint</string>
+    <string name="pair_body_check">Compare it with the fingerprint in the PC Link window. If it is different, do not confirm.</string>
+    <string name="pair_fingerprint">Fingerprint</string>
+    <string name="pair_name">Name for this PC</string>
+    <string name="pair_perm_monitor">Monitor (CPU, GPU, memory, disks)</string>
+    <string name="pair_confirm">Confirm pairing</string>
+    <string name="pair_code_invalid">Invalid or expired code. Check the PC window for a new one.</string>
+    <string name="pair_locked">Too many wrong attempts. Wait a few minutes.</string>
+
+    <string name="dash_live">Live · every 2 s</string>
+    <string name="dash_waiting">Waiting for data…</string>
+    <string name="dash_offline">The PC is offline. Open PC Link on it.</string>
+    <string name="dash_cpu">CPU</string>
+    <string name="dash_ram">RAM</string>
+    <string name="dash_gpu">GPU</string>
+    <string name="dash_gpu_temp">GPU temp</string>
+    <string name="dash_cpu_temp">CPU temp</string>
+    <string name="dash_disk">Disk %1$s</string>
+    <string name="dash_cpu_history">CPU · last 60 s</string>
+    <string name="dash_free">%1$s free</string>
+    <string name="dash_uptime">Up %1$s</string>
+    <string name="dash_coming">Remote desktop, files and power are coming in the next versions.</string>
+    <string name="dash_remove">Remove this PC</string>
+</resources>
