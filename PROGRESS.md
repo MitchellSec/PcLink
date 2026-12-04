@@ -68,6 +68,16 @@ _Last updated: 2026-12-03._
 
 ## Manual verifications
 
+### 2026-12-04 — Windows preview installed in user mode on the dev PC (no admin)
+1. Zip hash matched `latest.json`; extracted with `Expand-Archive` to `%LOCALAPPDATA%\Programs\PCLink` with the backend
+   jar (`dev` profile, H2 file DB under `data\backend`, port 18080). Desktop shortcuts "PC Link" (starts backend if
+   needed + agent in a visible console) and "Parar PC Link".
+2. Agent printed pairing code + fingerprint; `/pairing/preview` showed the same fingerprint; confirm (MONITOR) →
+   `online: true`. WebSocket subscribe → real samples at +0.1 s, +2.1 s, +4.2 s (2 GPUs, 2 disks, `cpu.temperatureC = null`
+   because not elevated). After stop + relaunch from the shortcut the agent reconnected with its stored key.
+3. 🐛 Found: the preview zip stores paths with backslashes (`unzip` warns; non-Windows extractors may flatten them).
+   `Expand-Archive` handles it. Fix in `scripts/package-windows-preview.ps1` pending.
+
 ### 2026-12-03 — Visual redesign "Signal Room" (website + Android design system)
 1. Website restyled (tokens, Geist fonts, home hero with PC + phone scene, steps, capability grid, features/about as
    indexed lists, footer). `tsc` clean, `npm test` 32 green. Checked in the browser pane at 1440 px and 800 px,
