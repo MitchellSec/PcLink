@@ -1,4 +1,4 @@
-; PC Link for Windows - developer preview installer (Inno Setup 6).
+﻿; PC Link for Windows - developer preview installer (Inno Setup 6).
 ; Built by scripts/build-installer.ps1, which stages the files in windows/Installer/Staging.
 ; Per-user install: no administrator rights, no service; the agent runs in a visible window.
 
@@ -33,8 +33,16 @@ CloseApplications=force
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+ptbr.StartWithWindows=Iniciar o PC Link junto com o Windows (janela minimizada)
+en.StartWithWindows=Start PC Link with Windows (minimized window)
+ptbr.StartupGroup=Inicialização:
+en.StartupGroup=Startup:
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+; Opt-in and visible: a shortcut in the user's Startup folder (Task Manager > Startup apps), removed on uninstall.
+Name: "startup"; Description: "{cm:StartWithWindows}"; GroupDescription: "{cm:StartupGroup}"
 
 [Files]
 Source: "Staging\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -48,6 +56,9 @@ Name: "{group}\{cm:UninstallProgram,PC Link}"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\PC Link"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Parameters: "-NoLogo -NoExit -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
   WorkingDir: "{app}"; IconFilename: "{app}\pclink.ico"; Tasks: desktopicon
+Name: "{userstartup}\PC Link"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+  Parameters: "-NoLogo -NoExit -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
+  WorkingDir: "{app}"; IconFilename: "{app}\pclink.ico"; Flags: runminimized; Tasks: startup
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
