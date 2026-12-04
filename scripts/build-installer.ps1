@@ -4,15 +4,13 @@
   self-contained agent + local backend + a trimmed Java runtime (jlink) + launcher, with the PC Link icon.
 .DESCRIPTION
   Needs: .NET SDK, JDK 21 (jlink), Inno Setup 6 (ISCC.exe on PATH, in Program Files or in %LOCALAPPDATA%\Programs).
-  With -Publish, copies the installer to website/public/dl and rewrites SHA256SUMS.txt and latest.json
-  (an Android APK already in website/public/dl is kept in the manifest).
+  The installer stays local: PC Link is shared as source code, so no binaries are published to the website.
 .EXAMPLE
-  ./scripts/build-installer.ps1 -Publish
+  ./scripts/build-installer.ps1
 #>
 [CmdletBinding()]
 param(
-    [string] $Version = '0.1.0-preview.1',
-    [switch] $Publish
+    [string] $Version = '0.1.0-preview.1'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -61,10 +59,3 @@ if ($LASTEXITCODE -ne 0) { throw 'ISCC failed.' }
 $exe = Join-Path $inst "Output/PCLink-Setup-$Version.exe"
 Write-Host "Wrote $exe ($([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB)"
 
-if ($Publish) {
-    $dl = Join-Path $repo 'website/public/dl'
-    New-Item -ItemType Directory -Force $dl | Out-Null
-    Get-ChildItem $dl -Include 'PCLink-Setup-*.exe', 'PCLink-Windows-*.zip' -File -Recurse | Remove-Item -Force
-    Copy-Item $exe $dl
-    & (Join-Path $PSScriptRoot 'write-downloads-manifest.ps1') -Version $Version
-}

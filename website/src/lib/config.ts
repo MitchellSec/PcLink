@@ -13,5 +13,3 @@ export const ISSUES_URL = GITHUB_URL ? `${GITHUB_URL}/issues` : null;
 export const LICENSE_URL = GITHUB_URL ? `${GITHUB_URL}/blob/main/LICENSE` : null;
 export const ROADMAP_URL = GITHUB_URL ? `${GITHUB_URL}/blob/main/ROADMAP.md` : null;
 
-/** Build manifest written by scripts/package-windows-preview.ps1 and served from this same site. */
-export const DOWNLOADS_MANIFEST_URL = '/dl/latest.json';
