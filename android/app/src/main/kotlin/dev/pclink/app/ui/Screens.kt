@@ -20,10 +20,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pclink.app.AuthViewModel
 import dev.pclink.app.DashboardViewModel
@@ -98,13 +100,18 @@ fun AuthScreen(onSignedIn: () -> Unit, onChangeServer: () -> Unit, vm: AuthViewM
 fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onLoggedOut: () -> Unit, vm: DevicesViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.loggedOut) { if (s.loggedOut) onLoggedOut() }
+    // Reload whenever the list becomes visible again (e.g. back from pairing or the dashboard).
+    LifecycleResumeEffect(vm) {
+        vm.refresh()
+        onPauseOrDispose { }
+    }
     PcScreen {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = vm::refresh) { Text(stringResource(R.string.devices_refresh), color = PcLinkTheme.colors.text) }
             TextButton(onClick = vm::logout) { Text(stringResource(R.string.devices_logout), color = PcLinkTheme.colors.textMuted) }
         }
         Spacer(Modifier.height(40.dp))
-        Overline(stringResource(R.string.devices_count, s.devices.size, s.devices.count { it.online }))
+        Overline(pluralStringResource(R.plurals.devices_count, s.devices.size, s.devices.size, s.devices.count { it.online }))
         Text(stringResource(R.string.devices_title), style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
         s.error?.let { Notice(errorText(it), error = true) }
         if (!s.loading && s.devices.isEmpty() && s.error == null) {

@@ -99,7 +99,7 @@ class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) :
     val state: StateFlow<DevicesUiState> = _state.asStateFlow()
 
     init {
-        refresh()
+        // The first load comes from DevicesScreen's resume effect, which also reloads on every return to the list.
         viewModelScope.launch {
             repo.realtime.events.filter { it.type == WsTypes.DEVICE_STATUS }.collect { env ->
                 val p = runCatching { PcLinkJson.decodeFromJsonElement(DeviceStatusPayload.serializer(), env.payload) }.getOrNull()

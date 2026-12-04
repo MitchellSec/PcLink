@@ -27,7 +27,11 @@
     <string name="auth_invalid_credentials">E-mail ou senha incorretos.</string>
     <string name="auth_password_rules">Use pelo menos 10 caracteres, e não uma senha comum.</string>
 
-    <string name="devices_count">%1$d PCs · %2$d online</string>
+    <plurals name="devices_count">
+        <item quantity="one">%1$d PC · %2$d online</item>
+        <item quantity="many">%1$d PCs · %2$d online</item>
+        <item quantity="other">%1$d PCs · %2$d online</item>
+    </plurals>
     <string name="devices_title">Meus PCs</string>
     <string name="devices_empty_title">Nenhum PC pareado ainda</string>
     <string name="devices_empty_body">Abra o PC Link no seu PC com Windows, toque em Parear um PC e digite o código de 8 caracteres que aparece na janela dele.</string>

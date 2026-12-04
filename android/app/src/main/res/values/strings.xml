@@ -27,7 +27,10 @@
     <string name="auth_invalid_credentials">Wrong e-mail or password.</string>
     <string name="auth_password_rules">Use at least 10 characters, not a common password.</string>
 
-    <string name="devices_count">%1$d PCs · %2$d online</string>
+    <plurals name="devices_count">
+        <item quantity="one">%1$d PC · %2$d online</item>
+        <item quantity="other">%1$d PCs · %2$d online</item>
+    </plurals>
     <string name="devices_title">My PCs</string>
     <string name="devices_empty_title">No PC paired yet</string>
     <string name="devices_empty_body">Open PC Link on your Windows PC, then tap Pair a PC and type the 8-character code shown in its window.</string>
