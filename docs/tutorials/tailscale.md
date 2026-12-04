@@ -10,15 +10,17 @@ guarda credenciais do Tailscale: você instala e entra; o PC Link só usa a rede
 ## Setup / Configuração
 1. **PC:** install Tailscale from https://tailscale.com/download and sign in. The PC gets a `100.x.y.z` address.
 2. **Phone:** install Tailscale from Google Play, sign in **with the same account**, and turn the VPN on.
-3. Open (or reopen) the PC Link window on the PC. Besides the Wi-Fi address it now shows
-   `http://100.x.y.z:18080   (qualquer rede, com Tailscale)`.
-4. In the PC Link app, tap **Change server** on the sign-in screen and type that `100.x.y.z` address. It works on
-   Wi-Fi too, so you can keep using it everywhere.
+3. Open (or reopen) the PC Link window on the PC. Besides the Wi-Fi code it now shows a second connection code marked
+   `(any network, with Tailscale)`.
+4. In the PC Link app, type **that** code. It works on Wi-Fi too, so you can keep using it everywhere. Already
+   connected with the Wi-Fi code? Sign out in the app and connect again with the Tailscale code.
 
 1. **PC:** instale o Tailscale e entre na sua conta. O PC ganha um endereço `100.x.y.z`.
 2. **Celular:** instale o Tailscale pela Google Play, entre **com a mesma conta** e ligue a VPN.
-3. Abra (ou reabra) a janela do PC Link no PC: ela passa a mostrar o endereço `http://100.x.y.z:18080`.
-4. No app, toque em **Trocar servidor** na tela de entrar e digite esse endereço. Ele funciona no Wi-Fi também.
+3. Abra (ou reabra) a janela do PC Link no PC: ela passa a mostrar um segundo código marcado
+   `(qualquer rede, com Tailscale)`.
+4. No app, digite **esse** código. Ele funciona no Wi-Fi também. Já conectou com o código do Wi-Fi? Saia da conta no
+   app e conecte de novo com o código do Tailscale.
 
 ## How it works / Como funciona
 The phone talks to the server on your PC through Tailscale's encrypted WireGuard tunnel, so the plain-HTTP traffic of
@@ -26,8 +28,8 @@ the personal server never crosses the internet in the clear. Nothing is opened t
 O celular fala com o servidor no seu PC pelo túnel WireGuard criptografado do Tailscale; nada fica exposto na internet.
 
 ## Troubleshooting / Problemas
-* The window shows no `100.x` address: Tailscale is not running or not signed in on the PC (`tailscale status`).
-  Reopen the PC Link window after fixing it. / A janela não mostra endereço `100.x`: confira o Tailscale no PC.
+* The window shows no Tailscale code: Tailscale is not running or not signed in on the PC (`tailscale status`).
+  Reopen the PC Link window after fixing it. / A janela não mostra o código do Tailscale: confira o Tailscale no PC.
 * Works on Wi-Fi but not on mobile data: check that the Tailscale VPN is on in Android and not paused by battery
   optimization. / Funciona no Wi-Fi mas não nos dados móveis: confira se a VPN do Tailscale está ligada no celular.
 * The PC shows offline: the notebook is off, asleep, or the PC Link window was closed.

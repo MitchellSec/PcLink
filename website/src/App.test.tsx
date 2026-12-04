@@ -45,16 +45,20 @@ describe('pages', () => {
   });
 });
 
-describe('get the code page', () => {
-  it('shows the build steps and no binary downloads', () => {
+describe('download page', () => {
+  it('offers the code and the Android app with the steps', () => {
     renderAt('/downloads');
     expect(screen.getByRole('heading', { level: 1, name: dictionaries.en.downloads.title })).toBeInTheDocument();
     for (const step of dictionaries.en.downloads.steps) {
       expect(screen.getByRole('heading', { level: 2, name: new RegExp(step.title) })).toBeInTheDocument();
     }
+    for (const link of screen.getAllByRole('link', { name: dictionaries.en.downloads.sourceButton })) {
+      expect(link).toHaveAttribute('href', '/dl/PcLink-source.zip');
+    }
+    for (const link of screen.getAllByRole('link', { name: dictionaries.en.downloads.apkButton })) {
+      expect(link).toHaveAttribute('href', '/dl/PCLink-Android.apk');
+    }
     expect(screen.getByText('./scripts/build-installer.ps1')).toBeInTheDocument();
-    expect(screen.getByText(dictionaries.en.downloads.noRepo)).toBeInTheDocument();
-    expect(document.querySelector('a[href^="/dl/"], a[download]')).toBeNull();
   });
 
   it('renders in pt-BR', () => {

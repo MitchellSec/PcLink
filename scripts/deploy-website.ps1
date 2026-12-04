@@ -1,17 +1,33 @@
 <#
 .SYNOPSIS
-  Builds the website (source code and guides only, no binaries) and deploys it to the "pclink" Vercel project
-  of the Mayck Mitchell team: https://pclink-gamma.vercel.app
+  Builds the website and deploys it to the "pclink" Vercel project of the Mayck Mitchell team:
+  https://pclink-gamma.vercel.app
 .DESCRIPTION
+  Publishes in /dl: the source code (PcLink-source.zip, `git archive` of HEAD: committed files only, so nothing
+  git-ignored such as keystores or .env can leak), the Android app (PCLink-Android.apk, the signed release build
+  in android/app/build/outputs/apk/release) and SHA256SUMS.txt. No Windows binary: the PC side is built from the code.
   Uses the Vercel CLI's own login (run `npx vercel login` once). The project and team ids are not secrets.
   -GithubRepo sets the public repository the site links to (owner/name).
 #>
 [CmdletBinding()]
 param([switch] $Preview, [string] $GithubRepo = 'MitchellSec/PcLink')
 $ErrorActionPreference = 'Stop'
-$web = Join-Path (Split-Path $PSScriptRoot -Parent) 'website'
+$repo = Split-Path $PSScriptRoot -Parent
+$web = Join-Path $repo 'website'
+$dl = Join-Path $web 'public/dl'
 
-if (Test-Path (Join-Path $web 'public/dl')) { throw 'website/public/dl exists: the site publishes source code only, remove the binaries first.' }
+if (git -C $repo status --porcelain) { Write-Warning 'Uncommitted changes are NOT in the published source ZIP (it is built from HEAD).' }
+$apk = Join-Path $repo 'android/app/build/outputs/apk/release/app-release.apk'
+if (-not (Test-Path $apk)) { throw 'No release APK: run "./gradlew assembleRelease" in android/ first.' }
+
+Remove-Item -Recurse -Force $dl -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $dl | Out-Null
+git -C $repo archive --format=zip --prefix=PcLink/ -o (Join-Path $dl 'PcLink-source.zip') HEAD
+if ($LASTEXITCODE -ne 0) { throw 'git archive failed.' }
+Copy-Item $apk (Join-Path $dl 'PCLink-Android.apk')
+Get-ChildItem $dl -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+    '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
+} | Set-Content (Join-Path $dl 'SHA256SUMS.txt') -Encoding ascii
 
 Push-Location $web
 try {

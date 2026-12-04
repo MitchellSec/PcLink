@@ -1,21 +1,25 @@
 import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext';
-import { GITHUB_URL } from '../lib/config';
+import { APK_URL, CHECKSUMS_URL, GITHUB_URL, SOURCE_ZIP_URL } from '../lib/config';
 
 /**
- * "Get the code" page. PC Link is shared as source only: no prebuilt binaries are hosted. Each person builds the
- * Windows installer and the Android app and runs a personal server on their own PC.
+ * "Get PC Link": the source code (to build and run the personal server on your own PC) and the Android app,
+ * with the step-by-step. Both files are published with this site by scripts/deploy-website.ps1.
  */
 export function Downloads() {
   const { t } = useI18n();
   const d = t.downloads;
-  const clone = GITHUB_URL ? `git clone ${GITHUB_URL}.git\ncd ${GITHUB_URL.split('/').pop()}` : null;
+  const clone = GITHUB_URL ? `git clone ${GITHUB_URL}.git` : null;
 
   return (
     <div className="container">
       <header className="page-head">
         <h1>{d.title}</h1>
         <p className="lead">{d.lead}</p>
+        <div className="row" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 20 }}>
+          <a className="btn btn-primary" href={SOURCE_ZIP_URL} download>{d.sourceButton}</a>
+          <a className="btn btn-outline" href={APK_URL} download>{d.apkButton}</a>
+        </div>
       </header>
       <div className="stack" style={{ gap: 16, padding: '32px 0 56px', maxWidth: 860 }}>
         <section className="card stack">
@@ -27,15 +31,28 @@ export function Downloads() {
 
         <ol className="stack" style={{ gap: 16, listStyle: 'none', padding: 0, margin: 0 }}>
           {d.steps.map((step, i) => {
-            const code = i === 0 ? clone : 'code' in step ? step.code : null;
+            const download = 'download' in step ? step.download : undefined;
+            const code = 'code' in step ? step.code : undefined;
             return (
               <li key={step.title} className="card stack">
                 <h2 style={{ fontSize: 20 }}>
                   <span className="mono muted">{String(i + 1).padStart(2, '0')}</span> {step.title}
                 </h2>
                 <p className="muted">{step.body}</p>
+                {download && (
+                  <div>
+                    <a className="btn btn-primary" href={download === 'apk' ? APK_URL : SOURCE_ZIP_URL} download>
+                      {download === 'apk' ? d.apkButton : d.sourceButton}
+                    </a>
+                  </div>
+                )}
+                {download === 'source' && clone && (
+                  <>
+                    <p className="muted">{d.orClone}</p>
+                    <pre><code>{clone}</code></pre>
+                  </>
+                )}
                 {code && <pre><code>{code}</code></pre>}
-                {i === 0 && (GITHUB_URL ? <a href={GITHUB_URL}>{t.common.github}</a> : <p className="muted">{d.noRepo}</p>)}
               </li>
             );
           })}
@@ -46,6 +63,8 @@ export function Downloads() {
           <div className="stack" style={{ gap: 4 }}>
             <Link to="/docs/installation">{d.guide}</Link>
             <Link to="/docs/tailscale">{d.tailscale}</Link>
+            <a href={CHECKSUMS_URL}>{d.checksums}</a>
+            {GITHUB_URL && <a href={GITHUB_URL}>{t.common.github}</a>}
           </div>
         </section>
       </div>

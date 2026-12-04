@@ -24,10 +24,10 @@ cd android; ./gradlew assembleDebug    # -> android/app/build/outputs/apk/debug/
 ```
 
 1. Run the installer on the PC. Tick **Start PC Link with Windows** to have it open (minimized) at every sign-in.
-2. The PC Link window shows the server address and a pairing code. Closing the window stops PC Link.
-3. Install the APK on the phone, type the address, **create your account** (the first account is the only one the
-   server accepts), tap **Pair a PC**, type the code and compare the fingerprint.
-4. Away from home: install [Tailscale](https://tailscale.com) on the PC and the phone and use the `100.x.y.z` address.
+2. The PC Link window shows a **connection code** (`XXXXX-XXXXX-XXXXX`). Closing the window stops PC Link.
+3. Install the app on the phone (the APK from the website's Download page, or your own build), type the code and
+   compare the fingerprint. No address, no account: the first phone to connect becomes the owner.
+4. Away from home: install [Tailscale](https://tailscale.com) on the PC and the phone and use the code marked Tailscale.
 
 Full guide / Guia completo: [docs/installation/windows-preview.md](docs/installation/windows-preview.md) ·
 Tailscale: [docs/tutorials/tailscale.md](docs/tutorials/tailscale.md) ·

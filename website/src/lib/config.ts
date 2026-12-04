@@ -13,3 +13,8 @@ export const ISSUES_URL = GITHUB_URL ? `${GITHUB_URL}/issues` : null;
 export const LICENSE_URL = GITHUB_URL ? `${GITHUB_URL}/blob/main/LICENSE` : null;
 export const ROADMAP_URL = GITHUB_URL ? `${GITHUB_URL}/blob/main/ROADMAP.md` : null;
 
+
+/** Files published with the site by scripts/deploy-website.ps1 (fixed names: always the latest build). */
+export const SOURCE_ZIP_URL = '/dl/PcLink-source.zip';
+export const APK_URL = '/dl/PCLink-Android.apk';
+export const CHECKSUMS_URL = '/dl/SHA256SUMS.txt';
