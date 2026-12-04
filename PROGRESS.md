@@ -91,10 +91,10 @@ _Last updated: 2026-12-04._
    the backend jar (`dev`, port 18099): `/actuator/health` UP after 5 s.
 2. Silent install to a temp folder (`/VERYSILENT /DIR=…`): exit 0, Agent/backend/runtime/launcher present, Start-menu
    shortcuts created; silent uninstall: exit 0, files removed.
-4. Deployed to production: `/`, `/downloads`, `/docs/installation` → 200; `/dl/latest.json` lists only the
+3. Deployed to production: `/`, `/downloads`, `/docs/installation` → 200; `/dl/latest.json` lists only the
    installer; the installer downloaded from production (147 205 320 bytes) hashes to the manifest's SHA-256; the old
    zip URL → 404. Downloads page and installation guide checked in the browser pane.
-3. Android: `assembleDebug` + `testDebugUnitTest` green after bumping library modules to compileSdk 37.2 and adding
+4. Android: `assembleDebug` + `testDebugUnitTest` green after bumping library modules to compileSdk 37.2 and adding
    the Retrofit serialization converter to `core:data` tests. App not launched on a device.
 
 ### 2026-12-04 — Windows preview installed in user mode on the dev PC (no admin)
