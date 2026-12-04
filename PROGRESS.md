@@ -76,7 +76,8 @@ _Last updated: 2026-12-03._
    `online: true`. WebSocket subscribe → real samples at +0.1 s, +2.1 s, +4.2 s (2 GPUs, 2 disks, `cpu.temperatureC = null`
    because not elevated). After stop + relaunch from the shortcut the agent reconnected with its stored key.
 3. 🐛 Found: the preview zip stores paths with backslashes (`unzip` warns; non-Windows extractors may flatten them).
-   `Expand-Archive` handles it. Fix in `scripts/package-windows-preview.ps1` pending.
+   Fixed 2026-12-04: the script writes `/` entries via System.IO.Compression; `unzip` and `Expand-Archive` both extract
+   the folder tree (new sha256 `3561de4b…40f8f92`, not deployed yet).
 
 ### 2026-12-03 — Visual redesign "Signal Room" (website + Android design system)
 1. Website restyled (tokens, Geist fonts, home hero with PC + phone scene, steps, capability grid, features/about as

@@ -31,7 +31,18 @@ try {
     Get-ChildItem $OutDir -Filter 'PCLink-Windows-*.zip' | Remove-Item -Force
     $zipName = "PCLink-Windows-$Version.zip"
     $zip = Join-Path $OutDir $zipName
-    Compress-Archive -Path $pkgRoot -DestinationPath $zip -CompressionLevel Optimal
+    # Not Compress-Archive: on Windows PowerShell 5.1 it writes entry names with '\', which the zip spec forbids
+    # and non-Windows extractors turn into flat file names. Build the entries ourselves with '/' separators.
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $base = $staging.TrimEnd('\', '/').Length + 1
+        Get-ChildItem $pkgRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $entry = $_.FullName.Substring($base).Replace('\', '/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $_.FullName, $entry, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    }
+    finally { $archive.Dispose() }
 
     $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     $size = (Get-Item $zip).Length
