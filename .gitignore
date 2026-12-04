@@ -50,3 +50,4 @@ dist/
 artifacts/
 graphify-out/
 .impeccable/hook.cache.json
+windows/Installer/Staging/
