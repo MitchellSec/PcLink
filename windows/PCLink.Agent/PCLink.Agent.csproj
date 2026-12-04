@@ -8,6 +8,7 @@
     <RootNamespace>PCLink.Agent</RootNamespace>
     <UserSecretsId>pclink-agent</UserSecretsId>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>$(MSBuildThisFileDirectory)..\..\assets\icons\pclink.ico</ApplicationIcon>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <InvariantGlobalization>false</InvariantGlobalization>
