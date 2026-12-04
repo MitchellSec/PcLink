@@ -28,6 +28,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pclink.app.AuthViewModel
+import dev.pclink.app.ConnectViewModel
 import dev.pclink.app.DashboardViewModel
 import dev.pclink.app.DevicesViewModel
 import dev.pclink.app.PairViewModel
@@ -47,10 +48,62 @@ import dev.pclink.core.model.DeviceDto
 import java.util.Locale
 import kotlin.math.roundToInt
 
+// ---------- Connect (code from the PC) ----------
+
+@Composable
+fun ConnectScreen(onConnected: () -> Unit, onAdvanced: () -> Unit, vm: ConnectViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.done) { if (s.done) onConnected() }
+    PcScreen {
+        val p = s.preview
+        if (p == null) {
+            Headline(stringResource(R.string.connect_eyebrow), stringResource(R.string.connect_title), stringResource(R.string.connect_body))
+            Spacer(Modifier.height(Spacing.s))
+            PcField(s.code, vm::onCode, stringResource(R.string.connect_code), placeholder = "XXXXX-XXXXX-XXXXX", mono = true)
+            if (s.malformed) Notice(stringResource(R.string.connect_malformed), error = true)
+            s.error?.let { Notice(connectErrorText(it), error = true) }
+            Spacer(Modifier.weight(1f))
+            PcButton(stringResource(R.string.pair_next), vm::next, Modifier.fillMaxWidth(), loading = s.busy, enabled = s.complete)
+            PcButton(stringResource(R.string.connect_advanced), onAdvanced, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
+            PreviewTag()
+        } else {
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(onClick = vm::back) {
+                    Text(stringResource(dev.pclink.core.designsystem.R.string.ds_back), color = PcLinkTheme.colors.text)
+                }
+            }
+            Headline(stringResource(R.string.connect_eyebrow), stringResource(R.string.pair_title_check), stringResource(R.string.pair_body_check), topSpace = false)
+            PcCard {
+                Overline(stringResource(R.string.pair_fingerprint))
+                Spacer(Modifier.height(Spacing.xs))
+                Text(p.fingerprint.replace("-", " "), style = PcLinkTheme.typography.headline.copy(fontFamily = PcLinkTheme.typography.metric.fontFamily),
+                    color = PcLinkTheme.colors.text)
+                Spacer(Modifier.height(Spacing.s))
+                Text(listOfNotNull(p.hostname, p.manufacturer, p.model, p.osVersion).joinToString(" · "),
+                    style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+            }
+            Text(stringResource(R.string.connect_owner_note), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+            s.error?.let { Notice(connectErrorText(it), error = true) }
+            Spacer(Modifier.weight(1f))
+            PcButton(stringResource(R.string.connect_confirm), vm::confirm, Modifier.fillMaxWidth(), loading = s.busy)
+        }
+    }
+}
+
+/** Errors of the connect flow: an unreachable server is the PC being off, asleep or on another network. */
+@Composable
+private fun connectErrorText(e: dev.pclink.core.model.AppError): String = when {
+    e == dev.pclink.core.model.AppError.Network || e == dev.pclink.core.model.AppError.Timeout ->
+        stringResource(R.string.connect_unreachable)
+    e is dev.pclink.core.model.AppError.Api && e.code == dev.pclink.core.model.ErrorCode.FORBIDDEN ->
+        stringResource(R.string.connect_not_personal)
+    else -> errorText(e)
+}
+
 // ---------- Server ----------
 
 @Composable
-fun ServerScreen(onConnected: () -> Unit, vm: ServerViewModel = hiltViewModel()) {
+fun ServerScreen(onConnected: () -> Unit, onUseCode: () -> Unit, vm: ServerViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.done) { if (s.done) onConnected() }
     PcScreen {
@@ -62,6 +115,7 @@ fun ServerScreen(onConnected: () -> Unit, vm: ServerViewModel = hiltViewModel())
         if (s.url.startsWith("http://") && s.url.length > 8) Notice(stringResource(R.string.server_insecure))
         Spacer(Modifier.weight(1f))
         PcButton(stringResource(R.string.server_check), vm::connect, Modifier.fillMaxWidth(), loading = s.busy, enabled = s.url.length > 8)
+        PcButton(stringResource(R.string.connect_use_code), onUseCode, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
         PreviewTag()
     }
 }
@@ -161,7 +215,8 @@ fun PairScreen(onClose: () -> Unit, onPaired: (String) -> Unit, vm: PairViewMode
             PcField(s.code, vm::onCode, stringResource(R.string.pair_code), placeholder = "ABCD2345", mono = true)
             s.error?.let { Notice(errorText(it), error = true) }
             Spacer(Modifier.weight(1f))
-            PcButton(stringResource(R.string.pair_next), vm::next, Modifier.fillMaxWidth(), loading = s.busy, enabled = s.code.length == 8)
+            PcButton(stringResource(R.string.pair_next), vm::next, Modifier.fillMaxWidth(), loading = s.busy,
+                enabled = s.code.length == 8 || s.code.length == dev.pclink.app.ConnectionCode.LENGTH)
         } else {
             Headline(stringResource(R.string.pair_eyebrow), stringResource(R.string.pair_title_check), stringResource(R.string.pair_body_check), topSpace = false)
             PcCard {

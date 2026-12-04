@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.pclink.core.model.AppError
 import dev.pclink.core.model.AppResult
+import dev.pclink.core.model.ConnectPreviewDto
 import dev.pclink.core.model.DeviceDto
 import dev.pclink.core.model.DeviceStatusPayload
 import dev.pclink.core.model.PairingPreviewDto
@@ -23,7 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class StartDestination { LOADING, SERVER, AUTH, DEVICES }
+enum class StartDestination { LOADING, CONNECT, DEVICES }
 
 @HiltViewModel
 class AppViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
@@ -32,15 +33,61 @@ class AppViewModel @Inject constructor(private val repo: PcLinkRepository) : Vie
     val destination: StateFlow<StartDestination> = repo.authState.map { state ->
         when {
             state is AuthState.Unknown -> StartDestination.LOADING
-            repo.savedServer == null -> StartDestination.SERVER
-            state is AuthState.LoggedIn -> StartDestination.DEVICES
-            else -> StartDestination.AUTH
+            state is AuthState.LoggedIn && repo.savedServer != null -> StartDestination.DEVICES
+            else -> StartDestination.CONNECT
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, StartDestination.LOADING)
 
     init {
         viewModelScope.launch { repo.start(); started.value = true }
     }
+}
+
+data class ConnectUiState(
+    val code: String = "",
+    val busy: Boolean = false,
+    /** The typed text is not a connection code. */
+    val malformed: Boolean = false,
+    val error: AppError? = null,
+    val preview: ConnectPreviewDto? = null,
+    val done: Boolean = false,
+) {
+    val complete: Boolean get() = ConnectionCode.clean(code).length == ConnectionCode.LENGTH
+}
+
+@HiltViewModel
+class ConnectViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+    private val _state = MutableStateFlow(ConnectUiState())
+    val state: StateFlow<ConnectUiState> = _state.asStateFlow()
+
+    fun onCode(v: String) = _state.update { it.copy(code = ConnectionCode.format(v), malformed = false, error = null) }
+
+    fun next() {
+        val s = _state.value
+        if (s.busy) return
+        val code = ConnectionCode.parse(s.code) ?: return _state.update { it.copy(malformed = true) }
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val r = repo.connectPreview(code)) {
+                is AppResult.Success -> _state.update { it.copy(busy = false, preview = r.value) }
+                is AppResult.Failure -> _state.update { it.copy(busy = false, error = r.error) }
+            }
+        }
+    }
+
+    fun confirm() {
+        val code = ConnectionCode.parse(_state.value.code) ?: return
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val r = repo.connectConfirm(code)) {
+                is AppResult.Success -> _state.update { it.copy(busy = false, done = true) }
+                is AppResult.Failure -> _state.update { it.copy(busy = false, error = r.error) }
+            }
+        }
+    }
+
+    fun back() = _state.update { it.copy(preview = null, error = null) }
 }
 
 data class ServerUiState(val url: String = "", val busy: Boolean = false, val error: Boolean = false, val done: Boolean = false)
@@ -136,7 +183,7 @@ class PairViewModel @Inject constructor(private val repo: PcLinkRepository) : Vi
     private val _state = MutableStateFlow(PairUiState())
     val state: StateFlow<PairUiState> = _state.asStateFlow()
 
-    fun onCode(v: String) = _state.update { it.copy(code = v.filter { c -> c.isLetterOrDigit() }.take(8).uppercase(), error = null) }
+    fun onCode(v: String) = _state.update { it.copy(code = ConnectionCode.clean(v).take(ConnectionCode.LENGTH), error = null) }
     fun onName(v: String) = _state.update { it.copy(name = v.take(64)) }
 
     fun next() {

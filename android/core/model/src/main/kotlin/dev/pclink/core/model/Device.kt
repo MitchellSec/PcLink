@@ -51,3 +51,18 @@ data class PairingConfirmRequest(
     val permissions: List<Permission>,
     val unattendedAccess: Boolean,
 )
+
+/** `POST /connect/preview` (personal servers): the PC behind a connection code. */
+@Serializable
+data class ConnectPreviewDto(
+    val hostname: String? = null,
+    val osVersion: String? = null,
+    val manufacturer: String? = null,
+    val model: String? = null,
+    val fingerprint: String,
+    val expiresAt: String? = null,
+    val paired: Boolean = false,
+)
+
+@Serializable
+data class ConnectConfirmRequest(val code: String, val deviceName: String, val platform: String, val locale: String)

@@ -3,6 +3,18 @@
     <string name="app_name">PC Link</string>
     <string name="preview_badge">Developer preview</string>
 
+    <string name="connect_eyebrow">Connect</string>
+    <string name="connect_title">Type the code from your PC</string>
+    <string name="connect_body">Open PC Link on your Windows PC. Its window shows a connection code (XXXXX-XXXXX-XXXXX). Type it here.</string>
+    <string name="connect_code">Connection code</string>
+    <string name="connect_malformed">That is not a connection code. Check the 15 characters in the PC Link window.</string>
+    <string name="connect_unreachable">Could not reach the PC. Check that PC Link is open on it and that the phone is on the same Wi-Fi (or on Tailscale, away from home).</string>
+    <string name="connect_not_personal">This server does not accept connection codes. Use the server address and your account instead.</string>
+    <string name="connect_owner_note">This phone becomes the owner of the PC Link server on that PC. Only someone who can see the code on the PC screen can connect.</string>
+    <string name="connect_confirm">Connect</string>
+    <string name="connect_advanced">Use a server address and account (advanced)</string>
+    <string name="connect_use_code">Connect with the code from the PC</string>
+
     <string name="server_eyebrow">Step 1 of 2</string>
     <string name="server_title">Connect to your server</string>
     <string name="server_body">Type the server address shown in the PC Link window on your PC.</string>
@@ -34,7 +46,7 @@
     </plurals>
     <string name="devices_title">My PCs</string>
     <string name="devices_empty_title">No PC paired yet</string>
-    <string name="devices_empty_body">Open PC Link on your Windows PC, then tap Pair a PC and type the 8-character code shown in its window.</string>
+    <string name="devices_empty_body">Open PC Link on your Windows PC, then tap Pair a PC and type the connection code shown in its window.</string>
     <string name="devices_pair">Pair a PC</string>
     <string name="devices_refresh">Refresh</string>
     <string name="devices_logout">Sign out</string>

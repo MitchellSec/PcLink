@@ -3,6 +3,18 @@
     <string name="app_name">PC Link</string>
     <string name="preview_badge">Preview para desenvolvedores</string>
 
+    <string name="connect_eyebrow">Conectar</string>
+    <string name="connect_title">Digite o código do seu PC</string>
+    <string name="connect_body">Abra o PC Link no seu PC com Windows. A janela mostra um código de conexão (XXXXX-XXXXX-XXXXX). Digite-o aqui.</string>
+    <string name="connect_code">Código de conexão</string>
+    <string name="connect_malformed">Isso não é um código de conexão. Confira os 15 caracteres na janela do PC Link.</string>
+    <string name="connect_unreachable">Não consegui alcançar o PC. Confira se o PC Link está aberto nele e se o celular está no mesmo Wi-Fi (ou no Tailscale, fora de casa).</string>
+    <string name="connect_not_personal">Este servidor não aceita códigos de conexão. Use o endereço do servidor e a sua conta.</string>
+    <string name="connect_owner_note">Este celular vira o dono do servidor PC Link daquele PC. Só quem vê o código na tela do PC consegue conectar.</string>
+    <string name="connect_confirm">Conectar</string>
+    <string name="connect_advanced">Usar endereço do servidor e conta (avançado)</string>
+    <string name="connect_use_code">Conectar com o código do PC</string>
+
     <string name="server_eyebrow">Passo 1 de 2</string>
     <string name="server_title">Conecte ao seu servidor</string>
     <string name="server_body">Digite o endereço do servidor que aparece na janela do PC Link no seu PC.</string>
@@ -35,7 +47,7 @@
     </plurals>
     <string name="devices_title">Meus PCs</string>
     <string name="devices_empty_title">Nenhum PC pareado ainda</string>
-    <string name="devices_empty_body">Abra o PC Link no seu PC com Windows, toque em Parear um PC e digite o código de 8 caracteres que aparece na janela dele.</string>
+    <string name="devices_empty_body">Abra o PC Link no seu PC com Windows, toque em Parear um PC e digite o código de conexão que aparece na janela dele.</string>
     <string name="devices_pair">Parear um PC</string>
     <string name="devices_refresh">Atualizar</string>
     <string name="devices_logout">Sair</string>

@@ -19,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
 import dev.pclink.app.ui.AuthScreen
+import dev.pclink.app.ui.ConnectScreen
 import dev.pclink.app.ui.DashboardScreen
 import dev.pclink.app.ui.DevicesScreen
 import dev.pclink.app.ui.PairScreen
@@ -35,6 +36,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private object Routes {
+    const val CONNECT = "connect"
     const val SERVER = "server"
     const val AUTH = "auth"
     const val DEVICES = "devices"
@@ -50,9 +52,8 @@ private fun App(vm: AppViewModel = hiltViewModel()) {
         if (destination != StartDestination.LOADING) {
             val start = remember {
                 when (destination) {
-                    StartDestination.SERVER -> Routes.SERVER
-                    StartDestination.AUTH -> Routes.AUTH
-                    else -> Routes.DEVICES
+                    StartDestination.DEVICES -> Routes.DEVICES
+                    else -> Routes.CONNECT
                 }
             }
             AppNavHost(rememberNavController(), start)
@@ -64,7 +65,12 @@ private fun App(vm: AppViewModel = hiltViewModel()) {
 private fun AppNavHost(nav: NavHostController, start: String) {
     fun NavHostController.reset(route: String) = navigate(route) { popUpTo(0) { inclusive = true } }
     NavHost(nav, startDestination = start) {
-        composable(Routes.SERVER) { ServerScreen(onConnected = { nav.reset(Routes.AUTH) }) }
+        composable(Routes.CONNECT) {
+            ConnectScreen(onConnected = { nav.reset(Routes.DEVICES) }, onAdvanced = { nav.navigate(Routes.SERVER) })
+        }
+        composable(Routes.SERVER) {
+            ServerScreen(onConnected = { nav.reset(Routes.AUTH) }, onUseCode = { nav.reset(Routes.CONNECT) })
+        }
         composable(Routes.AUTH) {
             AuthScreen(onSignedIn = { nav.reset(Routes.DEVICES) }, onChangeServer = { nav.reset(Routes.SERVER) })
         }
@@ -72,7 +78,7 @@ private fun AppNavHost(nav: NavHostController, start: String) {
             DevicesScreen(
                 onOpen = { nav.navigate(Routes.dashboard(it)) },
                 onPair = { nav.navigate(Routes.PAIR) },
-                onLoggedOut = { nav.reset(Routes.AUTH) },
+                onLoggedOut = { nav.reset(Routes.CONNECT) },
             )
         }
         composable(Routes.PAIR) {

@@ -11,6 +11,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.pclink.core.model.AppError
 import dev.pclink.core.model.AppResult
+import dev.pclink.core.model.ConnectConfirmRequest
+import dev.pclink.core.model.ConnectPreviewDto
 import dev.pclink.core.model.DeviceDto
 import dev.pclink.core.model.LoginRequest
 import dev.pclink.core.model.PairingConfirmRequest
@@ -101,6 +103,30 @@ class PcLinkRepository @Inject constructor(
         ok
     }
 
+    /**
+     * Connect by code (personal servers): points the app at the server inside the connection code and asks it which
+     * PC the code belongs to. Nothing is saved until [connectConfirm].
+     */
+    suspend fun connectPreview(code: ConnectionCode): AppResult<ConnectPreviewDto> {
+        ServerEndpoint.set(code.serverUrl)
+        return apiCall { api.connectPreview(PairingPreviewRequest(code.code)) }
+    }
+
+    /** Signs this phone in as the server's owner with the code, then remembers the server. */
+    suspend fun connectConfirm(code: ConnectionCode): AppResult<Unit> {
+        ServerEndpoint.set(code.serverUrl)
+        val r = apiCall { api.connectConfirm(ConnectConfirmRequest(code.code, deviceName(), "ANDROID", localeTag())) }
+        return when (r) {
+            is AppResult.Success -> {
+                server.apply(code.serverUrl)
+                session.onLogin(r.value)
+                realtime.start()
+                AppResult.Success(Unit)
+            }
+            is AppResult.Failure -> r
+        }
+    }
+
     suspend fun login(email: String, password: String): AppResult<Unit> {
         val r = apiCall { api.login(LoginRequest(email.trim(), password, deviceName())) }
         return when (r) {
@@ -110,7 +136,7 @@ class PcLinkRepository @Inject constructor(
     }
 
     suspend fun register(name: String, email: String, password: String): AppResult<Unit> {
-        val locale = if (Locale.getDefault().language == "pt") "pt-BR" else "en"
+        val locale = localeTag()
         return when (val r = apiCall { api.register(RegisterRequest(email.trim(), password, name.trim(), locale)) }) {
             is AppResult.Success -> login(email, password)
             is AppResult.Failure -> r
@@ -133,7 +159,10 @@ class PcLinkRepository @Inject constructor(
     suspend fun confirm(code: String, name: String): AppResult<DeviceDto> =
         apiCall { api.pairingConfirm(PairingConfirmRequest(normalizeCode(code), name.trim(), listOf(Permission.MONITOR), false)) }
 
-    private fun normalizeCode(code: String) = code.filter { it.isLetterOrDigit() }.uppercase(Locale.ROOT)
+    /** Accepts the 8-character code or a whole connection code (its last 8 symbols are the pairing code). */
+    private fun normalizeCode(code: String) = ConnectionCode.clean(code).let { if (it.length == ConnectionCode.LENGTH) it.takeLast(8) else it }
+
+    private fun localeTag() = if (Locale.getDefault().language == "pt") "pt-BR" else "en"
 
     private fun deviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(64)
 }

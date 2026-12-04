@@ -2,6 +2,8 @@ package dev.pclink.core.network
 
 import dev.pclink.core.model.ChangePasswordRequest
 import dev.pclink.core.model.CommandDto
+import dev.pclink.core.model.ConnectConfirmRequest
+import dev.pclink.core.model.ConnectPreviewDto
 import dev.pclink.core.model.CreateCommandRequest
 import dev.pclink.core.model.CreateSessionRequest
 import dev.pclink.core.model.DeviceDto
@@ -60,6 +62,8 @@ interface PcLinkApi {
     // Pairing
     @POST("pairing/preview") suspend fun pairingPreview(@Body body: PairingPreviewRequest): Response<PairingPreviewDto>
     @POST("pairing/confirm") suspend fun pairingConfirm(@Body body: PairingConfirmRequest): Response<DeviceDto>
+    @POST("connect/preview") suspend fun connectPreview(@Body body: PairingPreviewRequest): Response<ConnectPreviewDto>
+    @POST("connect/confirm") suspend fun connectConfirm(@Body body: ConnectConfirmRequest): Response<TokenPair>
 
     // Devices
     @GET("devices") suspend fun devices(): Response<List<DeviceDto>>
