@@ -56,7 +56,8 @@ object AppModule {
 class ServerStore @Inject constructor(@ApplicationContext context: Context) {
     private val prefs = context.getSharedPreferences("pclink_server", Context.MODE_PRIVATE)
 
-    val saved: String? get() = prefs.getString(KEY, null)
+    /** The server the user chose, or the public PC Link server this build ships with (null when there is none). */
+    val saved: String? get() = prefs.getString(KEY, null) ?: BuildConfig.API_BASE_URL.ifBlank { null }
 
     fun apply(url: String) {
         ServerEndpoint.set(url)

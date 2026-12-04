@@ -47,7 +47,7 @@ data class ServerUiState(val url: String = "", val busy: Boolean = false, val er
 
 @HiltViewModel
 class ServerViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
-    private val _state = MutableStateFlow(ServerUiState(url = repo.savedServer ?: "http://"))
+    private val _state = MutableStateFlow(ServerUiState(url = repo.savedServer ?: "https://"))
     val state: StateFlow<ServerUiState> = _state.asStateFlow()
 
     fun onUrl(v: String) = _state.update { it.copy(url = v, error = false) }

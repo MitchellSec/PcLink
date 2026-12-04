@@ -5,12 +5,12 @@
 
     <string name="server_eyebrow">Step 1 of 2</string>
     <string name="server_title">Connect to your server</string>
-    <string name="server_body">Open PC Link on your Windows PC. Its window shows the server address to type here (same Wi-Fi network).</string>
+    <string name="server_body">The PC Link window on your Windows PC shows its server. Change it here only if you host your own server.</string>
     <string name="server_label">Server address</string>
-    <string name="server_hint">http://192.168.1.20:18080</string>
+    <string name="server_hint">https://pclink.example.com</string>
     <string name="server_check">Connect</string>
-    <string name="server_invalid">Enter an address like http://192.168.1.20:18080</string>
-    <string name="server_unreachable">Could not reach the server. Check the address and that the phone is on the same Wi-Fi as the PC.</string>
+    <string name="server_invalid">Enter an address like https://pclink.example.com</string>
+    <string name="server_unreachable">Could not reach the server. Check the address and your internet connection.</string>
     <string name="server_insecure">This server uses HTTP (not encrypted). Use it only on your own home network.</string>
 
     <string name="auth_eyebrow">Step 2 of 2</string>

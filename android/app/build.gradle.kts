@@ -30,7 +30,9 @@ val releaseKeyPassword = signingValue("keyPassword", "PCLINK_KEY_PASSWORD")
 val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
     .all { !it.isNullOrBlank() }
 
-val releaseApiBaseUrl = (findProperty("pclink.apiBaseUrl") as String?) ?: "https://api.pclink.dev"
+// Public PC Link server the release app uses by default (gradle.properties or -Ppclink.apiBaseUrl=...).
+// Empty = the app asks for a server on first launch (self-hosted setups, debug builds).
+val releaseApiBaseUrl = (findProperty("pclink.apiBaseUrl") as String?).orEmpty()
 val githubRepo = (findProperty("pclink.githubRepo") as String?) ?: "pclink/pclink"
 
 android {
@@ -62,7 +64,7 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080\"")
+            buildConfigField("String", "API_BASE_URL", "\"\"")
             applicationIdSuffix = ".debug"
         }
         release {
