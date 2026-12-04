@@ -26,6 +26,9 @@ public sealed class BackendConnection(
 {
     private const string RemoteWatcher = "remote";
     private static readonly TimeSpan PairingPoll = TimeSpan.FromSeconds(3);
+    /** Link codes live 10 minutes on the server; a fresh one is shown a little before that. */
+    private static readonly TimeSpan LinkCodeRefresh = TimeSpan.FromMinutes(9);
+    private readonly SemaphoreSlim _linkCodeUsed = new(0, 1);
 
     private readonly AdaptiveInterval _interval = new(
         TimeSpan.FromSeconds(Math.Max(1, config.Current.TelemetryActiveIntervalSeconds)),
@@ -88,6 +91,7 @@ public sealed class BackendConnection(
         // The Desktop app reads the code over IPC. The log line helps headless setups; the log folder is
         // admin-only and the code is useless without a logged-in owner confirming it within 5 minutes.
         log.LogInformation("Pairing code {Code} (fingerprint {Fingerprint}) valid until {Expires:u}", code.Code, code.Fingerprint, code.ExpiresAt);
+        ConnectionCodeDisplay.Show(code.Code, code.ExpiresAt, code.Fingerprint, ConnectionCodeDisplay.Addresses());
         try
         {
             while (!ct.IsCancellationRequested)
@@ -128,6 +132,7 @@ public sealed class BackendConnection(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var sendLock = new SemaphoreSlim(1, 1);
         Task telemetry = TelemetryLoopAsync(ws, sendLock, linked.Token);
+        Task linkCodes = LinkCodeLoopAsync(linked.Token);
         try
         {
             await ReceiveLoopAsync(ws, linked.Token).ConfigureAwait(false);
@@ -137,6 +142,7 @@ public sealed class BackendConnection(
             _interval.RemoveWatcher(RemoteWatcher);
             await linked.CancelAsync().ConfigureAwait(false);
             try { await telemetry.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            try { await linkCodes.ConfigureAwait(false); } catch (OperationCanceledException) { }
         }
         return true;
     }
@@ -189,6 +195,10 @@ public sealed class BackendConnection(
                         c.Permissions.Add(perms);
                     });
                 break;
+            case WsTypes.DeviceLinkCodeUsed:
+                // A phone just connected with the code on screen: show a new one right away.
+                if (_linkCodeUsed.CurrentCount == 0) _linkCodeUsed.Release();
+                break;
             case WsTypes.DeviceRevoked:
                 log.LogWarning("This PC was removed from its owner's account; returning to pairing.");
                 ResetToUnpaired();
@@ -196,6 +206,36 @@ public sealed class BackendConnection(
             case WsTypes.Error:
                 if (env.PayloadAs<ErrorPayload>() is { } err) log.LogDebug("Backend error {Code}: {Message}", err.Code, err.Message);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// While paired and connected, keeps a link code on screen so another phone (or this one after a reinstall) can
+    /// connect with just the code. Servers that are not personal answer 403: then no code is shown.
+    /// </summary>
+    private async Task LinkCodeLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
+                var link = await backend.CreateLinkCodeAsync(token, ct).ConfigureAwait(false);
+                ConnectionCodeDisplay.Show(link.Code, link.ExpiresAt, identity.Fingerprint, ConnectionCodeDisplay.Addresses());
+            }
+            catch (BackendException ex) when (ex.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            {
+                log.LogDebug("The backend does not offer link codes ({Status}).", ex.Status);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogDebug("Could not get a link code: {Message}", ex.Message);
+            }
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(LinkCodeRefresh);
+            try { await _linkCodeUsed.WaitAsync(wait.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* refresh period elapsed */ }
         }
     }
 

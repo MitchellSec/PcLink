@@ -35,6 +35,7 @@ public static class WsTypes
     public const string DeviceStatus = "device.status";
     public const string DeviceRevoked = "device.revoked";
     public const string DevicePermissions = "device.permissions";
+    public const string DeviceLinkCodeUsed = "device.linkCodeUsed";
     public const string TelemetrySubscribe = "telemetry.subscribe";
     public const string TelemetryUnsubscribe = "telemetry.unsubscribe";
     public const string TelemetrySample = "telemetry.sample";

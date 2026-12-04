@@ -21,6 +21,7 @@ import dev.pclink.backend.pairing.PairingDtos;
 import dev.pclink.backend.pairing.PairingService;
 import dev.pclink.backend.user.User;
 import dev.pclink.backend.user.UserRepository;
+import dev.pclink.backend.ws.WsNotifier;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -52,12 +53,13 @@ public class ConnectService {
     private final AuthService auth;
     private final RateLimiter rateLimiter;
     private final AuditService audit;
+    private final WsNotifier ws;
     private final Clock clock;
 
     public ConnectService(PcLinkProperties properties, PairingCodeRepository pairingCodes, PairingService pairing,
                           LinkCodeStore linkCodes, DeviceRepository devices, UserRepository users,
                           PasswordEncoder passwordEncoder, AuthService auth, RateLimiter rateLimiter,
-                          AuditService audit, Clock clock) {
+                          AuditService audit, WsNotifier ws, Clock clock) {
         this.properties = properties;
         this.pairingCodes = pairingCodes;
         this.pairing = pairing;
@@ -68,6 +70,7 @@ public class ConnectService {
         this.auth = auth;
         this.rateLimiter = rateLimiter;
         this.audit = audit;
+        this.ws = ws;
         this.clock = clock;
     }
 
@@ -113,6 +116,7 @@ public class ConnectService {
             owner = users.findById(used.ownerId())
                     .orElseThrow(() -> new ApiException(ErrorCode.PAIRING_CODE_INVALID, "Invalid code"));
             deviceId = used.deviceId();
+            ws.toDevice(deviceId, "device.linkCodeUsed", null, Map.of());
         }
         audit.record(AuditEvent.CONNECT_BY_CODE, owner.getId(), deviceId,
                 Map.of("paired", t.pairingCode() == null));

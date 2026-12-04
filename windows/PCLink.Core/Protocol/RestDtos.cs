@@ -20,6 +20,9 @@ public sealed record DeviceTokenResponse(string AccessToken, DateTimeOffset Expi
 
 public sealed record WsTicketResponse(string Ticket, DateTimeOffset ExpiresAt);
 
+/// <summary><c>POST /agent/link-code</c> (personal servers): a single-use code for an already paired PC.</summary>
+public sealed record LinkCodeResponse(string Code, DateTimeOffset ExpiresAt);
+
 /// <summary>RFC 9457 problem details as emitted by the backend.</summary>
 public sealed class ProblemDetailsDto
 {

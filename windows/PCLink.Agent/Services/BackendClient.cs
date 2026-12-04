@@ -56,6 +56,9 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
     public Task<DeviceTokenResponse> TokenAsync(DeviceTokenRequest req, CancellationToken ct) =>
         SendAsync<DeviceTokenResponse>(HttpMethod.Post, "devices/auth/token", req, null, null, ct);
 
+    public Task<LinkCodeResponse> CreateLinkCodeAsync(string deviceToken, CancellationToken ct) =>
+        SendAsync<LinkCodeResponse>(HttpMethod.Post, "agent/link-code", null, deviceToken, null, ct);
+
     public Task<WsTicketResponse> WsTicketAsync(string deviceToken, CancellationToken ct) =>
         SendAsync<WsTicketResponse>(HttpMethod.Post, "ws/ticket", null, deviceToken, null, ct);
 

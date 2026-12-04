@@ -8,6 +8,8 @@ using PCLink.Hardware;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = PcLinkPaths.ServiceName);
 builder.Logging.AddProvider(new FileLoggerProvider(PcLinkPaths.LogDirectory));
+// Keep the visible window readable: per-request HTTP client logs only when something goes wrong.
+builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
 
 builder.Services.AddSingleton<AgentConfigStore>();
 builder.Services.AddSingleton<AgentState>();

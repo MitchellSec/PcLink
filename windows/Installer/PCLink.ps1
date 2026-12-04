@@ -1,6 +1,6 @@
 # PC Link (developer preview) launcher.
-# Starts this PC's own PC Link server and the agent in this visible window. The server accepts only one account
-# (the owner's): after you create yours, nobody else can register.
+# Starts this PC's own PC Link server and the agent in this visible window. The agent shows a connection code:
+# typing it in the phone app connects the phone as the server's only owner (no address, no password).
 # The window is the indicator that PC Link is running. Closing it stops the agent AND the server (they share
 # this console). With "Start with Windows" chosen in the installer, Windows opens this window minimized at sign-in.
 $ErrorActionPreference = 'Stop'
@@ -50,20 +50,14 @@ if (-not (Test-Backend)) {
     }
 }
 
-$lan = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway } |
-    ForEach-Object { $_.IPv4Address.IPAddress })
 $tailscale = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-    Where-Object { $_.IPAddress -like '100.*' -and $_.InterfaceAlias -like '*Tailscale*' } | ForEach-Object { $_.IPAddress })
-Write-Host '  Servidor pronto. Endereco para digitar no app Android:' -ForegroundColor Green
-foreach ($ip in $lan) { Write-Host "      http://${ip}:$port" -ForegroundColor White -NoNewline; Write-Host '   (mesma rede Wi-Fi)' -ForegroundColor DarkGray }
-if ($tailscale.Count -gt 0) {
-    foreach ($ip in $tailscale) { Write-Host "      http://${ip}:$port" -ForegroundColor White -NoNewline; Write-Host '   (qualquer rede, com Tailscale)' -ForegroundColor DarkGray }
-} else {
+    Where-Object { $_.IPAddress -like '100.*' -and $_.InterfaceAlias -like '*Tailscale*' })
+Write-Host '  Servidor pronto.' -ForegroundColor Green
+Write-Host '  No celular, abra o app PC Link e digite o CODIGO DE CONEXAO que aparece abaixo.' -ForegroundColor Gray
+Write-Host '  Confira se a impressao digital no celular e a mesma desta janela.' -ForegroundColor Gray
+if ($tailscale.Count -eq 0) {
     Write-Host '  Para usar fora de casa, instale o Tailscale no PC e no celular (veja o guia no site).' -ForegroundColor DarkGray
 }
-Write-Host ''
-Write-Host '  So a primeira conta criada neste servidor (a sua) pode entrar.' -ForegroundColor Gray
-Write-Host '  O codigo de pareamento aparece abaixo. Digite-o no app e confira a impressao digital.' -ForegroundColor Gray
 Write-Host '  Feche esta janela para parar o PC Link.' -ForegroundColor DarkGray
 Write-Host ''
 

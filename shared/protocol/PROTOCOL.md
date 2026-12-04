@@ -65,7 +65,7 @@ the fingerprint check. On `open` servers every `/connect/*` call returns `403 FO
 `code` is either a PENDING pairing code (PC not paired yet: confirm creates the owner account if the server has none,
 pairs the PC to it with `MONITOR`, named after its hostname) or a link code from `/agent/link-code` (PC already paired:
 confirm signs in as that PC's owner). Link codes use the pairing alphabet, are single-use, live 10 minutes and are
-kept in memory. Unknown codes count against a per-IP failure budget (`PAIRING_LOCKED` when exhausted); invalid →
+kept in memory; issuing a new one invalidates the previous one, and using one sends `device.linkCodeUsed` to the agent. Unknown codes count against a per-IP failure budget (`PAIRING_LOCKED` when exhausted); invalid →
 `PAIRING_CODE_INVALID`, expired → `PAIRING_CODE_EXPIRED`. An owner created this way has no usable password.
 
 **Connection code** (what the PC window shows; client-side only, the server never sees it): 15 symbols of the pairing
@@ -145,6 +145,7 @@ Envelope (both directions):
 | `device.status` | server → user | `{deviceId, online, lastSeenAt}` |
 | `device.revoked` | server → device | `{}` (agent wipes credential, returns to pairing) |
 | `device.permissions` | server → device | `{userId, permissions, unattendedAccess}` |
+| `device.linkCodeUsed` | server → device | `{}` — a phone just used this PC's link code (agent asks for a new one and shows it). Added 2026-12-04, additive |
 | `telemetry.subscribe` / `telemetry.unsubscribe` | user → server | `{deviceId}` (requires owner + `MONITOR`; else `error` `PERMISSION_DENIED`) |
 | `telemetry.subscribe` / `telemetry.unsubscribe` | server → device | `{deviceId}` — sent when the first subscriber joins / the last one leaves (and on device connect if subscribers exist); the agent switches between the 2 s and 60 s sampling intervals |
 | `telemetry.sample` | device → server → subscribed users | `TelemetrySample` (the server overwrites `deviceId` with the authenticated device) |
