@@ -10,14 +10,16 @@ _Last updated: 2026-12-04._
 | Stage | Status | Notes |
 |---|---|---|
 | 0 — Preparation | ✅ | Architecture, protocol v1, security model, agents/skills (commit `1528988`). |
-| 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android app module builds (debug APK). Website live on Vercel with a Windows developer-preview download; per-user Windows installer builds. |
+| 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android app builds. **Distribution model (2026-12-04): source code only** — the website and GitHub publish code + step-by-step; each person builds the installer/APK and runs a personal server on their own PC. |
 | 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. **Android app ✅ (emulator e2e, published APK)**. Website account pages not done. |
 | 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot persistence/history, SessionHost, IPC server, tray, Desktop app not done. |
 | 4–10 | ⏳ | — |
 
 ## Component status
 
-### Backend (`backend/`) — builds, `./mvnw test` green (2 end-to-end tests, H2, no Docker needed)
+### Backend (`backend/`) — builds, `./mvnw test` green (3 tests, H2, no Docker needed)
+* ✅ Registration mode `pclink.auth.registration` (`PCLINK_REGISTRATION`): `open` (default) or `first-user-only`
+  (personal server: once the owner exists, `register` → 403 `FORBIDDEN`). Covered by `FirstUserOnlyRegistrationTest`.
 * ✅ Auth: register / verify / login / refresh (rotation + reuse detection) / logout / forgot / reset.
 * ✅ `/me`: profile, password change (revokes other sessions), session list/revoke.
 * ✅ Pairing: create code (P-256 SPKI validated, 8-char/31-symbol alphabet, 5 min TTL), status with poll
@@ -49,16 +51,18 @@ _Last updated: 2026-12-04._
   designsystem — compiled; unit tests green (data 4, network 9, security 1). All modules on compileSdk 37.2
   (Compose 1.13 requires it).
 * ✅ (emulator e2e) app module (single module for now): server → sign in / create account → my PCs → pair (code +
-  fingerprint) → live dashboard → remove PC; pt-BR + en. Published as `PCLink-Android-<version>.apk` on the website.
+  fingerprint) → live dashboard → remove PC; pt-BR + en. Asks for the server address on first run (`pclink.apiBaseUrl` empty); shows "only accepts its owner's account" on a 403 register.
   Release signing: local preview key in `%USERPROFILE%.pclink-signing` (outside git; `android/keystore.properties`
   points to it — back it up, updates need the same key). R8 rules in `app/proguard-rules.pro`. Cleartext HTTP allowed for the LAN-hosted preview backend (the app
   warns on non-HTTPS servers) — tighten once a hosted HTTPS backend exists.
 * ⏳ `features/*` modules still empty (their test tasks are allowed to discover no tests).
 
 ### Website (`website/`) — live at https://pclink-gamma.vercel.app (Vercel team Mayck Mitchell, project `pclink`)
+* ✅ 2026-12-04: no hosted binaries. `/downloads` is now "Get the code" (requirements, clone, build installer + APK,
+  connect, Tailscale); manifest code and `write-downloads-manifest.ps1` / `package-windows-preview.ps1` removed;
+  `deploy-website.ps1` refuses to deploy if `public/dl` exists and sets `VITE_GITHUB_REPO`. `npm test`: 9 green.
 * ✅ Pages: home, features, downloads, docs (bundled from `docs/`), about, privacy, 404; pt-BR + en; light/dark.
   `npm test`: 32 green (manifest validation incl. off-site URL rejection, downloads states, i18n key parity).
-* ✅ Downloads read `/dl/latest.json` (same site; GitHub links hidden while the repo is private).
   Deploy: `scripts/deploy-website.ps1` (Vercel CLI login). Binaries are git-ignored.
 * ✅ Polished with /impeccable + /frontend-design: hairline lists instead of card walls, quieter unavailable
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
@@ -77,6 +81,10 @@ _Last updated: 2026-12-04._
   Labelled "developer preview" everywhere. Superseded by the installer below.
 
 ### Windows installer (`scripts/build-installer.ps1`, `windows/Installer/`)
+* ✅ 2026-12-04 personal-server mode: launcher sets `PCLINK_REGISTRATION=first-user-only`, keeps the server in the
+  same console (closing the window stops server + agent — verified), shows LAN and Tailscale (`100.x`) addresses.
+  Optional task **Start PC Link with Windows** = shortcut in the user's Startup folder, minimized (visible window,
+  removed on uninstall). No `-Publish` any more: the installer stays local.
 * ✅ `PCLink-Setup-<version>.exe` (140 MB, Inno Setup 6, per-user, no admin, no service): self-contained agent,
   local backend jar, trimmed Java 21 runtime (jlink), launcher `PCLink.ps1` (per-install JWT secret, starts the
   backend hidden, runs the agent in a visible window = on-screen indicator), Start-menu/desktop shortcuts, pt-BR + en.
@@ -87,6 +95,16 @@ _Last updated: 2026-12-04._
 * ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-04 — Personal server mode (installer + Android emulator)
+Isolated run of the new launcher (`LOCALAPPDATA` pointed at a temp folder) + fresh release APK on the Pixel 6 AVD.
+1. App asked for the server, `http://10.0.2.2:18080` → create account "Dono" → account created (the first request hit
+   the app's 30 s read timeout once on the cold emulator; the account existed on the server).
+2. Second "Criar conta" → "Este servidor só aceita a conta do dono. Entre com ela." (403). Sign in → "Meus PCs".
+3. Pair with code `C37TAWTE`; fingerprint `14A8 9798 … 9A25` matched the agent log → dashboard "AO VIVO", CPU 57 %.
+4. WM_CLOSE on the launcher window → launcher, java and agent all exited; `/actuator/health` down.
+5. Installed on the dev PC with tasks `desktopicon,startup`: Startup shortcut present; launching it → health UP in
+   21 s, agent running from `%LOCALAPPDATA%ProgramsPC Link`. The owner DB was empty (first account = owner).
 
 ### 2026-12-04 — Android app end to end on an emulator, APK published
 Emulator: Pixel 6 AVD, Android 36 (google_apis x86_64, WHPX). Isolated backend (installer's jlink runtime, `dev`,
@@ -158,11 +176,11 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
   overwrites `deviceId` in `telemetry.sample`. Clients already tolerate both.
 
 ## Next actions
-1. Backend: telemetry snapshots (every 5 min) + `/telemetry/latest|history`; retention jobs; a Testcontainers
-   PostgreSQL run of the e2e test.
-2. Windows: named-pipe IPC server + Desktop app (show pairing code/QR, pause remote access), tray indicator.
-3. Android: app module + auth/devices/home features (pairing via QR/code, live dashboard). Needs Android SDK.
+1. Real phone: install the self-built APK, create the owner account on the dev PC's server, pair; then test
+   from mobile data through Tailscale (owner installs and signs in to Tailscale on both).
+2. Backend: telemetry snapshots (every 5 min) + `/telemetry/latest|history`; retention jobs; Testcontainers run.
+3. Windows: named-pipe IPC server + Desktop app (pairing code/QR, pause remote access), tray indicator.
 4. Stage 4: sessions, signaling relay, TURN credentials.
-5. Host a backend on an always-on host pointing at Supabase (the downloadable agent needs one) and add verify-email/reset-password pages to the website.
-6. Test on a real phone on the same Wi-Fi against the installed PC (emulator e2e done). Check CI runners have Inno
-   Setup + JDK 21. Android status bar icons are white on the light theme at launch — use dark icons.
+5. Optional later: always-on server (Oracle Cloud free VM — `scripts/deploy-server.ps1` is ready) so the phone sees
+   the PC's history even while the notebook is off.
+6. CI: check runners have Inno Setup + JDK 21. Android status bar icons are white on the light theme at launch.
