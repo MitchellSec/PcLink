@@ -79,7 +79,10 @@ _Last updated: 2026-12-04._
   local backend jar, trimmed Java 21 runtime (jlink), launcher `PCLink.ps1` (per-install JWT secret, starts the
   backend hidden, runs the agent in a visible window = on-screen indicator), Start-menu/desktop shortcuts, pt-BR + en.
   `-Publish` copies it to `website/public/dl` and rewrites the manifest (`scripts/write-downloads-manifest.ps1`).
-* ⏳ Not deployed to the website yet; CI (`windows.yml`, `release.yml`) calls the script but has not run it.
+* ✅ Live on the website (`/dl/PCLink-Setup-0.1.0-preview.1.exe`, sha256 `584a1a6e…87f2b4`); the old zip is gone and
+  docs/installation/windows-preview.md now describes the installer. `deploy-website.ps1` uploads with
+  `--archive=tgz` (Vercel rejects plain uploads of files over 100 MB).
+* ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
 
@@ -88,6 +91,9 @@ _Last updated: 2026-12-04._
    the backend jar (`dev`, port 18099): `/actuator/health` UP after 5 s.
 2. Silent install to a temp folder (`/VERYSILENT /DIR=…`): exit 0, Agent/backend/runtime/launcher present, Start-menu
    shortcuts created; silent uninstall: exit 0, files removed.
+4. Deployed to production: `/`, `/downloads`, `/docs/installation` → 200; `/dl/latest.json` lists only the
+   installer; the installer downloaded from production (147 205 320 bytes) hashes to the manifest's SHA-256; the old
+   zip URL → 404. Downloads page and installation guide checked in the browser pane.
 3. Android: `assembleDebug` + `testDebugUnitTest` green after bumping library modules to compileSdk 37.2 and adding
    the Retrofit serialization converter to `core:data` tests. App not launched on a device.
 
@@ -141,4 +147,4 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
 4. Stage 4: sessions, signaling relay, TURN credentials.
 5. Host a backend on an always-on host pointing at Supabase (the downloadable agent needs one) and add verify-email/reset-password pages to the website.
 6. Run the installer + debug APK on real hardware (install the APK on a phone on the same Wi-Fi, pair with the
-   installed PC), then `build-installer.ps1 -Publish` and redeploy the website. Check CI runners have Inno Setup + JDK 21.
+   installed PC), then publish the APK too. Check CI runners have Inno Setup + JDK 21.

@@ -21,9 +21,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Website build failed.' }
     $env:VERCEL_ORG_ID = 'team_4idotw5IvVCmPs3YysV1zPbc'      # Mayck Mitchell
     $env:VERCEL_PROJECT_ID = 'prj_W2OGAzCHKJyZ02wuJPeKhLRINFO6'  # pclink
-    $target = if ($Preview) { @() } else { @('--prod') }
+    # --archive=tgz: the installer is larger than Vercel's 100 MB per-file upload limit for plain uploads.
+    # Explicit branches instead of splatting: Windows PowerShell 5.1 mangled the splatted args ("more than one path").
     Push-Location dist
-    try { npx --yes vercel@latest deploy . @target --yes }
+    try {
+        if ($Preview) { npx --yes vercel@latest deploy . --archive=tgz --yes }
+        else { npx --yes vercel@latest deploy . --prod --archive=tgz --yes }
+        if ($LASTEXITCODE -ne 0) { throw 'Vercel deploy failed.' }
+    }
     finally {
         Remove-Item -Recurse -Force .vercel, .env.local -ErrorAction SilentlyContinue
         Pop-Location
