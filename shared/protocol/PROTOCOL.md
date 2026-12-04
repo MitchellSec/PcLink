@@ -32,6 +32,10 @@ Conventions
 `UserDto = {id, email, displayName, emailVerified, locale, createdAt}`
 
 Password policy: 10–128 chars, not equal to e-mail, checked against a small built-in list of common passwords.
+
+Registration mode (server setting `pclink.auth.registration`): `open` (default) or `first-user-only` — a personal
+server that accepts only its owner. In `first-user-only`, `POST /auth/register` returns `403 FORBIDDEN` once one account
+exists. Clients show it as "this server does not accept new accounts".
 Login requires a verified e-mail **unless** `pclink.auth.require-email-verification=false` (dev only).
 
 ### Profile & sessions 🔒

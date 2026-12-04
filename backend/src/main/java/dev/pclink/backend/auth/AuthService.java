@@ -76,6 +76,9 @@ public class AuthService {
     @Transactional
     public UUID register(RegisterRequest req, ClientInfo client) {
         rateLimiter.consume("register-ip", client.ipOrUnknown());
+        if (properties.getAuth().isFirstUserOnly() && users.count() > 0) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "This server does not accept new accounts");
+        }
         String email = normalizeEmail(req.email());
         passwordPolicy.check("password", req.password(), email);
         if (users.existsByEmail(email)) {

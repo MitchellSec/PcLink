@@ -45,6 +45,7 @@ pclink:
     secret: ${PCLINK_JWT_SECRET:}
   auth:
     require-email-verification: ${PCLINK_REQUIRE_EMAIL_VERIFICATION:true}
+    registration: ${PCLINK_REGISTRATION:open}
   mail:
     host: ${PCLINK_MAIL_HOST:}
     port: ${PCLINK_MAIL_PORT:587}

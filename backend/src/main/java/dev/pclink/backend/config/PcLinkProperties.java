@@ -73,7 +73,13 @@ public class PcLinkProperties {
 
     public static class Auth {
         private boolean requireEmailVerification = true;
+        /** {@code open} (default) or {@code first-user-only}: a personal server that accepts only its owner. */
+        private String registration = "open";
         private Duration verificationTokenTtl = Duration.ofHours(24);
+
+        public String getRegistration() { return registration; }
+        public void setRegistration(String v) { this.registration = v; }
+        public boolean isFirstUserOnly() { return "first-user-only".equalsIgnoreCase(registration); }
         private Duration resetTokenTtl = Duration.ofHours(1);
 
         public boolean isRequireEmailVerification() { return requireEmailVerification; }

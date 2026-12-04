@@ -1,37 +1,60 @@
 # PC Link (developer preview) launcher.
-# Runs the agent in this visible window, connected to the PC Link server (server.url, set at build time).
+# Starts the bundled local backend (if it is not running yet) and the agent in this visible window.
 # Closing this window stops the agent: the window is the on-screen indicator that PC Link is running.
 $ErrorActionPreference = 'Stop'
 $app  = $PSScriptRoot
 $data = Join-Path $env:LOCALAPPDATA 'PCLink'
+$port = 18080
 $host.UI.RawUI.WindowTitle = 'PC Link'
-New-Item -ItemType Directory -Force $data, "$data\logs" | Out-Null
+New-Item -ItemType Directory -Force $data, "$data\backend", "$data\logs" | Out-Null
 
-$server = (Get-Content (Join-Path $app 'server.url') -Raw).Trim().TrimEnd('/')
+# Per-install JWT secret: the backend listens on the local network, so the dev default must never be used.
+$secretFile = Join-Path $data 'backend\jwt.secret'
+if (-not (Test-Path $secretFile)) {
+    $bytes = New-Object byte[] 48
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    [Convert]::ToBase64String($bytes) | Set-Content $secretFile -Encoding ascii -NoNewline
+}
 $agentConfig = Join-Path $data 'agent.json'
-$current = $null
-if (Test-Path $agentConfig) {
-    try { $current = (Get-Content $agentConfig -Raw | ConvertFrom-Json).backendUrl } catch { $current = $null }
+if (-not (Test-Path $agentConfig)) {
+    [IO.File]::WriteAllText($agentConfig, "{ `"backendUrl`": `"http://localhost:$port`" }")
 }
-# First run, or an install from before the public server (it used a local server on port 18080): point the agent
-# at the public server and pair again (the old pairing belonged to the local server).
-if (-not $current -or $current -match '^http://localhost:18080/?$') {
-    Remove-Item (Join-Path $data 'device.key') -Force -ErrorAction SilentlyContinue
-    [IO.File]::WriteAllText($agentConfig, "{ `"backendUrl`": `"$server`" }")
-    $current = $server
+
+function Test-Backend {
+    try { (Invoke-RestMethod "http://localhost:$port/actuator/health" -TimeoutSec 2).status -eq 'UP' } catch { $false }
 }
-# The previous preview ran a hidden local server; stop it if it is still running.
-Get-CimInstance Win32_Process -Filter "Name='java.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.ExecutablePath -like "$app\runtime\*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
 Write-Host ''
 Write-Host '  PC Link  ' -BackgroundColor DarkYellow -ForegroundColor Black -NoNewline
 Write-Host '  preview para desenvolvedores' -ForegroundColor DarkGray
 Write-Host ''
-Write-Host "  Servidor: $current" -ForegroundColor Gray
-Write-Host '  No app Android: crie sua conta (ou entre), toque em "Parear um PC" e digite o codigo abaixo.' -ForegroundColor Gray
-Write-Host '  Confira se a impressao digital no celular e a mesma mostrada aqui.' -ForegroundColor Gray
-Write-Host '  Funciona em qualquer rede: Wi-Fi diferente ou dados moveis.' -ForegroundColor Gray
+
+if (-not (Test-Backend)) {
+    Write-Host '  Iniciando o servidor local...' -ForegroundColor DarkGray
+    $env:PCLINK_JWT_SECRET = (Get-Content $secretFile -Raw)
+    Start-Process (Join-Path $app 'runtime\bin\java.exe') `
+        -ArgumentList '-Xmx256m', '-jar', "`"$app\backend\pclink-backend.jar`"", '--spring.profiles.active=dev', "--server.port=$port" `
+        -WorkingDirectory "$data\backend" -WindowStyle Hidden `
+        -RedirectStandardOutput "$data\logs\backend.log" -RedirectStandardError "$data\logs\backend.err.log"
+    Remove-Item Env:PCLINK_JWT_SECRET
+    $t = 0
+    while (-not (Test-Backend) -and $t -lt 120) { Start-Sleep 1; $t++ }
+    if (-not (Test-Backend)) {
+        Write-Host "  O servidor local nao iniciou. Veja $data\logs\backend.err.log" -ForegroundColor Red
+        Read-Host '  Enter para sair'
+        exit 1
+    }
+}
+
+$ips = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway } |
+    ForEach-Object { $_.IPv4Address.IPAddress })
+Write-Host '  Servidor pronto.' -ForegroundColor Green
+if ($ips.Count -gt 0) {
+    Write-Host '  No app Android (mesma rede Wi-Fi), use o servidor:' -ForegroundColor Gray
+    foreach ($ip in $ips) { Write-Host "      http://${ip}:$port" -ForegroundColor White }
+}
+Write-Host ''
+Write-Host '  O codigo de pareamento aparece abaixo. Digite-o no app e confira a impressao digital.' -ForegroundColor Gray
 Write-Host '  Feche esta janela para parar o PC Link.' -ForegroundColor DarkGray
 Write-Host ''
 
