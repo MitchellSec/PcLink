@@ -228,6 +228,7 @@ private fun ScreenshotCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewM
                 TextButton(onClick = { fullscreen = false }, modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding()) {
                     Text(stringResource(R.string.quick_shot_close), color = androidx.compose.ui.graphics.Color.White)
                 }
+                SaveShotBar(s.shotSaved, vm::saveShot, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
             }
         }
     }
@@ -298,5 +299,29 @@ private fun ProcessRow(p: ProcessInfo, enabled: Boolean, killing: Boolean, onEnd
         } else {
             PcButton(stringResource(R.string.quick_proc_end), onEnd, style = PcButtonStyle.TEXT, enabled = enabled, loading = killing)
         }
+    }
+}
+
+/** "Save to phone" under the full-screen screenshot; on Android 9 and older it asks for the storage permission first. */
+@Composable
+private fun SaveShotBar(saved: Boolean?, onSave: () -> Unit, modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) onSave() }
+    Column(modifier.padding(Spacing.m), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (saved != null) {
+            Text(
+                stringResource(if (saved) R.string.quick_shot_saved else R.string.quick_shot_save_failed),
+                style = PcLinkTheme.typography.caption, color = androidx.compose.ui.graphics.Color.White,
+            )
+            Spacer(Modifier.height(Spacing.xs))
+        }
+        PcButton(stringResource(R.string.quick_shot_save), {
+            val permission = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            if (dev.pclink.app.ScreenshotSaver.needsStoragePermission &&
+                androidx.core.content.ContextCompat.checkSelfPermission(context, permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) ask.launch(permission) else onSave()
+        }, style = PcButtonStyle.TONAL)
     }
 }

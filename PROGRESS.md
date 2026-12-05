@@ -113,6 +113,9 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.5.2: full-screen screenshot has "Salvar no celular" (MediaStore → Pictures/PC Link on Android 10+,
+  WRITE_EXTERNAL_STORAGE only up to API 28). Emulator-verified against the dev PC: capture → full screen → save →
+  `PCLink_MIT_20261205_190414.jpg` in Pictures/PC Link and "Salva na galeria" shown; `ScreenshotSaverTest` (2).
 * ✅ 2026-12-05 v0.5.1: five quick taps on "Versão" open "Créditos" (Mayck Mitchell C. Da Silva); emulator-verified,
   `CreditsTest` (3). Website footer: "Criado e desenvolvido por Mayck Mitchell C. Da Silva" (test in `App.test.tsx`).
 * ✅ 2026-12-05 v0.5.0 (emulator-verified against the dev PC): "Histórico" card (24 h / 7 dias; CPU, RAM, CPU
@@ -139,6 +142,8 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
+* ✅ 2026-12-05 deployed 0.5.2 (versionCode 9, sha256 `1f218c16…eef317`, signer `d3132916…efc64`): manifest, served APK
+  hash and signer checked in production.
 * ✅ 2026-12-05 deployed 0.5.1 (versionCode 8, sha256 `8e16d743…bca769`) with the footer credit; manifest and APK hash
   checked in production.
 * ✅ 2026-12-05 deployed 0.5.0 (versionCode 7, sha256 `489c3e5f…0bef22`, same signer `d3132916…efc64`): manifest, served

@@ -191,4 +191,7 @@
     <string name="credits_title">Créditos</string>
     <string name="credits_by">Criado e desenvolvido por</string>
     <string name="credits_close">Fechar</string>
+    <string name="quick_shot_save">Salvar no celular</string>
+    <string name="quick_shot_saved">Salva na galeria (Imagens › PC Link).</string>
+    <string name="quick_shot_save_failed">Não foi possível salvar a imagem.</string>
 </resources>

@@ -94,6 +94,10 @@ data class QuickUiState(
     val monitors: List<MonitorInfo> = emptyList(),
     val monitorIndex: Int = 0,
     val shot: Bitmap? = null,
+    /** The original JPEG of [shot], kept so "Save" stores exactly what the PC sent. */
+    val shotJpeg: ByteArray? = null,
+    /** Result of the last "Save to phone" (null = not saved yet). */
+    val shotSaved: Boolean? = null,
     val shotBusy: Boolean = false,
     val shotError: QuickError? = null,
 )
@@ -103,6 +107,7 @@ data class QuickUiState(
 class QuickControlsViewModel @Inject constructor(
     private val repo: PcLinkRepository,
     savedState: SavedStateHandle,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
     private val deviceId: String = checkNotNull(savedState["id"])
     private val _state = MutableStateFlow(QuickUiState())
@@ -173,6 +178,16 @@ class QuickControlsViewModel @Inject constructor(
 
     fun selectMonitor(index: Int) = _state.update { it.copy(monitorIndex = index) }
 
+    /** Saves the last screenshot to the phone's gallery (Pictures/PC Link). */
+    fun saveShot() {
+        val jpeg = _state.value.shotJpeg ?: return
+        val name = ScreenshotSaver.fileName(_state.value.device?.name, java.time.LocalDateTime.now())
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { ScreenshotSaver.save(context, jpeg, name) }
+            _state.update { it.copy(shotSaved = ok) }
+        }
+    }
+
     fun screenshot() {
         if (_state.value.shotBusy) return
         _state.update { it.copy(shotBusy = true, shotError = null) }
@@ -184,11 +199,12 @@ class QuickControlsViewModel @Inject constructor(
                 _state.update { it.copy(shotBusy = false, shotError = err ?: QuickError.FAILED) }
                 return@launch
             }
-            val bitmap = when (val img = repo.screenshot(deviceId, cmd.id)) {
-                is AppResult.Success -> withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(img.value, 0, img.value.size) }
-                is AppResult.Failure -> null
+            val jpeg = (repo.screenshot(deviceId, cmd.id) as? AppResult.Success)?.value
+            val bitmap = jpeg?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+            _state.update {
+                if (bitmap == null) it.copy(shotBusy = false, shotError = QuickError.FAILED)
+                else it.copy(shotBusy = false, shot = bitmap, shotJpeg = jpeg, shotSaved = null, shotError = null)
             }
-            _state.update { it.copy(shotBusy = false, shot = bitmap ?: it.shot, shotError = if (bitmap == null) QuickError.FAILED else null) }
         }
     }
 }
