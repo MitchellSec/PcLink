@@ -11,7 +11,7 @@ Conventions
   `{"type":"https://pclink.dev/errors/<code>","title":"...","status":400,"code":"VALIDATION_FAILED","detail":"...","errors":{"field":"msg"}}`
   Stable `code` values: `VALIDATION_FAILED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED,
   INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, TOKEN_EXPIRED, TOKEN_REUSED, PAIRING_CODE_INVALID,
-  PAIRING_CODE_EXPIRED, PAIRING_LOCKED, DEVICE_OFFLINE, PERMISSION_DENIED, REPLAY_DETECTED, INTERNAL`.
+  PAIRING_CODE_EXPIRED, PAIRING_LOCKED, DEVICE_OFFLINE, DEVICE_PAUSED (0.5.0), PERMISSION_DENIED, REPLAY_DETECTED, INTERNAL`.
 * Clients send `X-Client: android/<version>` or `windows/<version>`.
 
 ## 1. REST
@@ -87,7 +87,16 @@ above. The server is `http://<ipv4>:18080`. Clients accept the code with or with
 | `GET /devices/{id}/telemetry/latest` | → `TelemetrySnapshot` or `404` |
 | `GET /devices/{id}/telemetry/history?hours=24` | → `[TelemetrySummary]` |
 
-`DeviceDto = {id, name, hostname, osVersion, manufacturer, model, agentVersion, fingerprint, online, lastSeenAt, pairedAt, permissions: [Permission], unattendedAccess, macAddresses: [string], tailscaleIp?}`
+Telemetry history (0.5.0, 2026-12-05, additive): the server stores one `telemetry.sample` per device every 5 min at
+most (the first sample received once the previous stored one is ≥ 5 min old), whether or not anyone is watching; the
+agent already samples every 60 s when idle. Both endpoints need owner + `MONITOR` (else `403 PERMISSION_DENIED`).
+`latest` returns the newest stored `TelemetrySample` (`404` when none). `history`: `hours` 1..168 (default 24, else
+`400`), oldest first, at most 2016 points. `TelemetrySummary = {capturedAt, cpuUsagePercent?, cpuTemperatureC?,
+memoryUsagePercent?, gpuUsagePercent?, minDiskFreePercent?}` (a value the sample did not have stays `null`).
+Retention: snapshots older than `pclink.retention.telemetry` (default 7 days) are deleted every hour.
+
+`DeviceDto = {id, name, hostname, osVersion, manufacturer, model, agentVersion, fingerprint, online, lastSeenAt, pairedAt, permissions: [Permission], unattendedAccess, macAddresses: [string], tailscaleIp?, paused}`
+(`paused`, added 0.5.0: the person at the PC paused remote access from the tray; always `false` while offline.)
 `Permission = MONITOR | REMOTE_CONTROL | FILES | CLIPBOARD | PROCESSES | POWER | MEDIA | SCREENSHOT | GAMEPAD`
 
 ### Sessions 🔒
@@ -105,7 +114,8 @@ above. The server is `http://<ipv4>:18080`. Clients accept the code with or with
 
 `CommandDto = {id, deviceId, type, params, status: PENDING|RECEIVED|RUNNING|SUCCEEDED|FAILED|EXPIRED|CANCELLED, result?, error?, createdAt, expiresAt, completedAt?}`
 
-Rules (2026-12-05): a command is never queued: an offline PC answers `409 DEVICE_OFFLINE`. Missing permission →
+Rules (2026-12-05): a command is never queued: an offline PC answers `409 DEVICE_OFFLINE`; a PC whose remote access is
+paused answers `409 DEVICE_PAUSED` (0.5.0; the agent also refuses with error `DEVICE_PAUSED`). Missing permission →
 `403 PERMISSION_DENIED`; reused nonce → `409 REPLAY_DETECTED`; unknown params or out-of-range values → `400`. Types not
 implemented by the server yet answer `400 VALIDATION_FAILED` (`type`); implemented today: `POWER_SHUTDOWN`,
 `POWER_RESTART`, `POWER_SLEEP`, `POWER_LOCK` (0.3.0) and, since 0.4.0, `PROCESS_LIST`, `PROCESS_KILL`, `MEDIA_KEY`,
@@ -162,7 +172,8 @@ Envelope (both directions):
 |---|---|---|
 | `hello` | server → client | `{protocolVersion:1, principal: "user"|"device", serverTime}` |
 | `error` | server → client | `{code, message, refId?}` |
-| `device.status` | server → user | `{deviceId, online, lastSeenAt}` |
+| `device.status` | server → user | `{deviceId, online, lastSeenAt, paused}` (`paused` added 0.5.0) |
+| `device.state` | device → server | `{paused: bool}` — sent after every connect and whenever the person at the PC pauses or resumes remote access from the tray. The server keeps it for the live connection only (a new connection starts unpaused until the agent says otherwise), audits each change and sends `device.status` to the owner. While paused, commands answer `409 DEVICE_PAUSED`; telemetry (monitoring) keeps working. Added 0.5.0, additive |
 | `device.revoked` | server → device | `{}` (agent wipes credential, returns to pairing) |
 | `device.permissions` | server → device | `{userId, permissions, unattendedAccess}` — also sent on every device connect (owner's snapshot; the agent denies commands for a user it has no snapshot for). Added 2026-12-05, additive |
 | `device.linkCodeUsed` | server → device | `{}` — a phone just used this PC's link code (agent asks for a new one and shows it). Added 2026-12-04, additive |

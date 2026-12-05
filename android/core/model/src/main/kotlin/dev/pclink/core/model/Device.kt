@@ -22,6 +22,8 @@ data class DeviceDto(
     val unattendedAccess: Boolean = false,
     val macAddresses: List<String> = emptyList(),
     val tailscaleIp: String? = null,
+    /** The person at the PC paused remote access from the tray (0.5.0): commands answer DEVICE_PAUSED. */
+    val paused: Boolean = false,
 )
 
 @Serializable

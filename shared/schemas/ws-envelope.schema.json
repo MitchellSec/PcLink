@@ -11,7 +11,7 @@
     "type": {
       "enum": [
         "hello", "error",
-        "device.status", "device.revoked", "device.permissions",
+        "device.status", "device.state", "device.revoked", "device.permissions",
         "telemetry.subscribe", "telemetry.unsubscribe", "telemetry.sample",
         "session.request", "session.accept", "session.reject", "session.accepted",
         "session.rejected", "session.ended", "session.end",

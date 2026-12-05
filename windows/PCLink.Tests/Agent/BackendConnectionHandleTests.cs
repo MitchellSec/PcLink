@@ -156,3 +156,81 @@ internal sealed class NoPower : IPowerActions
     public void Sleep() { }
     public void Shutdown(bool restart, int graceSeconds, string message) { }
 }
+
+public sealed class PauseStateTests : IDisposable
+{
+    private const string User = "8d3f2a10-55b2-4c3e-9a1d-2b7c4e6f8a90";
+    private static readonly Lazy<HardwareCollector> Hardware = new(() => new HardwareCollector(new() { EnableSensors = false }));
+    private readonly TempDir _dir = new();
+    private readonly AgentConfigStore _config;
+    private readonly DeviceIdentity _identity;
+    private readonly HttpClient _http = new();
+    private readonly BackendConnection _conn;
+    private readonly FakeQuick _quick = new();
+    private readonly CommandExecutor _exec;
+
+    public PauseStateTests()
+    {
+        _config = new AgentConfigStore(_dir.Combine("agent.json"));
+        _config.Update(c => c.DeviceId = "6f1c2b9e-1c1a-4d7e-9a43-1f0c6f3a9b11");
+        _identity = new DeviceIdentity(new DeviceKeyStore(_dir.Combine("device.key"), restrictAcl: false));
+        var backend = new BackendClient(_http, _config);
+        _exec = new CommandExecutor(_config, new NoPower(), _quick, new FakeSink(), new FakeNotifier(), NullLogger<CommandExecutor>.Instance);
+        _conn = new BackendConnection(_config, new AgentState(), backend, _identity, new DeviceTokenProvider(backend, _identity, _config),
+            Hardware.Value, _exec, NullLogger<BackendConnection>.Instance);
+    }
+
+    public void Dispose()
+    {
+        _conn.Dispose();
+        _identity.Dispose();
+        _http.Dispose();
+        _dir.Dispose();
+    }
+
+    [Fact]
+    public async Task DeviceStateIsSentOnceAndAgainOnlyWhenPauseChanges()
+    {
+        var sent = new List<WsEnvelope>();
+        _conn.Sender = e => { sent.Add(e); return Task.CompletedTask; };
+        await _conn.SendStateAsync();
+        await _conn.SendStateAsync();
+        _config.Update(c => c.RemoteAccessPaused = true);
+        await _conn.SendStateAsync();
+        Assert.All(sent, e => Assert.Equal(WsTypes.DeviceState, e.Type));
+        Assert.Equal([false, true], sent.Select(e => e.PayloadAs<DeviceStatePayload>()!.Paused));
+    }
+
+    [Fact]
+    public async Task PausedPcRefusesEveryCommandUntilResumed()
+    {
+        _config.Update(c =>
+        {
+            c.Permissions.Add(new DevicePermissionsPayload(User, [Permission.Media], false));
+            c.RemoteAccessPaused = true;
+        });
+        var updates = new List<CommandUpdatePayload>();
+        CommandDto Cmd() => new()
+        {
+            Id = Guid.NewGuid().ToString(), UserId = User, Type = "MEDIA_KEY",
+            Params = System.Text.Json.JsonSerializer.SerializeToElement(new { key = "NEXT" }),
+            CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(60),
+        };
+        await _exec.ExecuteAsync(Cmd(), u => { updates.Add(u); return Task.CompletedTask; });
+        Assert.Empty(_quick.Calls);
+        Assert.Equal(CommandStatus.Failed, updates[^1].Status);
+        Assert.StartsWith(CommandExecutor.PausedError, updates[^1].Error);
+
+        _config.Update(c => c.RemoteAccessPaused = false);
+        await _exec.ExecuteAsync(Cmd(), u => { updates.Add(u); return Task.CompletedTask; });
+        Assert.Equal(["key:Next"], _quick.Calls);
+        Assert.Equal(CommandStatus.Succeeded, updates[^1].Status);
+    }
+
+    [Fact]
+    public void PauseNoticesAreLocalized()
+    {
+        Assert.Equal("Acesso remoto pausado", TrayIcon.PauseNotice(true, pt: true).Title);
+        Assert.Equal("Remote access resumed", TrayIcon.PauseNotice(false, pt: false).Title);
+    }
+}

@@ -40,7 +40,7 @@ data class HelloPayload(val protocolVersion: Int, val principal: String, val ser
 data class WsErrorPayload(val code: String, val message: String? = null, val refId: String? = null)
 
 @Serializable
-data class DeviceStatusPayload(val deviceId: String, val online: Boolean, val lastSeenAt: String? = null)
+data class DeviceStatusPayload(val deviceId: String, val online: Boolean, val lastSeenAt: String? = null, val paused: Boolean = false)
 
 @Serializable
 data class DeviceIdPayload(val deviceId: String)

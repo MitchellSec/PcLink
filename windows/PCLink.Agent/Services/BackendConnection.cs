@@ -143,6 +143,9 @@ public sealed class BackendConnection(
             try { await ws.SendAsync(bytes, WebSocketMessageType.Text, true, linked.Token).ConfigureAwait(false); }
             finally { sendLock.Release(); }
         };
+        _sentPaused = null;
+        config.Changed += SendStateIfChanged;
+        await SendStateAsync().ConfigureAwait(false);
         Task telemetry = TelemetryLoopAsync(ws, sendLock, linked.Token);
         Task linkCodes = LinkCodeLoopAsync(linked.Token);
         Task phones = OwnerSessionsLoopAsync(linked.Token);
@@ -152,6 +155,7 @@ public sealed class BackendConnection(
         }
         finally
         {
+            config.Changed -= SendStateIfChanged;
             _interval.RemoveWatcher(RemoteWatcher);
             Sender = null;
             await linked.CancelAsync().ConfigureAwait(false);
@@ -250,6 +254,24 @@ public sealed class BackendConnection(
     }
 
     /// <summary>Runs a command off the receive loop and reports each step back as <c>command.update</c>.</summary>
+    private bool? _sentPaused;
+
+    /// <summary>Tells the server whether remote access is paused (after every connect and on each change).</summary>
+    internal async Task SendStateAsync()
+    {
+        bool paused = config.Current.RemoteAccessPaused;
+        if (Sender is not { } send || _sentPaused == paused) return;
+        _sentPaused = paused;
+        try { await send(WsEnvelope.Create(WsTypes.DeviceState, new DeviceStatePayload(paused), config.Current.DeviceId)).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _sentPaused = null; // resent after the next connect
+            log.LogDebug("Could not send the pause state: {Message}", ex.Message);
+        }
+    }
+
+    private void SendStateIfChanged() => _ = SendStateAsync();
+
     internal async Task RunCommandAsync(CommandDto cmd)
     {
         try

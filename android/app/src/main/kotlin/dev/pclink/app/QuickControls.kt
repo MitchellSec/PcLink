@@ -37,7 +37,7 @@ import kotlinx.serialization.json.buildJsonObject
 import javax.inject.Inject
 
 /** Why a quick control did not work, shown under the control. */
-enum class QuickError { OFFLINE, DENIED, TIMEOUT, PROTECTED, LOCKED, NOT_FOUND, FAILED }
+enum class QuickError { OFFLINE, PAUSED, DENIED, TIMEOUT, PROTECTED, LOCKED, NOT_FOUND, FAILED }
 
 /** Maps a command's outcome to what the screen shows (null = it worked). Pure, so it is unit-tested. */
 internal fun quickError(r: AppResult<CommandDto>): QuickError? = when (r) {
@@ -47,6 +47,7 @@ internal fun quickError(r: AppResult<CommandDto>): QuickError? = when (r) {
             CommandStatus.SUCCEEDED -> null
             CommandStatus.EXPIRED -> QuickError.TIMEOUT
             else -> when {
+                "DEVICE_PAUSED" in error -> QuickError.PAUSED
                 "PROCESS_PROTECTED" in error -> QuickError.PROTECTED
                 "SCREEN_UNAVAILABLE" in error -> QuickError.LOCKED
                 "PERMISSION_DENIED" in error -> QuickError.DENIED
@@ -59,6 +60,7 @@ internal fun quickError(r: AppResult<CommandDto>): QuickError? = when (r) {
         AppError.Timeout -> QuickError.TIMEOUT
         is AppError.Api -> when (e.code) {
             ErrorCode.DEVICE_OFFLINE -> QuickError.OFFLINE
+            ErrorCode.DEVICE_PAUSED -> QuickError.PAUSED
             ErrorCode.PERMISSION_DENIED -> QuickError.DENIED
             ErrorCode.NOT_FOUND -> QuickError.NOT_FOUND
             else -> QuickError.FAILED

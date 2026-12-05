@@ -162,7 +162,7 @@ class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) :
             repo.realtime.events.filter { it.type == WsTypes.DEVICE_STATUS }.collect { env ->
                 val p = runCatching { PcLinkJson.decodeFromJsonElement(DeviceStatusPayload.serializer(), env.payload) }.getOrNull()
                     ?: return@collect
-                _state.update { s -> s.copy(devices = s.devices.map { if (it.id == p.deviceId) it.copy(online = p.online, lastSeenAt = p.lastSeenAt ?: it.lastSeenAt) else it }) }
+                _state.update { s -> s.copy(devices = s.devices.map { if (it.id == p.deviceId) it.copy(online = p.online, lastSeenAt = p.lastSeenAt ?: it.lastSeenAt, paused = p.paused) else it }) }
             }
         }
         // Back on a network: try the server again right away.
@@ -256,6 +256,7 @@ data class DashboardUiState(
 sealed interface PowerOutcome {
     data class Done(val type: dev.pclink.core.model.CommandType) : PowerOutcome
     data object Offline : PowerOutcome
+    data object Paused : PowerOutcome
     data object Denied : PowerOutcome
     data object TimedOut : PowerOutcome
     data object Failed : PowerOutcome
@@ -287,7 +288,7 @@ class DashboardViewModel @Inject constructor(
                     }
                     WsTypes.DEVICE_STATUS -> {
                         val p = runCatching { PcLinkJson.decodeFromJsonElement(DeviceStatusPayload.serializer(), env.payload) }.getOrNull()
-                        if (p?.deviceId == deviceId) _state.update { it.copy(device = it.device?.copy(online = p.online)) }
+                        if (p?.deviceId == deviceId) _state.update { it.copy(device = it.device?.copy(online = p.online, paused = p.paused)) }
                     }
                 }
             }
@@ -332,12 +333,17 @@ internal fun powerOutcome(type: dev.pclink.core.model.CommandType, r: AppResult<
     is AppResult.Success -> when (r.value.status) {
         dev.pclink.core.model.CommandStatus.SUCCEEDED -> PowerOutcome.Done(type)
         dev.pclink.core.model.CommandStatus.EXPIRED -> PowerOutcome.TimedOut
-        else -> if (r.value.error?.toString()?.contains("PERMISSION_DENIED") == true) PowerOutcome.Denied else PowerOutcome.Failed
+        else -> when {
+            r.value.error?.toString()?.contains("PERMISSION_DENIED") == true -> PowerOutcome.Denied
+            r.value.error?.toString()?.contains("DEVICE_PAUSED") == true -> PowerOutcome.Paused
+            else -> PowerOutcome.Failed
+        }
     }
     is AppResult.Failure -> when (val e = r.error) {
         dev.pclink.core.model.AppError.Timeout -> PowerOutcome.TimedOut
         is dev.pclink.core.model.AppError.Api -> when (e.code) {
             dev.pclink.core.model.ErrorCode.DEVICE_OFFLINE -> PowerOutcome.Offline
+            dev.pclink.core.model.ErrorCode.DEVICE_PAUSED -> PowerOutcome.Paused
             dev.pclink.core.model.ErrorCode.PERMISSION_DENIED -> PowerOutcome.Denied
             else -> PowerOutcome.Failed
         }

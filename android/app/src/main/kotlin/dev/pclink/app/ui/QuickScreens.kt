@@ -95,6 +95,7 @@ private fun ErrorNote(e: QuickError?) {
 private fun quickErrorText(e: QuickError): String = stringResource(
     when (e) {
         QuickError.OFFLINE -> R.string.quick_err_offline
+        QuickError.PAUSED -> R.string.quick_err_paused
         QuickError.DENIED -> R.string.quick_err_denied
         QuickError.TIMEOUT -> R.string.quick_err_timeout
         QuickError.PROTECTED -> R.string.quick_err_protected

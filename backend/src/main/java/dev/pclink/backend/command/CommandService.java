@@ -75,6 +75,9 @@ public class CommandService {
         if (!ws.registry().isDeviceOnline(deviceId)) {
             throw new ApiException(ErrorCode.DEVICE_OFFLINE, "The PC is offline");
         }
+        if (ws.registry().isPaused(deviceId)) {
+            throw new ApiException(ErrorCode.DEVICE_PAUSED, "Remote access is paused on the PC");
+        }
         Instant now = clock.instant();
         CommandRequest c = requests.save(new CommandRequest(userId, deviceId, type, Json.write(params), req.nonce(),
                 now, now.plus(TTL)));

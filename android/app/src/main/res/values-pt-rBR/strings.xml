@@ -159,4 +159,33 @@
     <string name="quick_err_locked">A tela do PC está bloqueada ou mostrando um aviso de segurança.</string>
     <string name="quick_err_not_found">Não encontrado (talvez já tenha fechado).</string>
     <string name="quick_err_failed">Não funcionou. Tente de novo.</string>
+    <!-- 0.5.0 monitoramento confiável -->
+    <string name="dash_paused">O acesso remoto está pausado neste PC. O monitoramento continua; os comandos voltam quando a pessoa no PC retomar.</string>
+    <string name="quick_err_paused">O acesso remoto está pausado no PC.</string>
+    <string name="history_title">Histórico</string>
+    <string name="history_day">24 horas</string>
+    <string name="history_week">7 dias</string>
+    <string name="history_loading">Carregando o histórico…</string>
+    <string name="history_empty">Ainda não há histórico. O PC salva um ponto a cada 5 minutos enquanto está ligado.</string>
+    <string name="history_failed">Não foi possível carregar o histórico. Tente mais tarde.</string>
+    <string name="history_denied">Permita o monitoramento para ver o histórico.</string>
+    <string name="history_disk_free">Menor espaço livre em disco</string>
+    <string name="history_stats">média %1$s · pico %2$s</string>
+    <string name="history_unavailable">Indisponível</string>
+    <string name="history_note">Um ponto a cada 5 minutos, guardado por 7 dias. Falhas no gráfico indicam que o PC estava desligado ou não informou o valor.</string>
+    <string name="alerts_title">Alertas</string>
+    <string name="alerts_enable">Avisar sobre meus PCs</string>
+    <string name="alerts_body">Verificado a cada 15 minutos, como notificação neste celular.</string>
+    <string name="alerts_blocked">As notificações do PC Link estão desativadas nas configurações do Android.</string>
+    <string name="alerts_offline">PC ficou offline ou inacessível</string>
+    <string name="alerts_cpu_temp">Temperatura da CPU a partir de</string>
+    <string name="alerts_disk_free">Espaço livre em disco até</string>
+    <string name="alerts_channel">Alertas do PC</string>
+    <string name="alerts_channel_description">Um PC ficou offline, está esquentando ou com pouco espaço em disco.</string>
+    <string name="alerts_offline_title">%1$s está offline</string>
+    <string name="alerts_offline_text">O PC está desligado, em suspensão ou numa rede que este celular não alcança.</string>
+    <string name="alerts_hot_title">%1$s está esquentando</string>
+    <string name="alerts_hot_text">CPU a %1$d°C.</string>
+    <string name="alerts_disk_title">%1$s está com pouco espaço em disco</string>
+    <string name="alerts_disk_text">%1$s tem %2$d%% livre.</string>
 </resources>

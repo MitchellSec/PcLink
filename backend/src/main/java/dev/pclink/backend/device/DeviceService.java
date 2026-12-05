@@ -119,14 +119,20 @@ public class DeviceService {
         return new DeviceDto(d.getId(), d.getName(), d.getHostname(), d.getOsVersion(), d.getManufacturer(),
                 d.getModel(), d.getAgentVersion(), d.getFingerprint(), ws.registry().isDeviceOnline(d.getId()),
                 d.getLastSeenAt(), d.getPairedAt(), permissionsOf(d.getId(), userId), d.isUnattendedAccess(),
-                d.getMacAddressList(), d.getTailscaleIp());
+                d.getMacAddressList(), d.getTailscaleIp(), ws.registry().isPaused(d.getId()));
     }
 
     public static Map<String, Object> statusPayload(UUID deviceId, boolean online, Instant lastSeenAt) {
+        return statusPayload(deviceId, online, lastSeenAt, false);
+    }
+
+    public static Map<String, Object> statusPayload(UUID deviceId, boolean online, Instant lastSeenAt,
+                                                    boolean paused) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("deviceId", deviceId.toString());
         p.put("online", online);
         p.put("lastSeenAt", lastSeenAt == null ? null : lastSeenAt.toString());
+        p.put("paused", online && paused);
         return p;
     }
 

@@ -32,6 +32,8 @@ public class WsRegistry {
     private final Map<UUID, Set<WebSocketSession>> users = new ConcurrentHashMap<>();
     /** deviceId -> ws session ids of users subscribed to live telemetry. */
     private final Map<UUID, Set<String>> telemetrySubscribers = new ConcurrentHashMap<>();
+    /** Devices whose person at the PC paused remote access (live connection only; PROTOCOL.md device.state). */
+    private final Set<UUID> paused = ConcurrentHashMap.newKeySet();
     private final Clock clock;
 
     public WsRegistry(Clock clock) {
@@ -50,6 +52,7 @@ public class WsRegistry {
         byId.put(raw.getId(), session);
         AuthPrincipal p = principalOf(raw);
         if (p.isDevice()) {
+            paused.remove(p.id()); // a new connection starts unpaused until the agent sends device.state
             WebSocketSession old = devices.put(p.id(), session);
             if (old != null && !old.getId().equals(session.getId())) {
                 byId.remove(old.getId());
@@ -73,7 +76,11 @@ public class WsRegistry {
             return false;
         }
         if (p.isDevice()) {
-            return session != null && devices.remove(p.id(), session);
+            boolean current = session != null && devices.remove(p.id(), session);
+            if (current) {
+                paused.remove(p.id());
+            }
+            return current;
         }
         Set<WebSocketSession> set = users.get(p.id());
         if (set != null) {
@@ -113,6 +120,16 @@ public class WsRegistry {
             }
         }
         return result;
+    }
+
+    /** @return true when the paused flag changed. */
+    public boolean setPaused(UUID deviceId, boolean value) {
+        return value ? paused.add(deviceId) : paused.remove(deviceId);
+    }
+
+    /** Paused and online (an offline PC is never reported as paused). */
+    public boolean isPaused(UUID deviceId) {
+        return paused.contains(deviceId) && isDeviceOnline(deviceId);
     }
 
     public boolean sendToDevice(UUID deviceId, String text) {

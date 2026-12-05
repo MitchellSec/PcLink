@@ -158,4 +158,33 @@
     <string name="quick_err_locked">The PC\'s screen is locked or showing a security prompt.</string>
     <string name="quick_err_not_found">Not found (it may have closed already).</string>
     <string name="quick_err_failed">It did not work. Try again.</string>
+    <!-- 0.5.0 reliable monitoring -->
+    <string name="dash_paused">Remote access is paused on this PC. Monitoring keeps working; commands return when the person at the PC resumes it.</string>
+    <string name="quick_err_paused">Remote access is paused on the PC.</string>
+    <string name="history_title">History</string>
+    <string name="history_day">24 hours</string>
+    <string name="history_week">7 days</string>
+    <string name="history_loading">Loading history…</string>
+    <string name="history_empty">No history yet. The PC saves a point every 5 minutes while it is on.</string>
+    <string name="history_failed">Could not load the history. Try again later.</string>
+    <string name="history_denied">Allow monitoring to see the history.</string>
+    <string name="history_disk_free">Lowest free disk space</string>
+    <string name="history_stats">avg %1$s · peak %2$s</string>
+    <string name="history_unavailable">Unavailable</string>
+    <string name="history_note">One point every 5 minutes, kept for 7 days. Gaps mean the PC was off or did not report the value.</string>
+    <string name="alerts_title">Alerts</string>
+    <string name="alerts_enable">Notify me about my PCs</string>
+    <string name="alerts_body">Checked every 15 minutes, as notifications on this phone.</string>
+    <string name="alerts_blocked">Notifications are turned off for PC Link in Android settings.</string>
+    <string name="alerts_offline">PC went offline or became unreachable</string>
+    <string name="alerts_cpu_temp">CPU temperature at or above</string>
+    <string name="alerts_disk_free">Free disk space at or below</string>
+    <string name="alerts_channel">PC alerts</string>
+    <string name="alerts_channel_description">A PC went offline, runs hot or is running out of disk space.</string>
+    <string name="alerts_offline_title">%1$s is offline</string>
+    <string name="alerts_offline_text">The PC is off, asleep or on a network this phone cannot reach.</string>
+    <string name="alerts_hot_title">%1$s is running hot</string>
+    <string name="alerts_hot_text">CPU at %1$d°C.</string>
+    <string name="alerts_disk_title">%1$s is low on disk space</string>
+    <string name="alerts_disk_text">%1$s has %2$d%% free.</string>
 </resources>

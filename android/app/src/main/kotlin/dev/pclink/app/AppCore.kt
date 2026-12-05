@@ -204,6 +204,16 @@ class PcLinkRepository @Inject constructor(
     /** The last known PCs, all marked offline (used while the server cannot be reached). */
     fun cachedDevices(): List<DeviceDto> = cache.read().map { it.copy(online = false) }
     suspend fun device(id: String): AppResult<DeviceDto> = apiCall { api.device(id) }
+    suspend fun latestTelemetry(id: String): AppResult<dev.pclink.core.model.TelemetrySample> = apiCall { api.latestTelemetry(id) }
+    suspend fun telemetryHistory(id: String, hours: Int): AppResult<List<dev.pclink.core.model.TelemetrySummary>> =
+        apiCall { api.telemetryHistory(id, hours) }
+
+    /** For background work (alerts): points the client at the saved server and session; false when signed out. */
+    suspend fun prepareBackground(): Boolean {
+        server.restore()
+        session.restore()
+        return session.isLoggedIn && server.saved != null
+    }
     suspend fun removeDevice(id: String): AppResult<Unit> = apiCall { api.deleteDevice(id) }
 
     /** Grants or withdraws one permission for this account on the PC, keeping the others as they are. */

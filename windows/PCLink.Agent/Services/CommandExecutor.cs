@@ -26,6 +26,7 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
 {
     /// <summary>Shutdown/restart always give the person at the PC this long to see the notice and save their work.</summary>
     public const int MinimumNoticeSeconds = 10;
+    public const string PausedError = "DEVICE_PAUSED";
     private readonly CommandValidator _validator = new();
 
     private static readonly HashSet<CommandType> Supported =
@@ -48,6 +49,13 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
             return;
         }
         var type = v.Type!.Value;
+        if (config.Current.RemoteAccessPaused)
+        {
+            // The person at the PC paused remote access from the tray: nothing runs until they resume it.
+            log.LogInformation("Refused {Type}: remote access is paused on this PC", type);
+            await Fail(cmd, send, $"{PausedError}: Remote access is paused on this PC.").ConfigureAwait(false);
+            return;
+        }
         if (!Supported.Contains(type))
         {
             await Fail(cmd, send, "Not supported by this PC Link version yet.").ConfigureAwait(false);

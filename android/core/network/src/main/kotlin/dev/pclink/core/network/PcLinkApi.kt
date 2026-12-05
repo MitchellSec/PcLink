@@ -72,6 +72,7 @@ interface PcLinkApi {
     @DELETE("devices/{id}") suspend fun deleteDevice(@Path("id") id: String): Response<Unit>
     @PUT("devices/{id}/permissions") suspend fun updatePermissions(@Path("id") id: String, @Body body: UpdatePermissionsRequest): Response<DeviceDto>
     @GET("devices/{id}/telemetry/latest") suspend fun latestTelemetry(@Path("id") id: String): Response<TelemetrySample>
+    @GET("devices/{id}/telemetry/history") suspend fun telemetryHistory(@Path("id") id: String, @Query("hours") hours: Int): Response<List<dev.pclink.core.model.TelemetrySummary>>
 
     // Sessions
     @POST("sessions") suspend fun createSession(@Body body: CreateSessionRequest): Response<RemoteSessionDto>

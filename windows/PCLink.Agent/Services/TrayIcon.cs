@@ -10,7 +10,8 @@ namespace PCLink.Agent.Services;
 /// Click → the PC Link page; right-click → open / stop. The tooltip says how many phones are online.
 /// Not shown when running as a Windows service (no desktop).
 /// </summary>
-public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer page, AgentState state, UserNotifier notifier)
+public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer page, AgentState state, UserNotifier notifier,
+    AgentConfigStore config)
     : IHostedService
 {
     private Thread? _thread;
@@ -42,6 +43,20 @@ public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer
         bool pt = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
         var menu = new ContextMenuStrip();
         menu.Items.Add(pt ? "Abrir o PC Link" : "Open PC Link", null, (_, _) => OpenPage());
+        // Pause remote access: the phone can still see the monitor, but no command runs until resumed (0.5.0).
+        var pause = new ToolStripMenuItem(pt ? "Pausar acesso remoto" : "Pause remote access")
+        {
+            CheckOnClick = false,
+            Checked = config.Current.RemoteAccessPaused,
+        };
+        pause.Click += (_, _) =>
+        {
+            bool paused = !config.Current.RemoteAccessPaused;
+            config.Update(c => c.RemoteAccessPaused = paused);
+            notifier.Notify(PauseNotice(paused, pt).Title, PauseNotice(paused, pt).Text);
+        };
+        menu.Opening += (_, _) => pause.Checked = config.Current.RemoteAccessPaused;
+        menu.Items.Add(pause);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(pt ? "Parar o PC Link" : "Stop PC Link", null, (_, _) => lifetime.StopApplication());
         _invoker = menu;
@@ -74,9 +89,17 @@ public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer
         menu.Dispose();
     }
 
+    internal static (string Title, string Text) PauseNotice(bool paused, bool pt) => paused
+        ? (pt ? "Acesso remoto pausado" : "Remote access paused",
+           pt ? "O celular ainda vê o monitoramento, mas nenhum comando será executado até você retomar." : "The phone can still see monitoring, but no command will run until you resume.")
+        : (pt ? "Acesso remoto retomado" : "Remote access resumed",
+           pt ? "O celular voltou a poder enviar comandos permitidos." : "The phone can send allowed commands again.");
+
     private string Tooltip(bool pt)
     {
         int online = state.Phones?.Count(p => p.Online) ?? 0;
+        if (config.Current.RemoteAccessPaused)
+            return pt ? "PC Link · acesso remoto pausado" : "PC Link · remote access paused";
         string text = state.ConnectionState == ConnectionStates.Connected
             ? (pt ? $"PC Link · ativo · {online} celular(es) online" : $"PC Link · on · {online} phone(s) online")
             : (pt ? "PC Link · ativo" : "PC Link · on");

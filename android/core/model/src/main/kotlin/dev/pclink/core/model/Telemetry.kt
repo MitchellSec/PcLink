@@ -90,3 +90,14 @@ data class SystemInfo(
     val bios: String? = null,
     val battery: BatteryInfo? = null,
 )
+
+/** One stored point of `GET /devices/{id}/telemetry/history` (every 5 min; nulls mean the PC did not report it). */
+@Serializable
+data class TelemetrySummary(
+    val capturedAt: String,
+    val cpuUsagePercent: Double? = null,
+    val cpuTemperatureC: Double? = null,
+    val memoryUsagePercent: Double? = null,
+    val gpuUsagePercent: Double? = null,
+    val minDiskFreePercent: Double? = null,
+)

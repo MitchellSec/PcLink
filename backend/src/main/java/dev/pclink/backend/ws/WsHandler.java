@@ -1,11 +1,14 @@
 package dev.pclink.backend.ws;
 
+import dev.pclink.backend.audit.AuditEvent;
+import dev.pclink.backend.audit.AuditService;
 import dev.pclink.backend.auth.AuthPrincipal;
 import dev.pclink.backend.command.CommandService;
 import dev.pclink.backend.common.Json;
 import dev.pclink.backend.config.PcLinkProperties;
 import dev.pclink.backend.device.DeviceService;
 import dev.pclink.backend.device.Permission;
+import dev.pclink.backend.telemetry.TelemetryService;
 import java.nio.ByteBuffer;
 import java.time.Clock;
 import java.time.Duration;
@@ -46,11 +49,16 @@ public class WsHandler extends TextWebSocketHandler {
     private final Clock clock;
     private final CommandService commands;
     private final DeviceService devices;
+    private final TelemetryService telemetry;
+    private final AuditService audit;
     /** message id -> first-seen epoch millis (replay guard). */
     private final Map<String, Long> seenIds = new ConcurrentHashMap<>();
 
     public WsHandler(WsRegistry registry, WsMessages messages, WsNotifier notifier, DevicePresence presence,
-                     PcLinkProperties properties, Clock clock, CommandService commands, DeviceService devices) {
+                     PcLinkProperties properties, Clock clock, CommandService commands, DeviceService devices,
+                     TelemetryService telemetry, AuditService audit) {
+        this.telemetry = telemetry;
+        this.audit = audit;
         this.commands = commands;
         this.devices = devices;
         this.registry = registry;
@@ -142,6 +150,21 @@ public class WsHandler extends TextWebSocketHandler {
                 // The sample always carries the authenticated device id; a device cannot speak for another.
                 ((ObjectNode) payload).put("deviceId", p.id().toString());
                 registry.fanOutTelemetry(p.id(), messages.envelope("telemetry.sample", null, p.id(), payload));
+                telemetry.onSample(p.id(), payload, Json.write(payload));
+            }
+            case "device.state" -> {
+                if (!p.isDevice() || !payload.path("paused").isBoolean()) {
+                    reply(session, "VALIDATION_FAILED", "Device connection and boolean paused required", id);
+                    return;
+                }
+                boolean paused = payload.path("paused").asBoolean();
+                if (registry.setPaused(p.id(), paused)) {
+                    audit.record(paused ? AuditEvent.REMOTE_ACCESS_PAUSED : AuditEvent.REMOTE_ACCESS_RESUMED,
+                            p.ownerId(), p.id(), null);
+                    Instant seen = presence.markSeen(p.id()).orElse(null);
+                    notifier.toUser(p.ownerId(), "device.status", null, p.id(),
+                            DeviceService.statusPayload(p.id(), true, seen, paused));
+                }
             }
             case "command.update" -> {
                 if (!p.isDevice() || !payload.isObject()) {

@@ -12,13 +12,13 @@ _Last updated: 2026-12-05._
 | 0 — Preparation | ✅ | Architecture, protocol v1, security model, agents/skills (commit `1528988`). |
 | 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android app builds. **Distribution model (2026-12-04):** the website publishes the source code (ZIP of HEAD), the signed Android APK and the step-by-step; each person builds the Windows installer and runs a personal server on their own PC. The phone connects with only the **connection code** shown in the PC window. |
 | 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. **Android app ✅ (emulator e2e, published APK)**. Website account pages not done. |
-| 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot persistence/history, SessionHost, IPC server, tray, Desktop app not done. |
+| 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot history + retention ✅ (0.5.0). SessionHost, IPC server, tray, Desktop app not done. |
 | 4–5, 7–10 | ⏳ | — |
 | 6 — Remote management | 🚧 | **Power commands** (lock, sleep, restart, shutdown) ✅ in tests end to end (backend + agent + app); not yet run on real hardware. **0.4.0 quick controls** (media keys + volume + now playing, screenshot + monitor list, processes list / end task) ✅ in tests end to end; agent side run read-only on the dev PC. Files, clipboard, WoL not done. |
 
 ## Component status
 
-### Backend (`backend/`) — builds, `./mvnw test` green (6 test classes, H2, no Docker needed)
+### Backend (`backend/`) — builds, `./mvnw test` green (7 test classes, H2, no Docker needed)
 * ✅ Connect by code (personal servers only, else 403): `POST /connect/preview|confirm` (public) accept a pending
   pairing code (creates the owner + pairs the PC) or a link code (`POST /agent/link-code`, device token; in-memory,
   single use, 10 min) that signs the phone in as the owner; `device.linkCodeUsed` → agent shows a new one.
@@ -42,6 +42,10 @@ _Last updated: 2026-12-05._
   the agent, `command.update` back from the executing PC only, results in `command_results`, audit events. Power types
   only for now (others 400). The agent gets the owner's `device.permissions` snapshot on every connect.
   Covered by `PowerCommandsTest`.
+* ✅ 2026-12-05 v0.5.0 telemetry history: the server stores one `telemetry.sample` per PC every 5 min
+  (`TelemetryService`, columns for the charts + the full JSON), `GET .../telemetry/latest|history?hours=1..168`
+  (owner + MONITOR), hourly retention job (7 days). Pause: `device.state {paused}` from the agent (live connection only),
+  `DeviceDto.paused`, `device.status.paused`, commands → `409 DEVICE_PAUSED`, audited. Covered by `MonitoringTest`.
 * ✅ 2026-12-05 v0.4.0 command types: `PROCESS_LIST`, `PROCESS_KILL` (pid + name), `MEDIA_KEY` (7 keys), `MEDIA_SET_VOLUME`
   (0..100), `MEDIA_INFO`, `SCREENSHOT` (monitorIndex 0..31), `MONITOR_LIST` with strict params. Screenshot image path:
   `PUT /agent/commands/{id}/screenshot` (executing PC only, JPEG magic checked, ≤ 4 MiB, else 413) into a memory-only
@@ -50,7 +54,7 @@ _Last updated: 2026-12-05._
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 184 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 187 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -76,6 +80,9 @@ _Last updated: 2026-12-05._
   shutdown (`InitiateShutdown`, no force flags, at least 10 s visible notice, abort with `shutdown /a`); reports
   RUNNING → SUCCEEDED/FAILED/EXPIRED. Covered by `CommandExecutorTests` (fake power) + a `BackendConnection` test.
   🟡 Win32 calls not yet exercised on the dev PC.
+* ✅ 2026-12-05 v0.5.0 tray item "Pausar acesso remoto" (checked while paused, saved in agent.json, tooltip says
+  so, Windows notice on each change); the agent sends `device.state` after every connect and on change and refuses
+  every command with `DEVICE_PAUSED` while paused (`PauseStateTests`). 🟡 tray click not yet done by hand.
 * ✅ 2026-12-05 v0.4.0 `WindowsQuickActions`: media keys (`SendInput`, media VKs only), volume / mute / output devices
   (Core Audio COM), now playing (`GlobalSystemMediaTransportControlsSessionManager`), process list / end task
   (console session only, protected list), monitor list + capture (`EnumDisplayMonitors`, per-monitor DPI on the capture
@@ -84,7 +91,7 @@ _Last updated: 2026-12-05._
   `QuickActionsHelpersTests`.
 * ⏳ SessionHost, Desktop (WinUI 3), IPC server, other command types.
 
-### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 23 green
+### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 35 green
 * ✅ (emulator e2e) Start screen **Connect**: type the PC's code → fingerprint card → Connect (no address, no
   account). "Advanced" keeps the server/sign-in flow. `ConnectionCodeTest` shares the Windows vectors.
 * ✅ core: model, network (RealtimeClient, SessionManager, `ServerEndpoint` runtime server URL), security, data,
@@ -106,6 +113,10 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.5.0 (emulator-verified against the dev PC): "Histórico" card (24 h / 7 dias; CPU, RAM, CPU
+  temperature, lowest free disk; average and peak; gaps stay gaps), "Alertas" card (asks for the notification
+  permission; PC offline/unreachable, CPU temperature and free disk thresholds) checked every 15 min by WorkManager as
+  local notifications, paused notice on the PC screen, `DEVICE_PAUSED` messages. `MonitoringTest` (8).
 * ✅ 2026-12-05 v0.4.0: PC screen cards "Mídia" (previous / play-pause / next, volume slider, mute, now playing), "Captura
   de tela" (monitor chips, capture, tap to zoom; the PC announces every capture) and "Processos" (own screen: search,
   busiest first, End with confirmation, protected ones cannot be ended). Each asks to turn its permission on first.
@@ -165,6 +176,15 @@ _Last updated: 2026-12-05._
 * ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-05 — 0.5.0 history and alerts (dev PC + emulator); different networks through Tailscale
+Installer 0.5.0 installed silently on the dev PC; `/actuator/health` UP. The Android 0.5.0 debug build on the emulator
+connected with the LAN code: the "Histórico" card showed the first stored point from the real PC (CPU 61 %, RAM 93 %,
+lowest free disk 43 %, CPU temperature "Indisponível" because this PC does not expose it); the "Alertas" card asked for
+the Android notification permission and showed the thresholds. The emulator then signed out. Not yet seen: an alert
+notification firing, the tray pause click. Tailscale: the notebook is in the user's tailnet (100.75.29.34, Private
+profile, the `Tailscale-In` firewall rule covers it); the PC Link page shows a second code for that address, and
+`/actuator/health` answers on it. The phone joins the same tailnet to connect from another Wi-Fi or mobile data.
 
 ### 2026-12-05 — 0.4.0 quick controls on the dev PC (read-only)
 A throwaway program ran `WindowsQuickActions` on the dev PC (2 monitors, 1920x1080 each): monitor list correct (primary
@@ -273,14 +293,20 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
 ## Protocol changes
 * 2026-12-03 (v1, additive): server → device `telemetry.subscribe` / `telemetry.unsubscribe`; server
   overwrites `deviceId` in `telemetry.sample`. Clients already tolerate both.
+* 2026-12-05 (v1, additive, 0.5.0): device → server `device.state {paused}`; `DeviceDto.paused`, `device.status.paused`;
+  error `DEVICE_PAUSED`; telemetry history/latest documented (5-min snapshots, hours 1..168).
 
 ## Next actions
-Working versions: **0.3.0 — Power** (phone test pending) and **0.4.0 — Quick controls** (code + tests done) (plan in ROADMAP.md → Release plan).
+Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests pending) and **0.5.0 — Reliable monitoring**
+(code + tests done, emulator-verified) (plan in ROADMAP.md → Release plan).
 1. ✅ 0.4.0 published (it includes the 0.3.1 status-bar fix). Update the phone in-app. Note: Vercel blocked two deploys
    for ~1 h ("commit author doesn't have access to this team"); the same script worked again later, nothing changed here.
 2. Real phone: connect with the code on the PC Link page, allow power control, try Lock, then Sleep/Restart; record it.
 3. Reboot the notebook to confirm the HKCU Run autostart; check the tray icon (click, menu, tooltip).
 4. ✅ Android status-bar icons on the light theme (0.3.1, emulator-verified).
 5. Real phone 0.4.0: media keys + volume, screenshot of each monitor (the PC must show the notice), end a harmless app.
-6. Then start 0.5.0 (history, alerts, pause remote access).
+6. ✅ 0.5.0 published (see Website). Real phone: turn on Alertas, check the Histórico card after ~15 min; on the PC use
+   the tray "Pausar acesso remoto" and check the phone shows the paused notice and refuses commands.
+7. From another network: install Tailscale on the phone (same account), then use the PC Link page's Tailscale code.
+8. Then start 0.6.0 (see the screen).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

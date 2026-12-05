@@ -36,6 +36,7 @@ public static class WsTypes
     public const string DeviceRevoked = "device.revoked";
     public const string DevicePermissions = "device.permissions";
     public const string DeviceLinkCodeUsed = "device.linkCodeUsed";
+    public const string DeviceState = "device.state";
     public const string TelemetrySubscribe = "telemetry.subscribe";
     public const string TelemetryUnsubscribe = "telemetry.unsubscribe";
     public const string TelemetrySample = "telemetry.sample";
@@ -56,6 +57,8 @@ public static class WsTypes
 public sealed record HelloPayload(int ProtocolVersion, string Principal, DateTimeOffset? ServerTime);
 public sealed record ErrorPayload(string Code, string? Message, string? RefId);
 public sealed record DevicePermissionsPayload(string UserId, List<Permission> Permissions, bool UnattendedAccess);
+/// <summary><c>device.state</c> (0.5.0): whether the person at the PC paused remote access from the tray.</summary>
+public sealed record DeviceStatePayload(bool Paused);
 public sealed record TelemetrySubscriptionPayload(string? DeviceId);
 public sealed record IceServerDto(List<string> Urls, string? Username, string? Credential);
 public sealed record SessionRequestPayload(string SessionId, string? UserId, SessionKind Kind, ConnectionMethod ConnectionMethod,

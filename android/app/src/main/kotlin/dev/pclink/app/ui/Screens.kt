@@ -282,6 +282,10 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -
                 else -> stringResource(R.string.dash_live)
             },
         )
+        if (d != null && d.online && d.paused) {
+            Spacer(Modifier.height(Spacing.s))
+            Notice(stringResource(R.string.dash_paused))
+        }
         val gpu = t?.gpus?.maxByOrNull { it.usagePercent ?: -1.0 }
         val mem = t?.memory
         val memPct = mem?.usagePercent ?: mem?.let { m -> if (m.totalBytes != null && m.usedBytes != null && m.totalBytes!! > 0) m.usedBytes!! * 100.0 / m.totalBytes!! else null }
@@ -307,8 +311,10 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -
             Spacer(Modifier.height(Spacing.s))
             Sparkline(s.cpuHistory, stringResource(R.string.dash_cpu), t?.cpu?.usagePercent?.let { pct(it.toFloat()) }, capacity = 30, height = 56.dp)
         }
+        if (d != null && dev.pclink.core.model.Permission.MONITOR in d.permissions) HistoryCard()
         if (d != null) PowerCard(d, s.powerBusy, s.powerOutcome, vm::power, vm::setPowerAllowed)
         if (d != null) QuickControlsSection(onProcesses)
+        if (d != null) AlertsCard()
         Text(stringResource(R.string.dash_coming), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
         Spacer(Modifier.weight(1f))
         PcButton(stringResource(R.string.dash_remove), vm::remove, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
@@ -420,6 +426,7 @@ private fun PowerCard(
                 else -> R.string.power_done_shutdown
             })
             outcome == dev.pclink.app.PowerOutcome.Offline -> stringResource(R.string.power_offline)
+            outcome == dev.pclink.app.PowerOutcome.Paused -> stringResource(R.string.quick_err_paused)
             outcome == dev.pclink.app.PowerOutcome.Denied -> stringResource(R.string.power_denied)
             outcome == dev.pclink.app.PowerOutcome.TimedOut -> stringResource(R.string.power_timeout)
             outcome == dev.pclink.app.PowerOutcome.Failed -> stringResource(R.string.power_failed)
