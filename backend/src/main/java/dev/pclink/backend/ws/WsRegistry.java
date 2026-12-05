@@ -90,6 +90,31 @@ public class WsRegistry {
         return s != null && s.isOpen();
     }
 
+    /** User sessions (sid) of this user that have an open WebSocket right now. */
+    public Set<UUID> onlineUserSessions(UUID userId) {
+        Set<UUID> result = new java.util.HashSet<>();
+        for (WebSocketSession s : users.getOrDefault(userId, Set.of())) {
+            AuthPrincipal p = principalOf(s);
+            if (s.isOpen() && p != null && p.sessionId() != null) {
+                result.add(p.sessionId());
+            }
+        }
+        return result;
+    }
+
+    /** User sessions (sid) currently subscribed to this device's telemetry. */
+    public Set<UUID> watchingUserSessions(UUID deviceId) {
+        Set<UUID> result = new java.util.HashSet<>();
+        for (String wsId : telemetrySubscribers.getOrDefault(deviceId, Set.of())) {
+            WebSocketSession s = byId.get(wsId);
+            AuthPrincipal p = s == null ? null : principalOf(s);
+            if (p != null && !p.isDevice() && p.sessionId() != null) {
+                result.add(p.sessionId());
+            }
+        }
+        return result;
+    }
+
     public boolean sendToDevice(UUID deviceId, String text) {
         WebSocketSession s = devices.get(deviceId);
         return s != null && send(s, text);

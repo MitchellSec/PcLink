@@ -133,5 +133,18 @@ class ConnectByCodeTest {
         String c2 = call("POST", "/agent/link-code", null, device).body().get("code").asString();
         assertThat(call("POST", "/connect/preview", Map.of("code", c1), null).status()).isEqualTo(400);
         assertThat(call("POST", "/connect/preview", Map.of("code", c2), null).status()).isEqualTo(200);
+
+        // The PC sees which of its owner's phones are signed in (device token only; no ids or IPs).
+        assertThat(call("GET", "/agent/owner-sessions", null, phoneToken).status()).isEqualTo(403);
+        Resp owners = call("GET", "/agent/owner-sessions", null, device);
+        assertThat(owners.status()).isEqualTo(200);
+        var names = new java.util.ArrayList<String>();
+        owners.body().get("sessions").forEach(s -> {
+            names.add(s.get("deviceName").asString());
+            assertThat(s.get("platform").asString()).isEqualToIgnoringCase("android");
+            assertThat(s.get("online").asBoolean()).isFalse();
+            assertThat(s.has("ipAddress")).isFalse();
+        });
+        assertThat(names).containsExactlyInAnyOrder("Pixel", "Tablet");
     }
 }

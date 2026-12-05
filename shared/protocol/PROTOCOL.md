@@ -61,6 +61,7 @@ the fingerprint check. On `open` servers every `/connect/*` call returns `403 FO
 | `POST /connect/preview` | `{code}` → `{hostname, osVersion, manufacturer, model, fingerprint, expiresAt, paired: bool}` |
 | `POST /connect/confirm` | `{code, deviceName, platform, locale?}` → `200 TokenPair` (a user session for the server's owner) |
 | `POST /agent/link-code` (device token) | → `201 {code, expiresAt}` — a code for an **already paired** PC |
+| `GET /agent/owner-sessions` (device token) | → `200 {sessions: [{deviceName, platform, signedInAt, lastActiveAt, online, watching}]}` — the owner's signed-in apps (not revoked), newest activity first, so the PC can show which phone is connected. `online`: has a live WebSocket; `watching`: subscribed to this PC's telemetry. No ids, IPs or tokens. Added 2026-12-04, additive |
 
 `code` is either a PENDING pairing code (PC not paired yet: confirm creates the owner account if the server has none,
 pairs the PC to it with `MONITOR`, named after its hostname) or a link code from `/agent/link-code` (PC already paired:
