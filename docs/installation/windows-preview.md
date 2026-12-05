@@ -30,28 +30,34 @@ The script builds the agent (.NET, self-contained), the server (Spring Boot) and
 `windows/Installer/Output/PCLink-Setup-<version>.exe`. Run it. It installs for the current user only (no
 administrator rights, no Windows service) into `%LOCALAPPDATA%\Programs\PC Link`.
 
-Tick **Start PC Link with Windows** if you want it to open by itself (minimized) every time you sign in. It is a
-"PC Link" entry in your user's Run key: you can turn it off in Task Manager → Startup apps, and uninstalling removes it.
+Tick **Start PC Link with Windows** if you want it to start by itself (in the background) every time you sign in. It
+is a "PC Link" entry in your user's Run key: you can turn it off in Task Manager → Startup apps, and uninstalling
+removes it.
 
 O script compila o agente, o servidor e um Java reduzido e gera o instalador em `windows/Installer/Output`. Rode-o:
 ele instala só para o seu usuário, sem administrador. Marque **Iniciar o PC Link junto com o Windows** para ele
-abrir sozinho (minimizado) quando você entrar no Windows. Aparece como "PC Link" em Gerenciador de Tarefas →
+iniciar sozinho (em segundo plano) quando você entrar no Windows. Aparece como "PC Link" em Gerenciador de Tarefas →
 Aplicativos de inicialização (dá para desligar lá), e a desinstalação remove.
 
-### The PC Link window / A janela do PC Link
+### Running in the background / Em segundo plano
 Opening **PC Link** starts the server (`http://<PC IP>:18080`, embedded database, a random secret per install) and
-the agent, and opens the **PC Link page** (a local page in its own window) with the **connection code**
-(`XXXXX-XXXXX-XXXXX`) and the fingerprint. The code carries the PC's address and a one-time code, so the phone needs
-nothing else. At Windows sign-in PC Link starts without the page; click the PC Link icon to open it again.
-**The window is the indicator that PC Link is running: closing it stops the agent and the server.** When the
-notebook is off or asleep, the phone shows the PC as offline; it comes back when you turn it on and sign in.
+the agent with **no console window**, and opens the **PC Link page** (a local page in its own window) with the
+**connection code** (`XXXXX-XXXXX-XXXXX`), the fingerprint and the **connected phones**. After connecting you can
+close the page: PC Link keeps running. Its **icon in the notification area** (next to the clock) is the indicator
+that it is running: click it to open the page again, right-click → **Stop PC Link** to stop the agent and the
+server. At Windows sign-in PC Link starts without opening the page.
+
+The phone stays signed in while the PC is off: it shows the PC as unavailable (or says the phone has no network)
+and comes back by itself when the PC is on again. Only **Sign out** in the app ends it.
 Data and logs live in `%LOCALAPPDATA%\PCLink`. Uninstall from Windows Settings → Apps.
 
-A janela inicia o servidor e o agente e abre a **página do PC Link** com o **código de conexão**
-(`XXXXX-XXXXX-XXXXX`), que já leva o endereço do PC e um código de uso único. Ao ligar o PC, ele inicia sem abrir a
-página; clique no ícone PC Link para abri-la.
-**Ela indica que o PC Link está rodando: fechar a janela para o agente e o servidor.** Com o notebook desligado ou
-suspenso, o celular mostra o PC como offline; ele volta quando você liga e entra no Windows.
+Abrir o **PC Link** inicia o servidor e o agente **sem janela de terminal** e abre a **página do PC Link** com o
+**código de conexão**, a impressão digital e os **celulares conectados**. Depois de conectar, pode fechar a página:
+o PC Link continua rodando. O **ícone na bandeja** (perto do relógio) indica que ele está ligado: clique para abrir a
+página, botão direito → **Parar o PC Link** para desligar. Ao ligar o PC, ele inicia sem abrir a página.
+
+O celular continua conectado com o PC desligado: mostra o PC como indisponível (ou avisa que o celular está sem rede)
+e volta sozinho quando o PC liga. Só **Sair** no app desconecta.
 
 The first time the server starts, Windows Firewall asks whether to allow it: allow it on **private** networks (your
 home Wi-Fi). The server speaks plain HTTP, so use it on networks you trust, or through Tailscale.

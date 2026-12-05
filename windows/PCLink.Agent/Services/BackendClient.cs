@@ -59,6 +59,9 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
     public Task<LinkCodeResponse> CreateLinkCodeAsync(string deviceToken, CancellationToken ct) =>
         SendAsync<LinkCodeResponse>(HttpMethod.Post, "agent/link-code", null, deviceToken, null, ct);
 
+    public Task<OwnerSessionsResponse> GetOwnerSessionsAsync(string deviceToken, CancellationToken ct) =>
+        SendAsync<OwnerSessionsResponse>(HttpMethod.Get, "agent/owner-sessions", null, deviceToken, null, ct);
+
     public Task<WsTicketResponse> WsTicketAsync(string deviceToken, CancellationToken ct) =>
         SendAsync<WsTicketResponse>(HttpMethod.Post, "ws/ticket", null, deviceToken, null, ct);
 

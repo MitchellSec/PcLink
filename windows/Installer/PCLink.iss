@@ -49,28 +49,26 @@ Source: "Staging\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs creat
 Source: "..\..\assets\icons\pclink.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\PC Link"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoLogo -NoExit -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
-  WorkingDir: "{app}"; IconFilename: "{app}\pclink.ico"
+; PC Link starts directly (the agent is a windowless app and also starts the local server): no console window.
+Name: "{group}\PC Link"; Filename: "{app}\Agent\PCLink.Agent.exe"; WorkingDir: "{app}"; IconFilename: "{app}\pclink.ico"
 Name: "{group}\{cm:UninstallProgram,PC Link}"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\PC Link"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoLogo -NoExit -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
-  WorkingDir: "{app}"; IconFilename: "{app}\pclink.ico"; Tasks: desktopicon
+Name: "{userdesktop}\PC Link"; Filename: "{app}\Agent\PCLink.Agent.exe"; WorkingDir: "{app}"; \
+  IconFilename: "{app}\pclink.ico"; Tasks: desktopicon
 [Registry]
 ; Start with Windows: a value in HKCU\...\Run (listed in Task Manager > Startup apps, removed on uninstall).
 ; Not a Startup-folder shortcut: on the dev notebook Windows skipped that shortcut after a reboot.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PC Link"; \
-  ValueData: """{sys}\WindowsPowerShell\v1.0\powershell.exe"" -NoLogo -NoExit -WindowStyle Minimized -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"" -Background"; \
+  ValueData: """{app}\Agent\PCLink.Agent.exe"" --background"; \
   Flags: uninsdeletevalue; Tasks: startup
 
 [InstallDelete]
 ; Earlier versions used a Startup-folder shortcut.
 Type: files; Name: "{userstartup}\PC Link.lnk"
+; Earlier versions started PC Link through a PowerShell launcher in a console window.
+Type: files; Name: "{app}\PCLink.ps1"
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoLogo -NoExit -ExecutionPolicy Bypass -File ""{app}\PCLink.ps1"""; \
-  WorkingDir: "{app}"; Description: "{cm:LaunchProgram,PC Link}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\Agent\PCLink.Agent.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,PC Link}"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \

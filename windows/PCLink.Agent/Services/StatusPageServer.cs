@@ -16,9 +16,11 @@ public sealed record PageResponse(int Status, string ContentType, byte[] Body);
 
 public sealed record PageCode(string Code, string Address, bool Tailscale);
 
+public sealed record PagePhone(string Name, string Platform, bool Online, bool Watching, DateTimeOffset LastActiveAt);
+
 public sealed record PageState(
     string State, string Hostname, string Lang, bool Paired, string? Fingerprint,
-    DateTimeOffset? ExpiresAt, DateTimeOffset Now, IReadOnlyList<PageCode> Codes);
+    DateTimeOffset? ExpiresAt, DateTimeOffset Now, IReadOnlyList<PageCode> Codes, IReadOnlyList<PagePhone>? Phones);
 
 /// <summary>
 /// The PC Link page: a small local web page with the connection code, styled like the website and the phone app.
@@ -151,7 +153,8 @@ public sealed class StatusPageServer : BackgroundService
             : [];
         string lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt" ? "pt" : "en";
         return new PageState(state.ConnectionState, hostname, lang, code?.Paired ?? false,
-            code?.Fingerprint ?? state.Fingerprint, live ? code!.ExpiresAt : null, now, codes);
+            code?.Fingerprint ?? state.Fingerprint, live ? code!.ExpiresAt : null, now, codes,
+            state.Phones?.Select(p => new PagePhone(p.DeviceName, p.Platform, p.Online, p.Watching, p.LastActiveAt)).ToList());
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

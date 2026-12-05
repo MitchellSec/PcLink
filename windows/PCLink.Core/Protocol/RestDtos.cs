@@ -23,6 +23,12 @@ public sealed record WsTicketResponse(string Ticket, DateTimeOffset ExpiresAt);
 /// <summary><c>POST /agent/link-code</c> (personal servers): a single-use code for an already paired PC.</summary>
 public sealed record LinkCodeResponse(string Code, DateTimeOffset ExpiresAt);
 
+/// <summary>One of the owner's signed-in apps (GET /agent/owner-sessions).</summary>
+public sealed record OwnerSessionDto(string DeviceName, string Platform, DateTimeOffset SignedInAt, DateTimeOffset LastActiveAt,
+    bool Online, bool Watching);
+
+public sealed record OwnerSessionsResponse(IReadOnlyList<OwnerSessionDto> Sessions);
+
 /// <summary>RFC 9457 problem details as emitted by the backend.</summary>
 public sealed class ProblemDetailsDto
 {

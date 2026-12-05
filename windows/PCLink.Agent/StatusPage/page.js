@@ -21,7 +21,12 @@ const T = {
     step1: 'Instale o app PC Link no celular (página Baixar do site).',
     step2: 'Na tela inicial do app, digite o código de conexão.',
     step3: 'Confira a impressão digital e toque em Conectar.',
-    footer: 'O PC Link fica ligado enquanto a janela "PC Link" (minimizada na barra de tarefas) estiver aberta. Fechar esta página não desliga nada.',
+    footer: 'O PC Link roda em segundo plano. O ícone dele fica na bandeja do Windows, perto do relógio: clique para abrir esta página, ou clique com o botão direito para parar. Fechar esta página não desliga nada.',
+    phones: 'Celulares conectados',
+    watching: 'Vendo este PC agora',
+    online: 'Online agora',
+    seen: (t) => `Visto ${t}`,
+    ago: { now: 'agora', min: (n) => `há ${n} min`, h: (n) => `há ${n} h`, d: (n) => `há ${n} d` },
     status: { CONNECTED: 'Online', PAIRING: 'Aguardando o celular', CONNECTING: 'Conectando…', DISCONNECTED: 'Reconectando…', NOT_PAIRED: 'Aguardando o celular', ERROR: 'Servidor indisponível', OFF: 'Parado' },
   },
   en: {
@@ -43,7 +48,12 @@ const T = {
     step1: 'Install the PC Link app on the phone (the website’s Download page).',
     step2: 'On the app’s first screen, type the connection code.',
     step3: 'Check the fingerprint and tap Connect.',
-    footer: 'PC Link stays on while the "PC Link" window (minimized in the taskbar) is open. Closing this page turns nothing off.',
+    footer: 'PC Link runs in the background. Its icon is in the Windows notification area, next to the clock: click it to open this page, or right-click it to stop. Closing this page turns nothing off.',
+    phones: 'Connected phones',
+    watching: 'Watching this PC now',
+    online: 'Online now',
+    seen: (t) => `Seen ${t}`,
+    ago: { now: 'just now', min: (n) => `${n} min ago`, h: (n) => `${n} h ago`, d: (n) => `${n} d ago` },
     status: { CONNECTED: 'Online', PAIRING: 'Waiting for the phone', CONNECTING: 'Connecting…', DISCONNECTED: 'Reconnecting…', NOT_PAIRED: 'Waiting for the phone', ERROR: 'Server unavailable', OFF: 'Stopped' },
   },
 };
@@ -101,6 +111,34 @@ function renderCodes(codes) {
   }
 }
 
+function ago(iso) {
+  const m = Math.floor((Date.now() + clockSkew - Date.parse(iso)) / 60000);
+  if (m < 1) return t.ago.now;
+  if (m < 60) return t.ago.min(m);
+  if (m < 48 * 60) return t.ago.h(Math.floor(m / 60));
+  return t.ago.d(Math.floor(m / 1440));
+}
+
+function renderPhones(phones) {
+  const card = $('phones-card');
+  if (!phones || phones.length === 0) { card.hidden = true; return; }
+  card.hidden = false;
+  const list = $('phones');
+  list.replaceChildren();
+  for (const p of phones) {
+    const li = document.createElement('li');
+    li.className = 'phone';
+    li.dataset.online = String(p.online);
+    li.dataset.watching = String(p.watching);
+    const dot = document.createElement('span'); dot.className = 'dot';
+    const name = document.createElement('span'); name.className = 'phone-name'; name.textContent = p.name;
+    const meta = document.createElement('span'); meta.className = 'phone-meta';
+    meta.textContent = p.watching ? t.watching : p.online ? t.online : t.seen(ago(p.lastActiveAt));
+    li.append(dot, name, meta);
+    list.append(li);
+  }
+}
+
 function setStatus(key) {
   const badge = $('status');
   badge.dataset.tone = key === 'CONNECTED' ? 'ok' : key === 'OFF' || key === 'ERROR' ? 'off' : 'wait';
@@ -125,6 +163,7 @@ function render(state) {
   if (!state) {
     setStatus('OFF');
     renderCodes([]);
+    renderPhones(null);
     $('empty').hidden = false; $('empty').className = 'empty warn'; $('empty').textContent = t.stopped;
     $('timer').hidden = true;
     return;
@@ -133,6 +172,7 @@ function render(state) {
   $('lead').textContent = state.paired ? t.leadPaired : t.leadNew;
   setStatus(state.paired || state.state !== 'PAIRING' ? state.state : 'PAIRING');
   renderCodes(state.codes);
+  renderPhones(state.phones);
   const empty = $('empty');
   if (state.codes.length === 0) {
     empty.hidden = false;

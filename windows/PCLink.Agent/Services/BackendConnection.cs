@@ -134,6 +134,7 @@ public sealed class BackendConnection(
         var sendLock = new SemaphoreSlim(1, 1);
         Task telemetry = TelemetryLoopAsync(ws, sendLock, linked.Token);
         Task linkCodes = LinkCodeLoopAsync(linked.Token);
+        Task phones = OwnerSessionsLoopAsync(linked.Token);
         try
         {
             await ReceiveLoopAsync(ws, linked.Token).ConfigureAwait(false);
@@ -144,8 +145,31 @@ public sealed class BackendConnection(
             await linked.CancelAsync().ConfigureAwait(false);
             try { await telemetry.ConfigureAwait(false); } catch (OperationCanceledException) { }
             try { await linkCodes.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            try { await phones.ConfigureAwait(false); } catch (OperationCanceledException) { }
         }
         return true;
+    }
+
+    /// <summary>Keeps the list of the owner's signed-in phones fresh for the PC Link page (every 5 s while connected).</summary>
+    private async Task OwnerSessionsLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
+                state.Phones = (await backend.GetOwnerSessionsAsync(token, ct).ConfigureAwait(false)).Sessions;
+            }
+            catch (BackendException ex) when (ex.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            {
+                return; // older server without this endpoint
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogDebug("Could not list the owner's phones: {Message}", ex.Message);
+            }
+            await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+        }
     }
 
     private async Task ReceiveLoopAsync(ClientWebSocket ws, CancellationToken ct)
@@ -268,5 +292,6 @@ public sealed class BackendConnection(
         config.Update(c => { c.DeviceId = null; c.Permissions.Clear(); });
         state.ConnectionState = ConnectionStates.NotPaired;
         state.Code = null;
+        state.Phones = null;
     }
 }

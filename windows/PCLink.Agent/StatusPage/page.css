@@ -115,4 +115,15 @@ main { display: grid; gap: 16px; align-content: start; padding: 32px 0; }
 
 .foot { display: grid; gap: 4px; padding: 16px 0 24px; border-top: 1px solid var(--border); }
 
+.phones-card { display: grid; gap: 12px; }
+[hidden] { display: none !important; }
+.phones { list-style: none; margin: 0; padding: 0; display: grid; }
+.phone { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.phone:first-child { border-top: 0; padding-top: 4px; }
+.phone .dot { margin: 0 2px; }
+.phone[data-online='true'] .dot { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
+.phone-name { font-weight: 500; }
+.phone-meta { font: 500 12px var(--font-mono); color: var(--muted); text-align: right; }
+.phone[data-watching='true'] .phone-meta { color: var(--primary); }
+
 @media (prefers-reduced-motion: reduce) { .bar span, .btn { transition: none; } }

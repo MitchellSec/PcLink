@@ -5,10 +5,33 @@ using PCLink.Agent.Services;
 using PCLink.Core.Config;
 using PCLink.Hardware;
 
+// --background (Windows sign-in): start without opening the PC Link page. Not passed on to the host's configuration.
+bool background = args.Contains("--background", StringComparer.OrdinalIgnoreCase);
+args = args.Where(a => !a.Equals("--background", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+// Installed per-user bundle: the agent is the launcher (no console window); data lives in %LOCALAPPDATA%\PCLink.
+if (Bundle.IsInstalled && Environment.UserInteractive)
+{
+    if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PCLINK_DATA_DIR")))
+        Environment.SetEnvironmentVariable("PCLINK_DATA_DIR", Bundle.UserDataDirectory);
+    Bundle.PrepareUserData(PcLinkPaths.DataDirectory);
+    Environment.CurrentDirectory = PcLinkPaths.DataDirectory;
+}
+if (background) Environment.SetEnvironmentVariable("PCLINK_OPEN_PAGE", "0");
+
+// One PC Link per user: opening it again just shows the page of the one already running.
+using var single = new Mutex(initiallyOwned: true, @"Local\PCLink.Agent", out bool firstInstance);
+if (!firstInstance)
+{
+    string urlFile = Path.Combine(PcLinkPaths.DataDirectory, StatusPageServer.UrlFileName);
+    if (!background && File.Exists(urlFile)) StatusPageWindow.Open(File.ReadAllText(urlFile).Trim());
+    return;
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = PcLinkPaths.ServiceName);
 builder.Logging.AddProvider(new FileLoggerProvider(PcLinkPaths.LogDirectory));
-// Keep the visible window readable: per-request HTTP client logs only when something goes wrong.
+// Per-request HTTP client logs only when something goes wrong.
 builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
 
 builder.Services.AddSingleton<AgentConfigStore>();
@@ -23,7 +46,12 @@ builder.Services.AddSingleton(sp => new BackendClient(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(BackendClient)),
     sp.GetRequiredService<AgentConfigStore>()));
 builder.Services.AddSingleton<DeviceTokenProvider>();
+// Start order matters (hosted services start one after another): page and tray icon first so something is visible
+// right away, then the local server (waits until it answers), then the backend connection.
+builder.Services.AddSingleton<StatusPageServer>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<StatusPageServer>());
+builder.Services.AddHostedService<TrayIcon>();
+builder.Services.AddHostedService<LocalServer>();
 builder.Services.AddHostedService<BackendConnection>();
-builder.Services.AddHostedService<StatusPageServer>();
 
 await builder.Build().RunAsync();

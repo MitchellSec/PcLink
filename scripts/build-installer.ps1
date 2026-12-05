@@ -49,7 +49,6 @@ Write-Host 'Java runtime: jlink...'
     --strip-debug --no-man-pages --no-header-files --compress zip-6 --output "$stage\runtime"
 if ($LASTEXITCODE -ne 0) { throw 'jlink failed.' }
 
-Copy-Item "$inst\PCLink.ps1" $stage
 Copy-Item (Join-Path $repo 'windows/Packaging/README.txt') $stage
 Copy-Item (Join-Path $repo 'LICENSE') $stage -ErrorAction SilentlyContinue
 

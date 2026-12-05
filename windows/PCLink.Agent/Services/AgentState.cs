@@ -24,6 +24,8 @@ public sealed class AgentState
     public string? Fingerprint { get; set; }
     /// <summary>The code currently offered to the phone (pairing or link code), shown on the local PC Link page.</summary>
     public volatile CurrentCode? Code;
+    /// <summary>The owner's signed-in phones (null until the backend answered), shown on the PC Link page.</summary>
+    public volatile IReadOnlyList<OwnerSessionDto>? Phones;
     public ConcurrentDictionary<string, ActiveSessionDto> Sessions { get; } = new();
 
     public void SetError(string? error) { LastError = error; }
