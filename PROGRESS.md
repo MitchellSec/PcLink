@@ -3,7 +3,7 @@
 Live status for [ROADMAP.md](ROADMAP.md). Legend: ✅ done & tested · 🟡 implemented, needs manual/hardware
 validation · 🚧 in progress · ⏳ not started.
 
-_Last updated: 2026-12-04._
+_Last updated: 2026-12-05._
 
 ## Stage status
 
@@ -34,6 +34,8 @@ _Last updated: 2026-12-04._
   `device.permissions` pushed to the agent.
 * ✅ WebSocket: single-use ticket, hello, replay guard (id + ts skew), ping/idle reap, presence
   (`device.status`), telemetry subscribe (owner + MONITOR) / fan-out with server-stamped `deviceId`.
+* ✅ 2026-12-05 `GET /agent/owner-sessions` (device token): the owner's signed-in apps (name, platform, online,
+  watching; no ids/IPs/tokens) so the PC can show which phone is connected. Covered by `ConnectByCodeTest`.
 * ⏳ Sessions + signaling, TURN credentials, commands, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
@@ -53,7 +55,12 @@ _Last updated: 2026-12-04._
 * 🐛 Fixed: a malformed payload in an inbound message threw out of `Handle` and dropped the WebSocket; now ignored.
 * 🟡 Libraries: Core (protocol/IPC DTOs), Hardware (PDH/DXGI/WMI/LHM), Input — compiled, not unit-tested yet.
 * ✅ Per-user Inno Setup installer (see below). Agent exe carries the PC Link icon.
-* ⏳ SessionHost, Desktop (WinUI 3), IPC server, tray, command execution.
+* ✅ 2026-12-05 windowless launcher: the installed `PCLink.Agent.exe` is the launcher (no PowerShell console).
+  `LocalServer` starts the bundled Java backend hidden (per-install JWT secret, `first-user-only`, 365 d refresh)
+  and kills it on stop; single instance per user (opening again shows the page); `--background` for the HKCU Run
+  value. `TrayIcon` = visible indicator next to the clock (click → page; menu Open / Stop; tooltip with phones
+  online). The page lists the owner's phones (online / watching) from `/agent/owner-sessions`.
+* ⏳ SessionHost, Desktop (WinUI 3), IPC server, command execution.
 
 ### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 17 green
 * ✅ (emulator e2e) Start screen **Connect**: type the PC's code → fingerprint card → Connect (no address, no
@@ -66,6 +73,10 @@ _Last updated: 2026-12-04._
   Release signing: local preview key in `%USERPROFILE%.pclink-signing` (outside git; `android/keystore.properties`
   points to it — back it up, updates need the same key). R8 rules in `app/proguard-rules.pro`. Cleartext HTTP allowed for the LAN-hosted preview backend (the app
   warns on non-HTTPS servers) — tighten once a hosted HTTPS backend exists.
+* ✅ 2026-12-05 v0.2.0: in-app updates (`AppUpdater`): reads `/dl/android-update.json` (written by
+  `deploy-website.ps1`), accepts only a higher versionCode, an HTTPS APK on the same host and a 64-hex SHA-256;
+  downloads, verifies the hash and hands the APK to the system installer (FileProvider). `AppUpdaterTest`.
+  My PCs: "PC unavailable" vs "no network" notices; retries every 10 s while the PC is off.
 * ⏳ `features/*` modules still empty (their test tasks are allowed to discover no tests).
 
 ### Website (`website/`) — live at https://pclink-gamma.vercel.app (Vercel team Mayck Mitchell, project `pclink`)
@@ -95,6 +106,9 @@ _Last updated: 2026-12-04._
   Labelled "developer preview" everywhere. Superseded by the installer below.
 
 ### Windows installer (`scripts/build-installer.ps1`, `windows/Installer/`)
+* ✅ 2026-12-05: shortcuts, the post-install run and the HKCU `Run` value (`--background`) start
+  `Agent\PCLink.Agent.exe` directly; `PCLink.ps1` removed (deleted on upgrade). The tray icon replaces the console
+  window as the on-screen indicator. (Entries below that mention the launcher/console are history.)
 * ✅ 2026-12-04 personal-server mode: launcher sets `PCLINK_REGISTRATION=first-user-only`, keeps the server in the
   same console (closing the window stops server + agent — verified), shows LAN and Tailscale (`100.x`) addresses.
   Optional task **Start PC Link with Windows** = HKCU `Run` value "PC Link" (the Startup-folder shortcut was
@@ -110,6 +124,14 @@ _Last updated: 2026-12-04._
 * ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-05 — Windowless launcher on the dev PC
+Installer rebuilt and installed silently over the previous version (data kept): `PCLink.ps1` gone, desktop shortcut
+and HKCU `Run` (`--background`) point at `Agent\PCLink.Agent.exe`. Launching from the shortcut started the bundled
+backend hidden (healthy in 9 s, no console window) and opened the page with the code for 192.168.0.106; a second
+launch kept a single agent process. 🐛 Fixed: the empty "Connected phones" card showed because `.phones-card`
+overrode `[hidden]` (global `[hidden] { display: none !important }`). Not checked: the tray icon visually, and the
+phone list with a real phone. A force-killed agent leaves the Java server running (the next start reuses it).
 
 ### 2026-12-04 — PC Link page on the dev PC
 Installed build: launching from the icon opened the "PC Link" Edge app window with the code for 192.168.1.20, the
@@ -209,7 +231,8 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
    the notebook to confirm the HKCU Run autostart; then test from mobile data with Tailscale's code.
 2. GitHub: push blocked until `gh auth refresh -h github.com -s workflow` (token lacks the `workflow` scope).
 3. Backend: telemetry snapshots (every 5 min) + `/telemetry/latest|history`; retention jobs; Testcontainers run.
-4. Windows: named-pipe IPC server + Desktop app (pairing code/QR, pause remote access), tray indicator.
+4. Windows: named-pipe IPC server + Desktop app (pairing code/QR, pause remote access).
+   Website: redeploy so `/dl/android-update.json` and the 0.2.0 APK go live (phones on 0.1.0 need one manual install).
 5. Stage 4: sessions, signaling relay, TURN credentials.
 6. Optional later: always-on server (Oracle Cloud free VM — `scripts/deploy-server.ps1` is ready) so the phone sees
    the PC's history even while the notebook is off.
