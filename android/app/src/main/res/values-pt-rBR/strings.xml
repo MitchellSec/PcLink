@@ -56,6 +56,7 @@
     <string name="update_permission">Permita que o PC Link instale atualizações na tela que abriu, volte e toque em Atualizar de novo.</string>
     <string name="update_failed">Não foi possível baixar a atualização. Confira a internet e tente de novo.</string>
     <string name="update_action">Atualizar</string>
+    <string name="app_version">Versão %1$s</string>
     <string name="devices_no_network">O celular não está conectado a nenhuma rede. Ligue o Wi-Fi ou os dados móveis.</string>
     <string name="devices_pair">Parear um PC</string>
     <string name="devices_refresh">Atualizar</string>

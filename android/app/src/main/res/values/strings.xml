@@ -55,6 +55,7 @@
     <string name="update_permission">Allow PC Link to install updates on the screen that opened, come back and tap Update again.</string>
     <string name="update_failed">Could not download the update. Check the internet connection and try again.</string>
     <string name="update_action">Update</string>
+    <string name="app_version">Version %1$s</string>
     <string name="devices_no_network">The phone is not connected to any network. Turn on Wi-Fi or mobile data.</string>
     <string name="devices_pair">Pair a PC</string>
     <string name="devices_refresh">Refresh</string>

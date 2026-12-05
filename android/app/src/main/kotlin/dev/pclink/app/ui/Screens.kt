@@ -67,6 +67,7 @@ fun ConnectScreen(onConnected: () -> Unit, onAdvanced: () -> Unit, vm: ConnectVi
             PcButton(stringResource(R.string.pair_next), vm::next, Modifier.fillMaxWidth(), loading = s.busy, enabled = s.complete)
             PcButton(stringResource(R.string.connect_advanced), onAdvanced, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
             PreviewTag()
+            AppVersion()
         } else {
             Row(Modifier.fillMaxWidth()) {
                 TextButton(onClick = vm::back) {
@@ -194,6 +195,7 @@ fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onLoggedOut: () 
         s.devices.forEach { d -> DeviceCard(d) { onOpen(d.id) } }
         Spacer(Modifier.weight(1f))
         PcButton(stringResource(R.string.devices_pair), onPair, Modifier.fillMaxWidth())
+        AppVersion()
     }
 }
 
@@ -356,4 +358,11 @@ fun UpdateBanner(vm: dev.pclink.app.UpdateViewModel = hiltViewModel()) {
         PcButton(stringResource(R.string.update_action), vm::update, Modifier.fillMaxWidth(),
             loading = s is dev.pclink.app.UpdateState.Downloading, enabled = s !is dev.pclink.app.UpdateState.Downloading)
     }
+}
+
+/** Installed version, so the user can see an in-app update took effect. */
+@Composable
+private fun AppVersion() {
+    Text(stringResource(R.string.app_version, dev.pclink.app.BuildConfig.VERSION_NAME), style = PcLinkTheme.typography.caption,
+        color = PcLinkTheme.colors.textMuted, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
