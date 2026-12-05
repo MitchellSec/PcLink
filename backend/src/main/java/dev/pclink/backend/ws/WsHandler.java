@@ -1,6 +1,7 @@
 package dev.pclink.backend.ws;
 
 import dev.pclink.backend.auth.AuthPrincipal;
+import dev.pclink.backend.command.CommandService;
 import dev.pclink.backend.common.Json;
 import dev.pclink.backend.config.PcLinkProperties;
 import dev.pclink.backend.device.DeviceService;
@@ -30,7 +31,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Protocol v1 WebSocket endpoint (PROTOCOL.md §2). Authenticated by a single-use ticket during the handshake.
- * Handles presence, the replay guard and live telemetry fan-out; session signaling and commands arrive in
+ * Handles presence, the replay guard, live telemetry fan-out and command updates; session signaling arrives in
  * stages 4–6.
  */
 @Component
@@ -43,11 +44,15 @@ public class WsHandler extends TextWebSocketHandler {
     private final DevicePresence presence;
     private final PcLinkProperties properties;
     private final Clock clock;
+    private final CommandService commands;
+    private final DeviceService devices;
     /** message id -> first-seen epoch millis (replay guard). */
     private final Map<String, Long> seenIds = new ConcurrentHashMap<>();
 
     public WsHandler(WsRegistry registry, WsMessages messages, WsNotifier notifier, DevicePresence presence,
-                     PcLinkProperties properties, Clock clock) {
+                     PcLinkProperties properties, Clock clock, CommandService commands, DeviceService devices) {
+        this.commands = commands;
+        this.devices = devices;
         this.registry = registry;
         this.messages = messages;
         this.notifier = notifier;
@@ -74,6 +79,12 @@ public class WsHandler extends TextWebSocketHandler {
             }
             notifier.toUser(p.ownerId(), "device.status", null, p.id(),
                     DeviceService.statusPayload(p.id(), true, seen));
+            // The agent re-checks every command against its own copy of the owner's permissions: refresh it.
+            Map<String, Object> perms = new LinkedHashMap<>();
+            perms.put("userId", p.ownerId().toString());
+            perms.put("permissions", devices.permissionsOf(p.id(), p.ownerId()));
+            perms.put("unattendedAccess", devices.isUnattended(p.id()));
+            notifier.toDevice(p.id(), "device.permissions", null, perms);
             if (registry.hasSubscribers(p.id())) {
                 notifier.toDevice(p.id(), "telemetry.subscribe", null, Map.of("deviceId", p.id().toString()));
             }
@@ -131,6 +142,13 @@ public class WsHandler extends TextWebSocketHandler {
                 // The sample always carries the authenticated device id; a device cannot speak for another.
                 ((ObjectNode) payload).put("deviceId", p.id().toString());
                 registry.fanOutTelemetry(p.id(), messages.envelope("telemetry.sample", null, p.id(), payload));
+            }
+            case "command.update" -> {
+                if (!p.isDevice() || !payload.isObject()) {
+                    reply(session, "FORBIDDEN", "Device connection required", id);
+                    return;
+                }
+                commands.onDeviceUpdate(p.id(), payload);
             }
             default -> reply(session, "VALIDATION_FAILED", "Unsupported message type", id);
         }

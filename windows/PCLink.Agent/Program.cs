@@ -46,6 +46,8 @@ builder.Services.AddSingleton(sp => new BackendClient(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(BackendClient)),
     sp.GetRequiredService<AgentConfigStore>()));
 builder.Services.AddSingleton<DeviceTokenProvider>();
+builder.Services.AddSingleton<IPowerActions, WindowsPowerActions>();
+builder.Services.AddSingleton<CommandExecutor>();
 // Start order matters (hosted services start one after another): page and tray icon first so something is visible
 // right away, then the local server (waits until it answers), then the backend connection.
 builder.Services.AddSingleton<StatusPageServer>();

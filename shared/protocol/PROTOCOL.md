@@ -105,6 +105,13 @@ above. The server is `http://<ipv4>:18080`. Clients accept the code with or with
 
 `CommandDto = {id, deviceId, type, params, status: PENDING|RECEIVED|RUNNING|SUCCEEDED|FAILED|EXPIRED|CANCELLED, result?, error?, createdAt, expiresAt, completedAt?}`
 
+Rules (2026-12-05): a command is never queued: an offline PC answers `409 DEVICE_OFFLINE`. Missing permission →
+`403 PERMISSION_DENIED`; reused nonce → `409 REPLAY_DETECTED`; unknown params or out-of-range values → `400`. Types not
+implemented by the server yet answer `400 VALIDATION_FAILED` (`type`); implemented today: `POWER_SHUTDOWN`,
+`POWER_RESTART`, `POWER_SLEEP`, `POWER_LOCK`. Cancel only moves `PENDING`/`RECEIVED` to `CANCELLED` (`409` while
+`RUNNING`; a finished command is returned unchanged). `PENDING`/`RECEIVED` past `expiresAt` become `EXPIRED` and the
+app gets `command.update`.
+
 | CommandType | Permission | params | result |
 |---|---|---|---|
 | `POWER_SHUTDOWN`, `POWER_RESTART` | POWER | `{delaySeconds: 0..600}` | `{}` |
@@ -145,7 +152,7 @@ Envelope (both directions):
 | `error` | server → client | `{code, message, refId?}` |
 | `device.status` | server → user | `{deviceId, online, lastSeenAt}` |
 | `device.revoked` | server → device | `{}` (agent wipes credential, returns to pairing) |
-| `device.permissions` | server → device | `{userId, permissions, unattendedAccess}` |
+| `device.permissions` | server → device | `{userId, permissions, unattendedAccess}` — also sent on every device connect (owner's snapshot; the agent denies commands for a user it has no snapshot for). Added 2026-12-05, additive |
 | `device.linkCodeUsed` | server → device | `{}` — a phone just used this PC's link code (agent asks for a new one and shows it). Added 2026-12-04, additive |
 | `telemetry.subscribe` / `telemetry.unsubscribe` | user → server | `{deviceId}` (requires owner + `MONITOR`; else `error` `PERMISSION_DENIED`) |
 | `telemetry.subscribe` / `telemetry.unsubscribe` | server → device | `{deviceId}` — sent when the first subscriber joins / the last one leaves (and on device connect if subscribers exist); the agent switches between the 2 s and 60 s sampling intervals |
@@ -157,7 +164,7 @@ Envelope (both directions):
 | `session.end` | either → server | `{sessionId, reason}` |
 | `signal.offer` / `signal.answer` | peer → server → peer | `{sessionId, sdp}` |
 | `signal.ice` | peer → server → peer | `{sessionId, candidate, sdpMid, sdpMLineIndex}` |
-| `command.execute` | server → device | `CommandDto` |
+| `command.execute` | server → device | `CommandDto` plus `userId` (the issuing user, added 2026-12-05) |
 | `command.update` | device → server, server → user | `{commandId, status, result?, error?}` |
 | `security.event` | server → user | `{event: NEW_LOGIN|SESSION_REVOKED|DEVICE_PAIRED|DEVICE_REMOVED, at}` |
 

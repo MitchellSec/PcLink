@@ -1,0 +1,190 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using PCLink.Core.Protocol;
+using PCLink.Security;
+
+namespace PCLink.Agent.Services;
+
+/// <summary>The PC's power actions, behind an interface so command handling is testable without turning the PC off.</summary>
+public interface IPowerActions
+{
+    void Lock();
+    void Sleep();
+    /// <summary>Schedules a shutdown or restart with a visible Windows notice; open apps may still ask to save.</summary>
+    void Shutdown(bool restart, int graceSeconds, string message);
+}
+
+/// <summary>
+/// Runs <c>command.execute</c> messages. Everything is re-validated here (type allow-list, params, 60 s expiry, replay)
+/// against this PC's own copy of the issuing user's permissions; without a copy the command is denied.
+/// </summary>
+public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power, ILogger<CommandExecutor> log)
+{
+    /// <summary>Shutdown/restart always give the person at the PC this long to see the notice and save their work.</summary>
+    public const int MinimumNoticeSeconds = 10;
+    private readonly CommandValidator _validator = new();
+
+    public async Task ExecuteAsync(CommandDto cmd, Func<CommandUpdatePayload, Task> send, DateTimeOffset? now = null)
+    {
+        var granted = Granted(cmd.UserId);
+        var v = _validator.Validate(cmd, now ?? DateTimeOffset.UtcNow, granted);
+        if (!v.Ok)
+        {
+            log.LogWarning("Refused command {Type}: {Code} {Error}", cmd.Type, v.ErrorCode, v.Error);
+            var status = v.ErrorCode == "EXPIRED" ? CommandStatus.Expired : CommandStatus.Failed;
+            await send(new CommandUpdatePayload { CommandId = cmd.Id, Status = status, Error = $"{v.ErrorCode}: {v.Error}" }).ConfigureAwait(false);
+            return;
+        }
+        var type = v.Type!.Value;
+        if (type is not (CommandType.PowerLock or CommandType.PowerSleep or CommandType.PowerShutdown or CommandType.PowerRestart))
+        {
+            await Fail(cmd, send, "Not supported by this PC Link version yet.").ConfigureAwait(false);
+            return;
+        }
+
+        log.LogInformation("Running {Type} requested from the owner's phone", type);
+        await send(new CommandUpdatePayload { CommandId = cmd.Id, Status = CommandStatus.Running }).ConfigureAwait(false);
+        try
+        {
+            switch (type)
+            {
+                case CommandType.PowerLock:
+                    power.Lock();
+                    await Succeed(cmd, send).ConfigureAwait(false);
+                    break;
+                case CommandType.PowerShutdown or CommandType.PowerRestart:
+                    bool restart = type == CommandType.PowerRestart;
+                    int grace = Math.Max(MinimumNoticeSeconds, DelaySeconds(cmd));
+                    power.Shutdown(restart, grace, Notice(restart));
+                    await Succeed(cmd, send).ConfigureAwait(false);
+                    break;
+                case CommandType.PowerSleep:
+                    // Report first: once asleep the PC cannot answer.
+                    await Succeed(cmd, send).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+                    power.Sleep();
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            log.LogWarning("{Type} failed: {Message}", type, ex.Message);
+            await Fail(cmd, send, ex.Message).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The issuing user's permissions as last sent by the backend; an empty set when unknown.</summary>
+    private IReadOnlySet<Permission> Granted(string? userId)
+    {
+        var snapshot = userId is null ? null : config.Current.Permissions.FirstOrDefault(p => p.UserId == userId);
+        return snapshot is null ? new HashSet<Permission>() : snapshot.Permissions.ToHashSet();
+    }
+
+    private static int DelaySeconds(CommandDto cmd) =>
+        cmd.Params.ValueKind == System.Text.Json.JsonValueKind.Object &&
+        cmd.Params.TryGetProperty("delaySeconds", out var d) && d.TryGetInt32(out int s) ? s : 0;
+
+    private static string Notice(bool restart)
+    {
+        bool pt = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
+        return (restart, pt) switch
+        {
+            (true, true) => "O PC Link vai reiniciar este PC a pedido do celular do dono. Salve o seu trabalho.",
+            (false, true) => "O PC Link vai desligar este PC a pedido do celular do dono. Salve o seu trabalho.",
+            (true, false) => "PC Link will restart this PC at the owner's phone's request. Save your work.",
+            _ => "PC Link will shut down this PC at the owner's phone's request. Save your work.",
+        };
+    }
+
+    private static Task Succeed(CommandDto cmd, Func<CommandUpdatePayload, Task> send) =>
+        send(new CommandUpdatePayload { CommandId = cmd.Id, Status = CommandStatus.Succeeded, Result = PcLinkJson.ToElement(new EmptyResult()) });
+
+    private static Task Fail(CommandDto cmd, Func<CommandUpdatePayload, Task> send, string error) =>
+        send(new CommandUpdatePayload { CommandId = cmd.Id, Status = CommandStatus.Failed, Error = error });
+}
+
+/// <summary>Win32 power actions for the signed-in user's session (the agent runs as that user).</summary>
+public sealed partial class WindowsPowerActions : IPowerActions
+{
+    public void Lock()
+    {
+        if (!Environment.UserInteractive) throw new InvalidOperationException("No interactive session to lock.");
+        if (!LockWorkStation()) throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    public void Sleep()
+    {
+        EnableShutdownPrivilege();
+        if (!SetSuspendState(false, false, false)) throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    public void Shutdown(bool restart, int graceSeconds, string message)
+    {
+        EnableShutdownPrivilege();
+        // No SHUTDOWN_FORCE_*: apps with unsaved work can still ask the person at the PC.
+        uint flags = (restart ? ShutdownRestart | ShutdownRestartApps : ShutdownPowerOff) | ShutdownGraceOverride;
+        uint reason = ShtdnReasonMajorOther | ShtdnReasonMinorOther | ShtdnReasonFlagPlanned;
+        uint err = InitiateShutdownW(null, message, (uint)graceSeconds, flags, reason);
+        if (err != 0) throw new Win32Exception((int)err);
+    }
+
+    private static void EnableShutdownPrivilege()
+    {
+        if (!OpenProcessToken(GetCurrentProcess(), TokenAdjustPrivileges | TokenQuery, out var token))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            if (!LookupPrivilegeValueW(null, "SeShutdownPrivilege", out long luid)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            var tp = new TokenPrivileges { PrivilegeCount = 1, Luid = luid, Attributes = SePrivilegeEnabled };
+            if (!AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero) || Marshal.GetLastWin32Error() != 0)
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+        finally { CloseHandle(token); }
+    }
+
+    private const uint ShutdownRestart = 0x00000004, ShutdownPowerOff = 0x00000008, ShutdownGraceOverride = 0x00000020,
+        ShutdownRestartApps = 0x00000080;
+    private const uint ShtdnReasonMajorOther = 0x00000000, ShtdnReasonMinorOther = 0x00000000, ShtdnReasonFlagPlanned = 0x80000000;
+    private const uint TokenAdjustPrivileges = 0x0020, TokenQuery = 0x0008, SePrivilegeEnabled = 0x00000002;
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct TokenPrivileges
+    {
+        public uint PrivilegeCount;
+        public long Luid;
+        public uint Attributes;
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool LockWorkStation();
+
+    [LibraryImport("powrprof.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetSuspendState([MarshalAs(UnmanagedType.Bool)] bool hibernate,
+        [MarshalAs(UnmanagedType.Bool)] bool forceCritical, [MarshalAs(UnmanagedType.Bool)] bool disableWakeEvent);
+
+    [LibraryImport("advapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint InitiateShutdownW(string? machineName, string? message, uint gracePeriod, uint flags, uint reason);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+    [LibraryImport("advapi32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool LookupPrivilegeValueW(string? systemName, string name, out long luid);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AdjustTokenPrivileges(IntPtr token, [MarshalAs(UnmanagedType.Bool)] bool disableAll,
+        ref TokenPrivileges newState, uint bufferLength, IntPtr previousState, IntPtr returnLength);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial IntPtr GetCurrentProcess();
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(IntPtr handle);
+}

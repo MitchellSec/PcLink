@@ -13,11 +13,12 @@ _Last updated: 2026-12-05._
 | 1 — Foundation | 🚧 | Backend, Windows libs + Agent build. Android app builds. **Distribution model (2026-12-04):** the website publishes the source code (ZIP of HEAD), the signed Android APK and the step-by-step; each person builds the Windows installer and runs a personal server on their own PC. The phone connects with only the **connection code** shown in the PC window. |
 | 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. **Android app ✅ (emulator e2e, published APK)**. Website account pages not done. |
 | 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot persistence/history, SessionHost, IPC server, tray, Desktop app not done. |
-| 4–10 | ⏳ | — |
+| 4–5, 7–10 | ⏳ | — |
+| 6 — Remote management | 🚧 | **Power commands** (lock, sleep, restart, shutdown) ✅ in tests end to end (backend + agent + app); not yet run on real hardware. Files, clipboard, processes, media, WoL not done. |
 
 ## Component status
 
-### Backend (`backend/`) — builds, `./mvnw test` green (4 tests, H2, no Docker needed)
+### Backend (`backend/`) — builds, `./mvnw test` green (5 tests, H2, no Docker needed)
 * ✅ Connect by code (personal servers only, else 403): `POST /connect/preview|confirm` (public) accept a pending
   pairing code (creates the owner + pairs the PC) or a link code (`POST /agent/link-code`, device token; in-memory,
   single use, 10 min) that signs the phone in as the owner; `device.linkCodeUsed` → agent shows a new one.
@@ -36,10 +37,15 @@ _Last updated: 2026-12-05._
   (`device.status`), telemetry subscribe (owner + MONITOR) / fan-out with server-stamped `deviceId`.
 * ✅ 2026-12-05 `GET /agent/owner-sessions` (device token): the owner's signed-in apps (name, platform, online,
   watching; no ids/IPs/tokens) so the PC can show which phone is connected. Covered by `ConnectByCodeTest`.
-* ⏳ Sessions + signaling, TURN credentials, commands, telemetry snapshots/history, notifications/FCM,
+* ✅ 2026-12-05 Commands (`command/`): `POST|GET /devices/{id}/commands[/{id}]`, `.../cancel`; owner + permission +
+  strict params + per-user nonce + online check (never queued), 60 s expiry job, `command.execute` (with `userId`) to
+  the agent, `command.update` back from the executing PC only, results in `command_results`, audit events. Power types
+  only for now (others 400). The agent gets the owner's `device.permissions` snapshot on every connect.
+  Covered by `PowerCommandsTest`.
+* ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 158 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 168 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -60,9 +66,14 @@ _Last updated: 2026-12-05._
   and kills it on stop; single instance per user (opening again shows the page); `--background` for the HKCU Run
   value. `TrayIcon` = visible indicator next to the clock (click → page; menu Open / Stop; tooltip with phones
   online). The page lists the owner's phones (online / watching) from `/agent/owner-sessions`.
-* ⏳ SessionHost, Desktop (WinUI 3), IPC server, command execution.
+* ✅ 2026-12-05 `CommandExecutor`: re-validates with `CommandValidator` against the issuing user's own permission
+  snapshot (none → denied), runs lock (`LockWorkStation`), sleep (`SetSuspendState`, reported first), restart /
+  shutdown (`InitiateShutdown`, no force flags, at least 10 s visible notice, abort with `shutdown /a`); reports
+  RUNNING → SUCCEEDED/FAILED/EXPIRED. Covered by `CommandExecutorTests` (fake power) + a `BackendConnection` test.
+  🟡 Win32 calls not yet exercised on the dev PC.
+* ⏳ SessionHost, Desktop (WinUI 3), IPC server, other command types.
 
-### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 17 green
+### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 20 green
 * ✅ (emulator e2e) Start screen **Connect**: type the PC's code → fingerprint card → Connect (no address, no
   account). "Advanced" keeps the server/sign-in flow. `ConnectionCodeTest` shares the Windows vectors.
 * ✅ core: model, network (RealtimeClient, SessionManager, `ServerEndpoint` runtime server URL), security, data,
@@ -77,6 +88,9 @@ _Last updated: 2026-12-05._
   `deploy-website.ps1`), accepts only a higher versionCode, an HTTPS APK on the same host and a 64-hex SHA-256;
   downloads, verifies the hash and hands the APK to the system installer (FileProvider). `AppUpdaterTest`.
   My PCs: "PC unavailable" vs "no network" notices; retries every 10 s while the PC is off.
+* ✅ 2026-12-05 v0.3.0: PC screen "Energia" card: owner turns POWER on/off (PUT permissions), Lock / Sleep / Restart /
+  Shut down with a confirmation dialog each, waits for the result (WS `command.update` + polling), clear outcome
+  (done, offline, not allowed, no answer, failed). `PowerOutcomeTest`. 🟡 Not yet tried on a real phone.
 * ⏳ `features/*` modules still empty (their test tasks are allowed to discover no tests).
 
 ### Website (`website/`) — live at https://pclink-gamma.vercel.app (Vercel team Mayck Mitchell, project `pclink`)

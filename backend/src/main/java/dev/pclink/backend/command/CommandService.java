@@ -1,0 +1,256 @@
+package dev.pclink.backend.command;
+
+import dev.pclink.backend.audit.AuditEvent;
+import dev.pclink.backend.audit.AuditService;
+import dev.pclink.backend.common.ApiException;
+import dev.pclink.backend.common.ErrorCode;
+import dev.pclink.backend.common.Json;
+import dev.pclink.backend.device.DeviceService;
+import dev.pclink.backend.ws.DevicePresence;
+import dev.pclink.backend.ws.WsNotifier;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Commands for a PC (PROTOCOL.md §1 Commands). The backend checks ownership, the permission, the params schema, the
+ * per-user nonce and that the PC is online; the agent re-validates everything before acting. A command is never
+ * queued for an offline PC (a shutdown arriving hours later would be a surprise) and expires after 60 s.
+ */
+@Service
+public class CommandService {
+    public static final Duration TTL = Duration.ofSeconds(60);
+    private static final int MAX_RESULT_CHARS = 64 * 1024;
+    /** Statuses an agent may report, and from which states. */
+    private static final Set<CommandStatus> DEVICE_STATUSES =
+            EnumSet.of(CommandStatus.RECEIVED, CommandStatus.RUNNING, CommandStatus.SUCCEEDED, CommandStatus.FAILED,
+                    CommandStatus.EXPIRED);
+
+    private final CommandRequestRepository requests;
+    private final CommandResultRepository results;
+    private final DeviceService devices;
+    private final DevicePresence presence;
+    private final AuditService audit;
+    private final WsNotifier ws;
+    private final Clock clock;
+
+    public CommandService(CommandRequestRepository requests, CommandResultRepository results, DeviceService devices,
+                          DevicePresence presence, AuditService audit, WsNotifier ws, Clock clock) {
+        this.requests = requests;
+        this.results = results;
+        this.devices = devices;
+        this.presence = presence;
+        this.audit = audit;
+        this.ws = ws;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public CommandDtos.CommandDto create(UUID userId, UUID deviceId, CommandDtos.CreateCommand req) {
+        devices.owned(userId, deviceId);
+        CommandType type = parseType(req.type());
+        Map<String, Object> params = validateParams(type, req.params());
+        if (!presence.userMay(userId, deviceId, type.permission())) {
+            audit.record(AuditEvent.COMMAND_PERMISSION_DENIED, userId, deviceId, Map.of("type", type.name()));
+            throw new ApiException(ErrorCode.PERMISSION_DENIED, type.permission() + " permission required");
+        }
+        if (requests.existsByUserIdAndNonce(userId, req.nonce())) {
+            audit.record(AuditEvent.COMMAND_REPLAY_REJECTED, userId, deviceId, Map.of("type", type.name()));
+            throw new ApiException(ErrorCode.REPLAY_DETECTED, "Nonce already used");
+        }
+        if (!ws.registry().isDeviceOnline(deviceId)) {
+            throw new ApiException(ErrorCode.DEVICE_OFFLINE, "The PC is offline");
+        }
+        Instant now = clock.instant();
+        CommandRequest c = requests.save(new CommandRequest(userId, deviceId, type, Json.write(params), req.nonce(),
+                now, now.plus(TTL)));
+        audit.record(AuditEvent.COMMAND_REQUESTED, userId, deviceId, Map.of("type", type.name()));
+        CommandDtos.CommandDto dto = toDto(c, null);
+        Map<String, Object> execute = executePayload(dto, userId);
+        DeviceService.afterCommit(() -> ws.toDevice(deviceId, "command.execute", null, execute));
+        return dto;
+    }
+
+    @Transactional(readOnly = true)
+    public CommandDtos.CommandDto get(UUID userId, UUID deviceId, UUID commandId) {
+        devices.owned(userId, deviceId);
+        CommandRequest c = requests.findByIdAndUserIdAndDeviceId(commandId, userId, deviceId)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        return toDto(c, results.findByCommandId(c.getId()).orElse(null));
+    }
+
+    /** Only a command the PC has not started can be cancelled; a running power action is the PC's to abort. */
+    @Transactional
+    public CommandDtos.CommandDto cancel(UUID userId, UUID deviceId, UUID commandId) {
+        devices.owned(userId, deviceId);
+        CommandRequest c = requests.findByIdAndUserIdAndDeviceId(commandId, userId, deviceId)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        if (c.getStatus() == CommandStatus.PENDING || c.getStatus() == CommandStatus.RECEIVED) {
+            c.moveTo(CommandStatus.CANCELLED, clock.instant());
+            audit.record(AuditEvent.COMMAND_CANCELLED, userId, deviceId, Map.of("type", c.getType().name()));
+        } else if (!c.getStatus().terminal()) {
+            throw new ApiException(ErrorCode.CONFLICT, "The command is already running");
+        }
+        return toDto(c, results.findByCommandId(c.getId()).orElse(null));
+    }
+
+    /** {@code command.update} from an agent: only the executing PC may report, and a finished command stays finished. */
+    @Transactional
+    public void onDeviceUpdate(UUID deviceId, JsonNode payload) {
+        UUID commandId = uuid(payload.path("commandId").asString(null));
+        CommandStatus status = parseStatus(payload.path("status").asString(null));
+        if (commandId == null || status == null || !DEVICE_STATUSES.contains(status)) {
+            return;
+        }
+        CommandRequest c = requests.findById(commandId).orElse(null);
+        if (c == null || !c.getExecutorDeviceId().equals(deviceId) || c.getStatus().terminal()) {
+            return;
+        }
+        Instant now = clock.instant();
+        c.moveTo(status, now);
+        String result = null;
+        String error = null;
+        if (status.terminal()) {
+            JsonNode r = payload.get("result");
+            if (r != null && !r.isNull()) {
+                result = Json.write(r);
+                if (result.length() > MAX_RESULT_CHARS) {
+                    result = null;
+                    error = "Result too large";
+                }
+            }
+            String e = payload.path("error").asString(null);
+            if (e != null) {
+                error = e.length() > 1024 ? e.substring(0, 1024) : e;
+            }
+            results.save(new CommandResult(c.getId(), result, error, now));
+        }
+        Map<String, Object> update = updatePayload(c.getId(), status, result, error);
+        UUID userId = c.getUserId();
+        UUID target = c.getDeviceId();
+        DeviceService.afterCommit(() -> ws.toUser(userId, "command.update", null, target, update));
+    }
+
+    /** Commands the PC never finished in time end as EXPIRED, so the app can stop waiting. */
+    @Scheduled(fixedDelay = 10_000)
+    @Transactional
+    public void expire() {
+        Instant now = clock.instant();
+        List<CommandRequest> stale = requests.findByStatusInAndExpiresAtBefore(
+                List.of(CommandStatus.PENDING, CommandStatus.RECEIVED), now);
+        for (CommandRequest c : stale) {
+            c.moveTo(CommandStatus.EXPIRED, now);
+            Map<String, Object> update = updatePayload(c.getId(), CommandStatus.EXPIRED, null, null);
+            UUID userId = c.getUserId();
+            UUID target = c.getDeviceId();
+            DeviceService.afterCommit(() -> ws.toUser(userId, "command.update", null, target, update));
+        }
+    }
+
+    // ---------- validation ----------
+
+    static CommandType parseType(String raw) {
+        CommandType type;
+        try {
+            type = raw == null ? null : CommandType.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            type = null;
+        }
+        if (type == null) {
+            throw ApiException.validation("type", "Unknown command type");
+        }
+        if (!type.supported()) {
+            throw ApiException.validation("type", "Not supported by this server yet");
+        }
+        return type;
+    }
+
+    /** Strict params schema: no unknown keys, delaySeconds an integer 0..600 for shutdown/restart. */
+    static Map<String, Object> validateParams(CommandType type, Map<String, Object> raw) {
+        Map<String, Object> in = raw == null ? Map.of() : raw;
+        Set<String> allowed = switch (type) {
+            case POWER_SHUTDOWN, POWER_RESTART -> Set.of("delaySeconds");
+            default -> Set.of();
+        };
+        for (String key : in.keySet()) {
+            if (!allowed.contains(key)) {
+                throw ApiException.validation("params." + key, "Unexpected parameter");
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (allowed.contains("delaySeconds")) {
+            Object d = in.get("delaySeconds");
+            int delay = 0;
+            if (d != null) {
+                if (!(d instanceof Integer i) || i < 0 || i > 600) {
+                    throw ApiException.validation("params.delaySeconds", "Must be an integer 0..600");
+                }
+                delay = i;
+            }
+            out.put("delaySeconds", delay);
+        }
+        return out;
+    }
+
+    // ---------- mapping ----------
+
+    CommandDtos.CommandDto toDto(CommandRequest c, CommandResult r) {
+        JsonNode result = r == null || r.getResult() == null ? null : Json.parse(r.getResult());
+        return new CommandDtos.CommandDto(c.getId(), c.getDeviceId(), c.getType().name(), Json.parse(c.getParams()),
+                c.getStatus().name(), result, r == null ? null : r.getError(), c.getCreatedAt(), c.getExpiresAt(),
+                c.getCompletedAt());
+    }
+
+    /** CommandDto plus the issuing user, so the agent checks that user's permission snapshot. */
+    private static Map<String, Object> executePayload(CommandDtos.CommandDto dto, UUID userId) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", dto.id().toString());
+        m.put("deviceId", dto.deviceId().toString());
+        m.put("userId", userId.toString());
+        m.put("type", dto.type());
+        m.put("params", dto.params());
+        m.put("status", dto.status());
+        m.put("createdAt", dto.createdAt().toString());
+        m.put("expiresAt", dto.expiresAt().toString());
+        return m;
+    }
+
+    private static Map<String, Object> updatePayload(UUID id, CommandStatus status, String result, String error) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("commandId", id.toString());
+        m.put("status", status.name());
+        if (result != null) {
+            m.put("result", Json.parse(result));
+        }
+        if (error != null) {
+            m.put("error", error);
+        }
+        return m;
+    }
+
+    private static CommandStatus parseStatus(String raw) {
+        try {
+            return raw == null ? null : CommandStatus.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static UUID uuid(String raw) {
+        try {
+            return raw == null ? null : UUID.fromString(raw);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+}

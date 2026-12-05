@@ -8,6 +8,8 @@ public sealed class CommandDto
 {
     public string Id { get; set; } = "";
     public string? DeviceId { get; set; }
+    /// <summary>The user who issued it (added 2026-12-05); the agent checks that user's permission snapshot.</summary>
+    public string? UserId { get; set; }
     /// <summary>Raw type string; parsed through the allow-list by the validator (unknown types are rejected, not crashed on).</summary>
     public string Type { get; set; } = "";
     public JsonElement Params { get; set; }

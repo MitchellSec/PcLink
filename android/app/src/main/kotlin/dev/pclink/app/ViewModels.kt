@@ -247,7 +247,19 @@ data class DashboardUiState(
     val sample: TelemetrySample? = null,
     val cpuHistory: List<Float?> = emptyList(),
     val removed: Boolean = false,
+    /** The power action in flight, if any. */
+    val powerBusy: dev.pclink.core.model.CommandType? = null,
+    val powerOutcome: PowerOutcome? = null,
 )
+
+/** Result of the last power action, shown under the buttons. */
+sealed interface PowerOutcome {
+    data class Done(val type: dev.pclink.core.model.CommandType) : PowerOutcome
+    data object Offline : PowerOutcome
+    data object Denied : PowerOutcome
+    data object TimedOut : PowerOutcome
+    data object Failed : PowerOutcome
+}
 
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
@@ -289,7 +301,46 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    /** The owner allows (or stops allowing) power actions from this account. */
+    fun setPowerAllowed(allowed: Boolean) {
+        val d = _state.value.device ?: return
+        viewModelScope.launch {
+            val r = repo.setPermission(d, dev.pclink.core.model.Permission.POWER, allowed)
+            if (r is AppResult.Success) _state.update { it.copy(device = r.value.copy(online = it.device?.online ?: r.value.online), powerOutcome = null) }
+        }
+    }
+
+    fun power(type: dev.pclink.core.model.CommandType) {
+        if (_state.value.powerBusy != null) return
+        _state.update { it.copy(powerBusy = type, powerOutcome = null) }
+        viewModelScope.launch {
+            val params = if (type == dev.pclink.core.model.CommandType.POWER_SHUTDOWN || type == dev.pclink.core.model.CommandType.POWER_RESTART)
+                kotlinx.serialization.json.buildJsonObject { put("delaySeconds", kotlinx.serialization.json.JsonPrimitive(0)) }
+            else kotlinx.serialization.json.JsonObject(emptyMap())
+            val outcome = powerOutcome(type, repo.runCommand(deviceId, type, params))
+            _state.update { it.copy(powerBusy = null, powerOutcome = outcome) }
+        }
+    }
+
     override fun onCleared() {
         repo.realtime.unsubscribeTelemetry(deviceId)
+    }
+}
+
+/** Maps a command's result to what the dashboard shows; pure so it is unit-tested. */
+internal fun powerOutcome(type: dev.pclink.core.model.CommandType, r: AppResult<dev.pclink.core.model.CommandDto>): PowerOutcome = when (r) {
+    is AppResult.Success -> when (r.value.status) {
+        dev.pclink.core.model.CommandStatus.SUCCEEDED -> PowerOutcome.Done(type)
+        dev.pclink.core.model.CommandStatus.EXPIRED -> PowerOutcome.TimedOut
+        else -> if (r.value.error?.toString()?.contains("PERMISSION_DENIED") == true) PowerOutcome.Denied else PowerOutcome.Failed
+    }
+    is AppResult.Failure -> when (val e = r.error) {
+        dev.pclink.core.model.AppError.Timeout -> PowerOutcome.TimedOut
+        is dev.pclink.core.model.AppError.Api -> when (e.code) {
+            dev.pclink.core.model.ErrorCode.DEVICE_OFFLINE -> PowerOutcome.Offline
+            dev.pclink.core.model.ErrorCode.PERMISSION_DENIED -> PowerOutcome.Denied
+            else -> PowerOutcome.Failed
+        }
+        else -> PowerOutcome.Failed
     }
 }

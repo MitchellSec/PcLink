@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -306,6 +307,7 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, vm: DashboardView
             Spacer(Modifier.height(Spacing.s))
             Sparkline(s.cpuHistory, stringResource(R.string.dash_cpu), t?.cpu?.usagePercent?.let { pct(it.toFloat()) }, capacity = 30, height = 56.dp)
         }
+        if (d != null) PowerCard(d, s.powerBusy, s.powerOutcome, vm::power, vm::setPowerAllowed)
         Text(stringResource(R.string.dash_coming), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
         Spacer(Modifier.weight(1f))
         PcButton(stringResource(R.string.dash_remove), vm::remove, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
@@ -365,4 +367,92 @@ fun UpdateBanner(vm: dev.pclink.app.UpdateViewModel = hiltViewModel()) {
 private fun AppVersion() {
     Text(stringResource(R.string.app_version, dev.pclink.app.BuildConfig.VERSION_NAME), style = PcLinkTheme.typography.caption,
         color = PcLinkTheme.colors.textMuted, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}
+
+// ---------- Power ----------
+
+/**
+ * Lock / sleep / restart / shut down. Needs the POWER permission, which the owner turns on here; every action asks
+ * for confirmation first. The PC re-checks the permission and shows its own notice before a restart or shutdown.
+ */
+@Composable
+private fun PowerCard(
+    d: DeviceDto,
+    busy: dev.pclink.core.model.CommandType?,
+    outcome: dev.pclink.app.PowerOutcome?,
+    onPower: (dev.pclink.core.model.CommandType) -> Unit,
+    onAllowed: (Boolean) -> Unit,
+) {
+    var confirm by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<dev.pclink.core.model.CommandType?>(null) }
+    val allowed = dev.pclink.core.model.Permission.POWER in d.permissions
+    PcCard {
+        Overline(stringResource(R.string.power_title))
+        Spacer(Modifier.height(Spacing.s))
+        if (!allowed) {
+            Text(stringResource(R.string.power_allow_body), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+            Spacer(Modifier.height(Spacing.s))
+            PcButton(stringResource(R.string.power_allow), { onAllowed(true) }, Modifier.fillMaxWidth(), style = PcButtonStyle.TONAL)
+            return@PcCard
+        }
+        val actions = listOf(
+            dev.pclink.core.model.CommandType.POWER_LOCK to R.string.power_lock,
+            dev.pclink.core.model.CommandType.POWER_SLEEP to R.string.power_sleep,
+            dev.pclink.core.model.CommandType.POWER_RESTART to R.string.power_restart,
+            dev.pclink.core.model.CommandType.POWER_SHUTDOWN to R.string.power_shutdown,
+        )
+        actions.chunked(2).forEach { row ->
+            TileRow {
+                row.forEach { (type, label) ->
+                    PcButton(stringResource(label), { confirm = type }, Modifier.weight(1f),
+                        style = if (type == dev.pclink.core.model.CommandType.POWER_SHUTDOWN) PcButtonStyle.DESTRUCTIVE else PcButtonStyle.OUTLINED,
+                        enabled = d.online && busy == null, loading = busy == type)
+                }
+            }
+            Spacer(Modifier.height(Spacing.xs))
+        }
+        val note = when {
+            busy != null -> stringResource(R.string.power_sending)
+            outcome is dev.pclink.app.PowerOutcome.Done -> stringResource(when (outcome.type) {
+                dev.pclink.core.model.CommandType.POWER_LOCK -> R.string.power_done_lock
+                dev.pclink.core.model.CommandType.POWER_SLEEP -> R.string.power_done_sleep
+                dev.pclink.core.model.CommandType.POWER_RESTART -> R.string.power_done_restart
+                else -> R.string.power_done_shutdown
+            })
+            outcome == dev.pclink.app.PowerOutcome.Offline -> stringResource(R.string.power_offline)
+            outcome == dev.pclink.app.PowerOutcome.Denied -> stringResource(R.string.power_denied)
+            outcome == dev.pclink.app.PowerOutcome.TimedOut -> stringResource(R.string.power_timeout)
+            outcome == dev.pclink.app.PowerOutcome.Failed -> stringResource(R.string.power_failed)
+            else -> null
+        }
+        note?.let {
+            Text(it, style = PcLinkTheme.typography.caption,
+                color = if (outcome != null && outcome !is dev.pclink.app.PowerOutcome.Done) PcLinkTheme.colors.error else PcLinkTheme.colors.textMuted)
+        }
+        PcButton(stringResource(R.string.power_disallow), { onAllowed(false) }, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT, enabled = busy == null)
+    }
+    confirm?.let { type ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = null },
+            text = {
+                Text(stringResource(when (type) {
+                    dev.pclink.core.model.CommandType.POWER_LOCK -> R.string.power_confirm_lock
+                    dev.pclink.core.model.CommandType.POWER_SLEEP -> R.string.power_confirm_sleep
+                    dev.pclink.core.model.CommandType.POWER_RESTART -> R.string.power_confirm_restart
+                    else -> R.string.power_confirm_shutdown
+                }), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text)
+            },
+            confirmButton = {
+                TextButton(onClick = { confirm = null; onPower(type) }) {
+                    Text(stringResource(when (type) {
+                        dev.pclink.core.model.CommandType.POWER_LOCK -> R.string.power_lock
+                        dev.pclink.core.model.CommandType.POWER_SLEEP -> R.string.power_sleep
+                        dev.pclink.core.model.CommandType.POWER_RESTART -> R.string.power_restart
+                        else -> R.string.power_shutdown
+                    }), color = if (type == dev.pclink.core.model.CommandType.POWER_SHUTDOWN) PcLinkTheme.colors.error else PcLinkTheme.colors.text)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.power_cancel), color = PcLinkTheme.colors.textMuted) } },
+            containerColor = PcLinkTheme.colors.surface,
+        )
+    }
 }

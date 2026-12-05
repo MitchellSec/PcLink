@@ -26,7 +26,8 @@ public sealed class BackendConnectionHandleTests : IDisposable
         _ = _identity.PublicKeySpkiBase64; // materialize the key on disk
         var backend = new BackendClient(_http, _config);
         _conn = new BackendConnection(_config, _state, backend, _identity, new DeviceTokenProvider(backend, _identity, _config),
-            Hardware.Value, NullLogger<BackendConnection>.Instance);
+            Hardware.Value, new CommandExecutor(_config, new NoPower(), NullLogger<CommandExecutor>.Instance),
+            NullLogger<BackendConnection>.Instance);
         _state.ConnectionState = ConnectionStates.Connected;
     }
 
@@ -52,6 +53,23 @@ public sealed class BackendConnectionHandleTests : IDisposable
         _conn.Handle(Env(WsTypes.TelemetryUnsubscribe));
         Assert.False(_conn.Interval.IsActive());
         Assert.Equal(_conn.Interval.Idle, _conn.Interval.Current());
+    }
+
+    [Fact]
+    public async Task CommandExecuteIsRunAndReportedAsCommandUpdates()
+    {
+        var sent = new System.Collections.Concurrent.ConcurrentQueue<WsEnvelope>();
+        _conn.Sender = e => { sent.Enqueue(e); return Task.CompletedTask; };
+        _conn.Handle(Env(WsTypes.DevicePermissions, new DevicePermissionsPayload("u1", [Permission.Power], false)));
+        _conn.Handle(Env(WsTypes.CommandExecute, new CommandDto
+        {
+            Id = Guid.NewGuid().ToString(), UserId = "u1", Type = "POWER_LOCK",
+            Params = System.Text.Json.JsonSerializer.SerializeToElement(new { }),
+            CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(60),
+        }));
+        for (int i = 0; i < 50 && sent.Count < 2; i++) await Task.Delay(20);
+        Assert.All(sent, e => Assert.Equal(WsTypes.CommandUpdate, e.Type));
+        Assert.Equal([CommandStatus.Running, CommandStatus.Succeeded], sent.Select(e => e.PayloadAs<CommandUpdatePayload>()!.Status));
     }
 
     [Fact]
@@ -128,4 +146,12 @@ public sealed class BackendConnectionHandleTests : IDisposable
             Assert.InRange(s, min, max);
         }
     }
+}
+
+internal sealed class NoPower : IPowerActions
+{
+    public int Locks;
+    public void Lock() => Locks++;
+    public void Sleep() { }
+    public void Shutdown(bool restart, int graceSeconds, string message) { }
 }

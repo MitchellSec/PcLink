@@ -105,6 +105,11 @@ public class DeviceService {
         return devices.findByIdAndOwnerId(deviceId, userId).orElseThrow(() -> ApiException.notFound("Device"));
     }
 
+    @Transactional(readOnly = true)
+    public boolean isUnattended(UUID deviceId) {
+        return devices.findById(deviceId).map(Device::isUnattendedAccess).orElse(false);
+    }
+
     public List<Permission> permissionsOf(UUID deviceId, UUID userId) {
         return permissions.findByDeviceIdAndUserId(deviceId, userId).stream()
                 .map(DevicePermission::getPermission).sorted().toList();

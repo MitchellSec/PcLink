@@ -33,6 +33,8 @@ import dev.pclink.core.network.SessionManager
 import dev.pclink.core.network.apiCall
 import dev.pclink.core.model.PcLinkJson
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -203,6 +205,48 @@ class PcLinkRepository @Inject constructor(
     fun cachedDevices(): List<DeviceDto> = cache.read().map { it.copy(online = false) }
     suspend fun device(id: String): AppResult<DeviceDto> = apiCall { api.device(id) }
     suspend fun removeDevice(id: String): AppResult<Unit> = apiCall { api.deleteDevice(id) }
+
+    /** Grants or withdraws one permission for this account on the PC, keeping the others as they are. */
+    suspend fun setPermission(device: DeviceDto, permission: Permission, granted: Boolean): AppResult<DeviceDto> {
+        val perms = (device.permissions.toSet().let { if (granted) it + permission else it - permission }).sortedBy { it.ordinal }
+        return apiCall { api.updatePermissions(device.id, dev.pclink.core.model.UpdatePermissionsRequest(perms, device.unattendedAccess)) }
+    }
+
+    /**
+     * Sends a command and waits for its final status: `command.update` over the WebSocket, with `GET .../commands/{id}`
+     * every 1.5 s as a fallback. The PC lets a command expire after 60 s, so 75 s covers the EXPIRED transition.
+     */
+    suspend fun runCommand(
+        deviceId: String,
+        type: dev.pclink.core.model.CommandType,
+        params: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
+    ): AppResult<dev.pclink.core.model.CommandDto> {
+        val nonce = java.util.UUID.randomUUID().toString().replace("-", "")
+        val created = apiCall { api.createCommand(deviceId, dev.pclink.core.model.CreateCommandRequest(type, params, nonce)) }
+        val cmd = (created as? AppResult.Success)?.value ?: return created
+        if (cmd.status.isTerminal) return created
+        val final = kotlinx.coroutines.withTimeoutOrNull(75_000) {
+            kotlinx.coroutines.flow.channelFlow {
+                launch {
+                    realtime.events.collect { env ->
+                        if (env.type != dev.pclink.core.model.WsTypes.COMMAND_UPDATE) return@collect
+                        val u = runCatching {
+                            PcLinkJson.decodeFromJsonElement(dev.pclink.core.model.CommandUpdatePayload.serializer(), env.payload)
+                        }.getOrNull()
+                        if (u?.commandId == cmd.id) send(cmd.copy(status = u.status, result = u.result, error = u.error))
+                    }
+                }
+                launch {
+                    while (true) {
+                        kotlinx.coroutines.delay(1_500)
+                        val r = apiCall { api.command(deviceId, cmd.id) }
+                        if (r is AppResult.Success) send(r.value)
+                    }
+                }
+            }.first { it.status.isTerminal }
+        }
+        return if (final != null) AppResult.Success(final) else AppResult.Failure(AppError.Timeout)
+    }
 
     suspend fun preview(code: String): AppResult<PairingPreviewDto> =
         apiCall { api.pairingPreview(PairingPreviewRequest(normalizeCode(code))) }

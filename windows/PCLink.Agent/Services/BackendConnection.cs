@@ -13,7 +13,7 @@ namespace PCLink.Agent.Services;
 /// <summary>
 /// Agent lifecycle against the backend: pairing (when there is no device id), device authentication,
 /// the WebSocket connection with reconnect/backoff, and live telemetry at the adaptive cadence.
-/// Session signaling and commands are handled in later stages; unknown message types are ignored.
+/// Commands go to <see cref="CommandExecutor"/>; session signaling comes in a later stage; unknown message types are ignored.
 /// </summary>
 public sealed class BackendConnection(
     AgentConfigStore config,
@@ -22,8 +22,12 @@ public sealed class BackendConnection(
     DeviceIdentity identity,
     DeviceTokenProvider tokens,
     HardwareCollector hardware,
+    CommandExecutor commands,
     ILogger<BackendConnection> log) : BackgroundService
 {
+    /// <summary>Sends an envelope while the WebSocket is open (null otherwise). Settable so tests can capture output.</summary>
+    internal Func<WsEnvelope, Task>? Sender { get; set; }
+
     private const string RemoteWatcher = "remote";
     private static readonly TimeSpan PairingPoll = TimeSpan.FromSeconds(3);
     /** Link codes live 10 minutes on the server; a fresh one is shown a little before that. */
@@ -132,6 +136,13 @@ public sealed class BackendConnection(
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var sendLock = new SemaphoreSlim(1, 1);
+        Sender = async env =>
+        {
+            byte[] bytes = PcLinkJson.SerializeToUtf8(env);
+            await sendLock.WaitAsync(linked.Token).ConfigureAwait(false);
+            try { await ws.SendAsync(bytes, WebSocketMessageType.Text, true, linked.Token).ConfigureAwait(false); }
+            finally { sendLock.Release(); }
+        };
         Task telemetry = TelemetryLoopAsync(ws, sendLock, linked.Token);
         Task linkCodes = LinkCodeLoopAsync(linked.Token);
         Task phones = OwnerSessionsLoopAsync(linked.Token);
@@ -142,6 +153,7 @@ public sealed class BackendConnection(
         finally
         {
             _interval.RemoveWatcher(RemoteWatcher);
+            Sender = null;
             await linked.CancelAsync().ConfigureAwait(false);
             try { await telemetry.ConfigureAwait(false); } catch (OperationCanceledException) { }
             try { await linkCodes.ConfigureAwait(false); } catch (OperationCanceledException) { }
@@ -220,6 +232,9 @@ public sealed class BackendConnection(
                         c.Permissions.Add(perms);
                     });
                 break;
+            case WsTypes.CommandExecute:
+                if (env.PayloadAs<CommandDto>() is { } cmd) _ = RunCommandAsync(cmd);
+                break;
             case WsTypes.DeviceLinkCodeUsed:
                 // A phone just connected with the code on screen: show a new one right away.
                 if (_linkCodeUsed.CurrentCount == 0) _linkCodeUsed.Release();
@@ -231,6 +246,23 @@ public sealed class BackendConnection(
             case WsTypes.Error:
                 if (env.PayloadAs<ErrorPayload>() is { } err) log.LogDebug("Backend error {Code}: {Message}", err.Code, err.Message);
                 break;
+        }
+    }
+
+    /// <summary>Runs a command off the receive loop and reports each step back as <c>command.update</c>.</summary>
+    internal async Task RunCommandAsync(CommandDto cmd)
+    {
+        try
+        {
+            await commands.ExecuteAsync(cmd, async update =>
+            {
+                if (Sender is { } send)
+                    await send(WsEnvelope.Create(WsTypes.CommandUpdate, update, config.Current.DeviceId)).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogWarning("Command {Id} could not be completed: {Message}", cmd.Id, ex.Message);
         }
     }
 
