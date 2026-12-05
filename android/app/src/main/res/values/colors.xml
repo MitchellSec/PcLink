@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="pc_background">#0C0D0F</color>
+    <!-- Same as the design system's background (LightPcLinkColors / DarkPcLinkColors). -->
+    <color name="pc_background">#F3F3EF</color>
     <color name="ic_launcher_background">#141619</color>
 </resources>

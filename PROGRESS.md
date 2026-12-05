@@ -91,6 +91,10 @@ _Last updated: 2026-12-05._
 * ✅ 2026-12-05 v0.3.0: PC screen "Energia" card: owner turns POWER on/off (PUT permissions), Lock / Sleep / Restart /
   Shut down with a confirmation dialog each, waits for the result (WS `command.update` + polling), clear outcome
   (done, offline, not allowed, no answer, failed). `PowerOutcomeTest`. 🟡 Not yet tried on a real phone.
+* ✅ 2026-12-05 v0.3.1 (code only, not published yet): the window theme follows the system (light `Theme.PcLink` +
+  `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
+  theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
+  dark splash and app with light icons (before: dark splash and white icons in light mode).
 * ⏳ `features/*` modules still empty (their test tasks are allowed to discover no tests).
 
 ### Website (`website/`) — live at https://pclink-gamma.vercel.app (Vercel team Mayck Mitchell, project `pclink`)
@@ -107,6 +111,8 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
+* ✅ 2026-12-05 deployed 0.3.0 (versionCode 4, sha256 `c9c057b3…09616`, same signer `d3132916…efc64`): the
+  served APK and `/dl/android-update.json` checked in production.
 * ✅ 2026-12-05 deployed 0.2.1 (versionCode 3, sha256 `98f0a4da…0e312`, same signer) as a test update. Before it:
   `/dl/android-update.json` (versionCode 2, 0.2.0) live; the served APK's SHA-256 matches
   the manifest (`d015df3c…49f33`) and it is signed with the same certificate as 0.1.0 (`d3132916…efc64`). ZIP, APK,
@@ -246,9 +252,9 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
 
 ## Next actions
 Working version: **0.3.0 — Power** (plan in ROADMAP.md → Release plan).
-1. Publish the 0.3.0 APK (`scripts/deploy-website.ps1`) and update the phone in-app (also tests the updater).
+1. ✅ 0.3.0 published. Publish 0.3.1 (status-bar fix) and update the phone in-app (also tests the updater).
 2. Real phone: connect with the code on the PC Link page, allow power control, try Lock, then Sleep/Restart; record it.
 3. Reboot the notebook to confirm the HKCU Run autostart; check the tray icon (click, menu, tooltip).
-4. Android: status-bar icons are white on the light theme at launch.
+4. ✅ Android status-bar icons on the light theme (0.3.1, emulator-verified).
 5. Then start 0.4.0 (media, screenshot, processes).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
