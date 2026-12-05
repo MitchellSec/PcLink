@@ -93,6 +93,9 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
+* ✅ 2026-12-05 deployed: `/dl/android-update.json` (versionCode 2, 0.2.0) live; the served APK's SHA-256 matches
+  the manifest (`d015df3c…49f33`) and it is signed with the same certificate as 0.1.0 (`d3132916…efc64`). ZIP, APK,
+  SHA256SUMS 200. `deploy-website.ps1` no longer aborts on npx stderr under Windows PowerShell 5.1.
 * ⏳ verify-email / reset-password pages (needs the backend's public URL).
 
 ### Database — Supabase project `pclink` (ref `gkxhmftcrhachaqgsmyc`, sa-east-1, free)
@@ -232,7 +235,7 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
 2. GitHub: push blocked until `gh auth refresh -h github.com -s workflow` (token lacks the `workflow` scope).
 3. Backend: telemetry snapshots (every 5 min) + `/telemetry/latest|history`; retention jobs; Testcontainers run.
 4. Windows: named-pipe IPC server + Desktop app (pairing code/QR, pause remote access).
-   Website: redeploy so `/dl/android-update.json` and the 0.2.0 APK go live (phones on 0.1.0 need one manual install).
+   Real phone: install 0.2.0 once by hand (0.1.0 has no updater), then confirm the in-app update with a 0.2.1.
 5. Stage 4: sessions, signaling relay, TURN credentials.
 6. Optional later: always-on server (Oracle Cloud free VM — `scripts/deploy-server.ps1` is ready) so the phone sees
    the PC's history even while the notebook is off.

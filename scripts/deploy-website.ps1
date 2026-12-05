@@ -50,6 +50,9 @@ try {
     # --archive=tgz: one upload instead of one request per file.
     # Explicit branches instead of splatting: Windows PowerShell 5.1 mangled the splatted args ("more than one path").
     Push-Location dist
+    # npx/vercel write notices to stderr; with 'Stop' (and output redirected) PowerShell 5.1 turns them into a
+    # terminating NativeCommandError before anything uploads. Success is judged by $LASTEXITCODE instead.
+    $ErrorActionPreference = 'Continue'
     try {
         if ($Preview) { npx --yes vercel@latest deploy . --archive=tgz --yes }
         else { npx --yes vercel@latest deploy . --prod --archive=tgz --yes }
