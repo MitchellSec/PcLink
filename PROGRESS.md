@@ -126,6 +126,8 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
+* ✅ 2026-12-05 deployed 0.4.0 (versionCode 6, sha256 `498ecb2d…ba6719`, same signer): manifest, served APK and signer
+  checked in production; source ZIP has no keystore/.env.
 * ✅ 2026-12-05 deployed 0.3.0 (versionCode 4, sha256 `c9c057b3…09616`, same signer `d3132916…efc64`): the
   served APK and `/dl/android-update.json` checked in production.
 * ✅ 2026-12-05 deployed 0.2.1 (versionCode 3, sha256 `98f0a4da…0e312`, same signer) as a test update. Before it:
@@ -274,9 +276,8 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
 
 ## Next actions
 Working versions: **0.3.0 — Power** (phone test pending) and **0.4.0 — Quick controls** (code + tests done) (plan in ROADMAP.md → Release plan).
-1. ✅ 0.3.0 published. 0.3.1 and 0.4.0 are built but **not published**: Vercel blocks new deploys ("commit author
-   doesn't have access to this team", TEAM_ACCESS_REQUIRED) since 2026-12-05 ~16:40; fix it in the Vercel dashboard
-   (team members / account e-mails, or the blocked deployment) and run `scripts/deploy-website.ps1` again.
+1. ✅ 0.4.0 published (it includes the 0.3.1 status-bar fix). Update the phone in-app. Note: Vercel blocked two deploys
+   for ~1 h ("commit author doesn't have access to this team"); the same script worked again later, nothing changed here.
 2. Real phone: connect with the code on the PC Link page, allow power control, try Lock, then Sleep/Restart; record it.
 3. Reboot the notebook to confirm the HKCU Run autostart; check the tray icon (click, menu, tooltip).
 4. ✅ Android status-bar icons on the light theme (0.3.1, emulator-verified).
