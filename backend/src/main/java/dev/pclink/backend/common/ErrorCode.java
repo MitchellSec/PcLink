@@ -20,6 +20,7 @@ public enum ErrorCode {
     DEVICE_OFFLINE(HttpStatus.CONFLICT),
     PERMISSION_DENIED(HttpStatus.FORBIDDEN),
     REPLAY_DETECTED(HttpStatus.CONFLICT),
+    PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
     INTERNAL(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

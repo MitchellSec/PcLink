@@ -1,3 +1,4 @@
+using PCLink.Agent.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -47,6 +48,10 @@ builder.Services.AddSingleton(sp => new BackendClient(
     sp.GetRequiredService<AgentConfigStore>()));
 builder.Services.AddSingleton<DeviceTokenProvider>();
 builder.Services.AddSingleton<IPowerActions, WindowsPowerActions>();
+builder.Services.AddSingleton<IQuickActions, WindowsQuickActions>();
+builder.Services.AddSingleton<UserNotifier>();
+builder.Services.AddSingleton<IUserNotifier>(sp => sp.GetRequiredService<UserNotifier>());
+builder.Services.AddSingleton<IScreenshotSink, BackendScreenshotSink>();
 builder.Services.AddSingleton<CommandExecutor>();
 // Start order matters (hosted services start one after another): page and tray icon first so something is visible
 // right away, then the local server (waits until it answers), then the backend connection.

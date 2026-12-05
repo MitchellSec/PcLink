@@ -26,8 +26,8 @@ done. Stages above stay as the long-term map.
 
 | Version | Theme | Scope | Why this order |
 |---|---|---|---|
-| **0.3.0** | Power | Lock / sleep / restart / shut down (code done). Publish, real-phone test, confirm HKCU Run after a reboot, tray icon check, status-bar icons on the light theme. | Finishes what is built; first real "act on the PC" feature. |
-| **0.4.0** | Quick controls | Media keys + volume (`MEDIA_*`), screenshot (`SCREENSHOT`, `MONITOR_LIST`), processes list / end task (`PROCESS_*`, protected list). Reuses the command pipeline from 0.3.0. | High daily value, low cost: no new transport. |
+| **0.3.0** | Power | ✅ published 2026-12-05 (0.3.1 with the status-bar fix built, publish blocked by Vercel). Lock / sleep / restart / shut down. Publish, real-phone test, confirm HKCU Run after a reboot, tray icon check, status-bar icons on the light theme. | Finishes what is built; first real "act on the PC" feature. |
+| **0.4.0** | Quick controls | ✅ code + tests 2026-12-05 (real-phone test pending). Media keys + volume (`MEDIA_*`), screenshot (`SCREENSHOT`, `MONITOR_LIST`), processes list / end task (`PROCESS_*`, protected list). Reuses the command pipeline from 0.3.0. | High daily value, low cost: no new transport. |
 | **0.5.0** | Reliable monitoring | Telemetry history (5-min snapshots, `/telemetry/history`, charts), retention jobs, alerts in the app (PC offline, CPU temp / disk thresholds) as local notifications, "pause remote access" in the tray menu. | Makes the monitor useful over time; pause is required before screen access. |
 | **0.6.0** | See the screen | SessionHost in the user session, Desktop Duplication capture, H.264 (HW, SW fallback), sessions + WebRTC signaling + TURN credentials, view-only remote screen on Android, multi-monitor pick. | The core feature; split from control to land it safely. |
 | **0.7.0** | Control the screen | Mouse / touchpad / keyboard input, audio (WASAPI → Opus), rotation, adaptive quality, reconnection. | Builds on 0.6.0's session. |

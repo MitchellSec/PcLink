@@ -248,6 +248,13 @@ class PcLinkRepository @Inject constructor(
         return if (final != null) AppResult.Success(final) else AppResult.Failure(AppError.Timeout)
     }
 
+    /** Downloads a finished SCREENSHOT command's JPEG (the server hands it out once, then drops it). */
+    suspend fun screenshot(deviceId: String, commandId: String): AppResult<ByteArray> =
+        when (val r = apiCall { api.screenshot(deviceId, commandId) }) {
+            is AppResult.Success -> withContext(Dispatchers.IO) { r.value.use { AppResult.Success(it.bytes()) } }
+            is AppResult.Failure -> r
+        }
+
     suspend fun preview(code: String): AppResult<PairingPreviewDto> =
         apiCall { api.pairingPreview(PairingPreviewRequest(normalizeCode(code))) }
 

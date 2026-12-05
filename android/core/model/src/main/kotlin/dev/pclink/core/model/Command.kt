@@ -61,7 +61,7 @@ data class ProcessInfo(
 )
 
 @Serializable
-data class ProcessListResult(val processes: List<ProcessInfo> = emptyList())
+data class ProcessListResult(val processes: List<ProcessInfo> = emptyList(), val truncated: Boolean = false)
 
 @Serializable
 data class MediaInfoResult(
@@ -70,12 +70,16 @@ data class MediaInfoResult(
     val app: String? = null,
     val playing: Boolean = false,
     val volume: Int? = null,
-    val muted: Boolean = false,
-    val outputDevices: List<JsonElement> = emptyList(),
+    val muted: Boolean? = null,
+    val outputDevices: List<String> = emptyList(),
 )
 
 @Serializable
 data class ScreenshotResult(val mime: String, val dataBase64: String, val width: Int, val height: Int)
+
+/** SCREENSHOT result since 0.4.0; the JPEG itself is downloaded from `GET /devices/{id}/commands/{cid}/screenshot`. */
+@Serializable
+data class ScreenshotInfo(val mime: String = "image/jpeg", val width: Int = 0, val height: Int = 0)
 
 @Serializable
 data class MonitorInfo(val index: Int, val name: String? = null, val width: Int = 0, val height: Int = 0, val primary: Boolean = false)

@@ -10,7 +10,8 @@ namespace PCLink.Agent.Services;
 /// Click → the PC Link page; right-click → open / stop. The tooltip says how many phones are online.
 /// Not shown when running as a Windows service (no desktop).
 /// </summary>
-public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer page, AgentState state) : IHostedService
+public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer page, AgentState state, UserNotifier notifier)
+    : IHostedService
 {
     private Thread? _thread;
     private ApplicationContext? _context;
@@ -54,6 +55,12 @@ public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer
             Visible = true,
         };
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenPage(); };
+        // Notices for the person at the PC (e.g. a screenshot was taken), shown as Windows notifications.
+        notifier.Attach((title, text) =>
+        {
+            try { menu.BeginInvoke(() => icon.ShowBalloonTip(5000, title, text, ToolTipIcon.Info)); }
+            catch (InvalidOperationException) { }
+        });
 
         using var timer = new System.Windows.Forms.Timer { Interval = 5000 };
         timer.Tick += (_, _) => icon.Text = Tooltip(pt);
@@ -62,6 +69,7 @@ public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer
 
         _context = new ApplicationContext();
         Application.Run(_context);
+        notifier.Attach(null);
         icon.Visible = false;
         menu.Dispose();
     }

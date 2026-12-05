@@ -1,0 +1,301 @@
+package dev.pclink.app.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.pclink.app.ProcessesViewModel
+import dev.pclink.app.QuickControlsViewModel
+import dev.pclink.app.QuickError
+import dev.pclink.app.QuickUiState
+import dev.pclink.app.R
+import dev.pclink.core.designsystem.component.PcButton
+import dev.pclink.core.designsystem.component.PcButtonStyle
+import dev.pclink.core.designsystem.component.PcCard
+import dev.pclink.core.designsystem.theme.PcLinkShapes
+import dev.pclink.core.designsystem.theme.PcLinkTheme
+import dev.pclink.core.designsystem.theme.Spacing
+import dev.pclink.core.model.DeviceDto
+import dev.pclink.core.model.MediaKey
+import dev.pclink.core.model.Permission
+import dev.pclink.core.model.ProcessInfo
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Media, screenshot and processes on the PC screen (0.4.0). */
+@Composable
+fun QuickControlsSection(onProcesses: () -> Unit, vm: QuickControlsViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val d = s.device ?: return
+    MediaCard(d, s, vm)
+    ScreenshotCard(d, s, vm)
+    PcCard {
+        Overline(stringResource(R.string.quick_proc_title))
+        Spacer(Modifier.height(Spacing.s))
+        Text(stringResource(R.string.quick_proc_body), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+        Spacer(Modifier.height(Spacing.s))
+        PcButton(stringResource(R.string.quick_proc_open), onProcesses, Modifier.fillMaxWidth(), style = PcButtonStyle.OUTLINED)
+    }
+}
+
+@Composable
+private fun AllowBlock(body: String, allow: String, onAllow: () -> Unit) {
+    Text(body, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+    Spacer(Modifier.height(Spacing.s))
+    PcButton(allow, onAllow, Modifier.fillMaxWidth(), style = PcButtonStyle.TONAL)
+}
+
+@Composable
+private fun ErrorNote(e: QuickError?) {
+    if (e == null) return
+    Text(quickErrorText(e), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.error)
+}
+
+@Composable
+private fun quickErrorText(e: QuickError): String = stringResource(
+    when (e) {
+        QuickError.OFFLINE -> R.string.quick_err_offline
+        QuickError.DENIED -> R.string.quick_err_denied
+        QuickError.TIMEOUT -> R.string.quick_err_timeout
+        QuickError.PROTECTED -> R.string.quick_err_protected
+        QuickError.LOCKED -> R.string.quick_err_locked
+        QuickError.NOT_FOUND -> R.string.quick_err_not_found
+        QuickError.FAILED -> R.string.quick_err_failed
+    },
+)
+
+@Composable
+private fun MediaCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewModel) {
+    PcCard {
+        Overline(stringResource(R.string.quick_media_title))
+        Spacer(Modifier.height(Spacing.s))
+        if (Permission.MEDIA !in d.permissions) {
+            AllowBlock(stringResource(R.string.quick_media_allow_body), stringResource(R.string.quick_media_allow)) {
+                vm.setAllowed(Permission.MEDIA, true)
+            }
+            return@PcCard
+        }
+        val m = s.media
+        val title = m?.title
+        Text(title ?: stringResource(R.string.quick_media_nothing), style = PcLinkTheme.typography.headline, color = PcLinkTheme.colors.text)
+        listOfNotNull(m?.artist, m?.app).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+            Text(it, style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        }
+        Spacer(Modifier.height(Spacing.s))
+        val enabled = d.online && s.mediaBusy == null
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            listOf(
+                MediaKey.PREVIOUS to R.string.quick_media_prev,
+                MediaKey.PLAY_PAUSE to R.string.quick_media_play_pause,
+                MediaKey.NEXT to R.string.quick_media_next,
+            ).forEach { (key, label) ->
+                PcButton(stringResource(label), { vm.mediaKey(key) }, Modifier.weight(1f),
+                    style = if (key == MediaKey.PLAY_PAUSE) PcButtonStyle.FILLED else PcButtonStyle.OUTLINED,
+                    enabled = enabled, loading = s.mediaBusy == key)
+            }
+        }
+        Spacer(Modifier.height(Spacing.s))
+        val volume = m?.volume
+        if (volume == null) {
+            Text(stringResource(R.string.quick_media_volume_unknown), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        } else {
+            var slider by remember(volume) { mutableFloatStateOf(volume.toFloat()) }
+            Text(stringResource(R.string.quick_media_volume, slider.roundToInt()), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+            Slider(
+                value = slider, onValueChange = { slider = it }, valueRange = 0f..100f, enabled = d.online,
+                onValueChangeFinished = { vm.setVolume(slider.roundToInt()) },
+                colors = SliderDefaults.colors(thumbColor = PcLinkTheme.colors.primary, activeTrackColor = PcLinkTheme.colors.primary),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                PcButton(stringResource(if (m.muted == true) R.string.quick_media_unmute else R.string.quick_media_mute),
+                    { vm.mediaKey(MediaKey.MUTE) }, Modifier.weight(1f), style = PcButtonStyle.OUTLINED, enabled = enabled,
+                    loading = s.mediaBusy == MediaKey.MUTE)
+                PcButton(stringResource(R.string.quick_media_refresh), vm::refreshMedia, Modifier.weight(1f),
+                    style = PcButtonStyle.OUTLINED, enabled = d.online && !s.mediaLoading, loading = s.mediaLoading)
+            }
+        }
+        ErrorNote(s.mediaError)
+        PcButton(stringResource(R.string.quick_media_disallow), { vm.setAllowed(Permission.MEDIA, false) }, Modifier.fillMaxWidth(),
+            style = PcButtonStyle.TEXT)
+    }
+}
+
+@Composable
+private fun ScreenshotCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewModel) {
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    PcCard {
+        Overline(stringResource(R.string.quick_shot_title))
+        Spacer(Modifier.height(Spacing.s))
+        if (Permission.SCREENSHOT !in d.permissions) {
+            AllowBlock(stringResource(R.string.quick_shot_allow_body), stringResource(R.string.quick_shot_allow)) {
+                vm.setAllowed(Permission.SCREENSHOT, true)
+            }
+            return@PcCard
+        }
+        if (s.monitors.size > 1) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                s.monitors.forEach { mon ->
+                    FilterChip(
+                        selected = s.monitorIndex == mon.index,
+                        onClick = { vm.selectMonitor(mon.index) },
+                        label = {
+                            Text(stringResource(if (mon.primary) R.string.quick_shot_primary else R.string.quick_shot_monitor, mon.index + 1))
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PcLinkTheme.colors.primarySoft,
+                            selectedLabelColor = PcLinkTheme.colors.text,
+                            labelColor = PcLinkTheme.colors.textMuted,
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.xs))
+        }
+        PcButton(stringResource(R.string.quick_shot_take), vm::screenshot, Modifier.fillMaxWidth(), style = PcButtonStyle.TONAL,
+            enabled = d.online && !s.shotBusy, loading = s.shotBusy)
+        s.shot?.let { bmp ->
+            Spacer(Modifier.height(Spacing.s))
+            val desc = stringResource(R.string.quick_shot_desc)
+            Image(
+                bmp.asImageBitmap(), contentDescription = desc, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
+                    .clip(PcLinkShapes.small).clickable { fullscreen = true },
+            )
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        Text(stringResource(R.string.quick_shot_note), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        ErrorNote(s.shotError)
+        PcButton(stringResource(R.string.quick_shot_disallow), { vm.setAllowed(Permission.SCREENSHOT, false) }, Modifier.fillMaxWidth(),
+            style = PcButtonStyle.TEXT)
+    }
+    val bmp = s.shot
+    if (fullscreen && bmp != null) {
+        Dialog(onDismissRequest = { fullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            var scale by remember { mutableFloatStateOf(1f) }
+            var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+            val zoom = rememberTransformableState { z, pan, _ ->
+                scale = (scale * z).coerceIn(1f, 6f)
+                offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+            }
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+                val desc = stringResource(R.string.quick_shot_desc)
+                Image(
+                    bmp.asImageBitmap(), contentDescription = desc, contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().transformable(zoom)
+                        .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+                )
+                TextButton(onClick = { fullscreen = false }, modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding()) {
+                    Text(stringResource(R.string.quick_shot_close), color = androidx.compose.ui.graphics.Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProcessesScreen(onBack: () -> Unit, vm: ProcessesViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    var confirm by remember { mutableStateOf<ProcessInfo?>(null) }
+    val d = s.device
+    PcScreen {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text(stringResource(dev.pclink.core.designsystem.R.string.ds_back), color = PcLinkTheme.colors.text) }
+            Spacer(Modifier.weight(1f))
+            if (d != null && Permission.PROCESSES in d.permissions) {
+                PcButton(stringResource(R.string.quick_proc_refresh), vm::refresh, style = PcButtonStyle.TEXT,
+                    enabled = d.online && !s.loading, loading = s.loading)
+            }
+        }
+        Overline(d?.name ?: " ")
+        Text(stringResource(R.string.quick_proc_title), style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
+        if (d == null) return@PcScreen
+        if (Permission.PROCESSES !in d.permissions) {
+            AllowBlock(stringResource(R.string.quick_proc_allow_body), stringResource(R.string.quick_proc_allow)) { vm.setAllowed(true) }
+            return@PcScreen
+        }
+        PcField(s.query, vm::onQuery, stringResource(R.string.quick_proc_search), Modifier.fillMaxWidth())
+        s.ended?.let { Text(stringResource(R.string.quick_proc_ended, it), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted) }
+        ErrorNote(s.error)
+        val shown = s.shown
+        if (shown.isEmpty() && !s.loading) {
+            Text(stringResource(R.string.quick_proc_empty), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+        }
+        Column {
+            shown.forEach { p -> ProcessRow(p, enabled = d.online && s.killing == null, killing = s.killing == p.pid) { confirm = p } }
+        }
+        if (s.truncated) Text(stringResource(R.string.quick_proc_truncated), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        PcButton(stringResource(R.string.quick_proc_disallow), { vm.setAllowed(false) }, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
+    }
+    confirm?.let { p ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            text = { Text(stringResource(R.string.quick_proc_confirm, p.name), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text) },
+            confirmButton = {
+                TextButton(onClick = { confirm = null; vm.kill(p) }) { Text(stringResource(R.string.quick_proc_end), color = PcLinkTheme.colors.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.quick_cancel), color = PcLinkTheme.colors.textMuted) } },
+            containerColor = PcLinkTheme.colors.surface,
+        )
+    }
+}
+
+@Composable
+private fun ProcessRow(p: ProcessInfo, enabled: Boolean, killing: Boolean, onEnd: () -> Unit) {
+    val cpu = p.cpuPercent?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "—"
+    val mem = p.memoryBytes?.let { String.format(Locale.getDefault(), "%.0f MB", it / 1_048_576.0) } ?: "—"
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = Spacing.xs).semantics(mergeDescendants = true) { contentDescription = "${p.name}, CPU $cpu, $mem" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(p.name, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text, maxLines = 1)
+            Text(stringResource(R.string.quick_proc_line, cpu, mem), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        }
+        Spacer(Modifier.width(Spacing.s))
+        if (p.protected) {
+            Text(stringResource(R.string.quick_proc_protected), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        } else {
+            PcButton(stringResource(R.string.quick_proc_end), onEnd, style = PcButtonStyle.TEXT, enabled = enabled, loading = killing)
+        }
+    }
+}

@@ -27,6 +27,7 @@ import dev.pclink.app.ui.ConnectScreen
 import dev.pclink.app.ui.DashboardScreen
 import dev.pclink.app.ui.DevicesScreen
 import dev.pclink.app.ui.PairScreen
+import dev.pclink.app.ui.ProcessesScreen
 import dev.pclink.app.ui.ServerScreen
 import dev.pclink.core.designsystem.theme.PcLinkTheme
 
@@ -57,7 +58,9 @@ private object Routes {
     const val DEVICES = "devices"
     const val PAIR = "pair"
     const val DASHBOARD = "device/{id}"
+    const val PROCESSES = "device/{id}/processes"
     fun dashboard(id: String) = "device/$id"
+    fun processes(id: String) = "device/$id/processes"
 }
 
 @Composable
@@ -101,8 +104,10 @@ private fun AppNavHost(nav: NavHostController, start: String) {
                 nav.navigate(Routes.dashboard(id)) { popUpTo(Routes.DEVICES) }
             })
         }
+        composable(Routes.PROCESSES) { ProcessesScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.DASHBOARD) {
-            DashboardScreen(onBack = { nav.popBackStack() }, onRemoved = { nav.reset(Routes.DEVICES) })
+            val id = it.arguments?.getString("id").orEmpty()
+            DashboardScreen(onBack = { nav.popBackStack() }, onRemoved = { nav.reset(Routes.DEVICES) }, onProcesses = { nav.navigate(Routes.processes(id)) })
         }
     }
 }

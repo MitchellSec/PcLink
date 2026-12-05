@@ -8,6 +8,8 @@ import dev.pclink.backend.common.Json;
 import dev.pclink.backend.device.DeviceService;
 import dev.pclink.backend.ws.DevicePresence;
 import dev.pclink.backend.ws.WsNotifier;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,9 +45,10 @@ public class CommandService {
     private final AuditService audit;
     private final WsNotifier ws;
     private final Clock clock;
+    private final ScreenshotStore screenshots;
 
     public CommandService(CommandRequestRepository requests, CommandResultRepository results, DeviceService devices,
-                          DevicePresence presence, AuditService audit, WsNotifier ws, Clock clock) {
+                          DevicePresence presence, AuditService audit, WsNotifier ws, Clock clock, ScreenshotStore screenshots) {
         this.requests = requests;
         this.results = results;
         this.devices = devices;
@@ -53,6 +56,7 @@ public class CommandService {
         this.audit = audit;
         this.ws = ws;
         this.clock = clock;
+        this.screenshots = screenshots;
     }
 
     @Transactional
@@ -146,6 +150,7 @@ public class CommandService {
     @Transactional
     public void expire() {
         Instant now = clock.instant();
+        screenshots.purge(now);
         List<CommandRequest> stale = requests.findByStatusInAndExpiresAtBefore(
                 List.of(CommandStatus.PENDING, CommandStatus.RECEIVED), now);
         for (CommandRequest c : stale) {
@@ -155,6 +160,46 @@ public class CommandService {
             UUID target = c.getDeviceId();
             DeviceService.afterCommit(() -> ws.toUser(userId, "command.update", null, target, update));
         }
+    }
+
+    // ---------- screenshots ----------
+
+    /** The executing PC uploads the JPEG of a SCREENSHOT command it has not finished yet. */
+    public void acceptScreenshot(UUID deviceId, UUID commandId, long declaredLength, InputStream body)
+            throws IOException {
+        if (declaredLength > ScreenshotStore.MAX_BYTES) {
+            throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 4 MiB");
+        }
+        CommandRequest c = requests.findById(commandId)
+                .filter(r -> r.getExecutorDeviceId().equals(deviceId) && r.getType() == CommandType.SCREENSHOT)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        if (c.getStatus().terminal()) {
+            throw new ApiException(ErrorCode.CONFLICT, "The command already finished");
+        }
+        byte[] jpeg = body.readNBytes(ScreenshotStore.MAX_BYTES + 1);
+        if (jpeg.length > ScreenshotStore.MAX_BYTES) {
+            throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 4 MiB");
+        }
+        if (jpeg.length < 3 || (jpeg[0] & 0xFF) != 0xFF || (jpeg[1] & 0xFF) != 0xD8 || (jpeg[2] & 0xFF) != 0xFF) {
+            throw ApiException.validation("body", "Not a JPEG image");
+        }
+        if (!screenshots.put(commandId, jpeg, clock.instant())) {
+            throw ApiException.rateLimited(10);
+        }
+    }
+
+    /** The owner downloads the image once; afterwards (or after 2 min) it is gone. */
+    public byte[] takeScreenshot(UUID userId, UUID deviceId, UUID commandId) {
+        devices.owned(userId, deviceId);
+        CommandRequest c = requests.findByIdAndUserIdAndDeviceId(commandId, userId, deviceId)
+                .filter(r -> r.getType() == CommandType.SCREENSHOT)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        byte[] jpeg = screenshots.take(c.getId(), clock.instant());
+        if (jpeg == null) {
+            throw ApiException.notFound("Screenshot");
+        }
+        audit.record(AuditEvent.SCREENSHOT_DOWNLOADED, userId, deviceId, Map.of("bytes", jpeg.length));
+        return jpeg;
     }
 
     // ---------- validation ----------
@@ -175,11 +220,18 @@ public class CommandService {
         return type;
     }
 
-    /** Strict params schema: no unknown keys, delaySeconds an integer 0..600 for shutdown/restart. */
+    static final Set<String> MEDIA_KEYS =
+            Set.of("PLAY_PAUSE", "NEXT", "PREVIOUS", "STOP", "VOLUME_UP", "VOLUME_DOWN", "MUTE");
+
+    /** Strict params schema (PROTOCOL.md §1 Commands): no unknown keys, typed and ranged values. */
     static Map<String, Object> validateParams(CommandType type, Map<String, Object> raw) {
         Map<String, Object> in = raw == null ? Map.of() : raw;
         Set<String> allowed = switch (type) {
             case POWER_SHUTDOWN, POWER_RESTART -> Set.of("delaySeconds");
+            case PROCESS_KILL -> Set.of("pid", "name");
+            case MEDIA_KEY -> Set.of("key");
+            case MEDIA_SET_VOLUME -> Set.of("level");
+            case SCREENSHOT -> Set.of("monitorIndex");
             default -> Set.of();
         };
         for (String key : in.keySet()) {
@@ -188,18 +240,35 @@ public class CommandService {
             }
         }
         Map<String, Object> out = new LinkedHashMap<>();
-        if (allowed.contains("delaySeconds")) {
-            Object d = in.get("delaySeconds");
-            int delay = 0;
-            if (d != null) {
-                if (!(d instanceof Integer i) || i < 0 || i > 600) {
-                    throw ApiException.validation("params.delaySeconds", "Must be an integer 0..600");
+        switch (type) {
+            case POWER_SHUTDOWN, POWER_RESTART -> out.put("delaySeconds",
+                    in.get("delaySeconds") == null ? 0 : intIn(in, "delaySeconds", 0, 600));
+            case PROCESS_KILL -> {
+                out.put("pid", intIn(in, "pid", 1, Integer.MAX_VALUE));
+                if (!(in.get("name") instanceof String n) || n.isBlank() || n.length() > 260) {
+                    throw ApiException.validation("params.name", "Required, at most 260 characters");
                 }
-                delay = i;
+                out.put("name", n);
             }
-            out.put("delaySeconds", delay);
+            case MEDIA_KEY -> {
+                if (!(in.get("key") instanceof String k) || !MEDIA_KEYS.contains(k)) {
+                    throw ApiException.validation("params.key", "Must be one of " + MEDIA_KEYS);
+                }
+                out.put("key", k);
+            }
+            case MEDIA_SET_VOLUME -> out.put("level", intIn(in, "level", 0, 100));
+            case SCREENSHOT -> out.put("monitorIndex", intIn(in, "monitorIndex", 0, 31));
+            default -> {
+            }
         }
         return out;
+    }
+
+    private static int intIn(Map<String, Object> in, String key, int min, int max) {
+        if (!(in.get(key) instanceof Integer i) || i < min || i > max) {
+            throw ApiException.validation("params." + key, "Must be an integer " + min + ".." + max);
+        }
+        return i;
     }
 
     // ---------- mapping ----------

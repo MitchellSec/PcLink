@@ -261,7 +261,7 @@ fun PairScreen(onClose: () -> Unit, onPaired: (String) -> Unit, vm: PairViewMode
 // ---------- Dashboard ----------
 
 @Composable
-fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, vm: DashboardViewModel = hiltViewModel()) {
+fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -> Unit, vm: DashboardViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.removed) { if (s.removed) onRemoved() }
     val d = s.device
@@ -308,6 +308,7 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, vm: DashboardView
             Sparkline(s.cpuHistory, stringResource(R.string.dash_cpu), t?.cpu?.usagePercent?.let { pct(it.toFloat()) }, capacity = 30, height = 56.dp)
         }
         if (d != null) PowerCard(d, s.powerBusy, s.powerOutcome, vm::power, vm::setPowerAllowed)
+        if (d != null) QuickControlsSection(onProcesses)
         Text(stringResource(R.string.dash_coming), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
         Spacer(Modifier.weight(1f))
         PcButton(stringResource(R.string.dash_remove), vm::remove, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)

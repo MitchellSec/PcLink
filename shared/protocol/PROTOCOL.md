@@ -108,7 +108,8 @@ above. The server is `http://<ipv4>:18080`. Clients accept the code with or with
 Rules (2026-12-05): a command is never queued: an offline PC answers `409 DEVICE_OFFLINE`. Missing permission →
 `403 PERMISSION_DENIED`; reused nonce → `409 REPLAY_DETECTED`; unknown params or out-of-range values → `400`. Types not
 implemented by the server yet answer `400 VALIDATION_FAILED` (`type`); implemented today: `POWER_SHUTDOWN`,
-`POWER_RESTART`, `POWER_SLEEP`, `POWER_LOCK`. Cancel only moves `PENDING`/`RECEIVED` to `CANCELLED` (`409` while
+`POWER_RESTART`, `POWER_SLEEP`, `POWER_LOCK` (0.3.0) and, since 0.4.0, `PROCESS_LIST`, `PROCESS_KILL`, `MEDIA_KEY`,
+`MEDIA_SET_VOLUME`, `MEDIA_INFO`, `SCREENSHOT`, `MONITOR_LIST`. Cancel only moves `PENDING`/`RECEIVED` to `CANCELLED` (`409` while
 `RUNNING`; a finished command is returned unchanged). `PENDING`/`RECEIVED` past `expiresAt` become `EXPIRED` and the
 app gets `command.update`.
 
@@ -127,6 +128,17 @@ app gets `command.update`.
 | `SCREENSHOT` | SCREENSHOT | `{monitorIndex}` | `{mime: "image/jpeg", dataBase64, width, height}` (≤ 4 MiB, not stored by the backend; relayed then dropped) |
 | `MONITOR_LIST` | MONITOR | `{}` | `{monitors: [{index, name, width, height, primary}]}` |
 
+Screenshot image path (2026-12-05, additive; replaces the "chunked into the command result" note): the image never
+travels over the WebSocket (64 KiB limit) and is never written to the database.
+1. The agent captures the monitor (JPEG, longest side ≤ 1920 px) and shows a visible Windows notification
+   ("a screenshot was sent to your phone").
+2. It uploads the bytes: `PUT /agent/commands/{commandId}/screenshot` (device token, `Content-Type: image/jpeg`,
+   ≤ 4 MiB) → `204`. Only for a `SCREENSHOT` command that this device executes and that has not finished; else
+   `404` / `409` / `413`.
+3. It reports `command.update` `SUCCEEDED` with `result: {mime: "image/jpeg", width, height}` (no `dataBase64`).
+4. The app downloads it once: `GET /devices/{id}/commands/{commandId}/screenshot` (owner) → `200 image/jpeg`.
+   The server keeps it in memory only, deletes it on that download or after 2 min (`404` afterwards).
+
 ### Notifications & preferences 🔒
 | `PUT /push-tokens` | `{token, platform: ANDROID}` → `204` |
 | `DELETE /push-tokens/{token}` | → `204` |
@@ -144,7 +156,7 @@ Envelope (both directions):
 * `id` is unique; the server drops duplicates seen within 5 min (replay guard) and messages with `ts` more
   than 2 min off.
 * Server pings every 25 s; clients must answer pong (standard WS control frames). Max message 64 KiB
-  (screenshots use the REST command result path, chunked by the agent into the command result).
+  (screenshots use their own REST path, see Commands → Screenshot image path).
 
 | type | direction | payload |
 |---|---|---|

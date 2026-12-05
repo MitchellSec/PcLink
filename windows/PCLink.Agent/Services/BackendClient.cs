@@ -62,6 +62,18 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
     public Task<OwnerSessionsResponse> GetOwnerSessionsAsync(string deviceToken, CancellationToken ct) =>
         SendAsync<OwnerSessionsResponse>(HttpMethod.Get, "agent/owner-sessions", null, deviceToken, null, ct);
 
+    /// <summary>Uploads a SCREENSHOT command's JPEG (PROTOCOL.md: Screenshot image path).</summary>
+    public async Task UploadScreenshotAsync(string deviceToken, string commandId, byte[] jpeg, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, new Uri(ApiBase, $"agent/commands/{Uri.EscapeDataString(commandId)}/screenshot"));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        req.Headers.Authorization = new("Bearer", deviceToken);
+        req.Content = new ByteArrayContent(jpeg);
+        req.Content.Headers.ContentType = new("image/jpeg");
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Screenshot upload failed ({(int)resp.StatusCode}).");
+    }
+
     public Task<WsTicketResponse> WsTicketAsync(string deviceToken, CancellationToken ct) =>
         SendAsync<WsTicketResponse>(HttpMethod.Post, "ws/ticket", null, deviceToken, null, ct);
 

@@ -26,7 +26,8 @@ public sealed class BackendConnectionHandleTests : IDisposable
         _ = _identity.PublicKeySpkiBase64; // materialize the key on disk
         var backend = new BackendClient(_http, _config);
         _conn = new BackendConnection(_config, _state, backend, _identity, new DeviceTokenProvider(backend, _identity, _config),
-            Hardware.Value, new CommandExecutor(_config, new NoPower(), NullLogger<CommandExecutor>.Instance),
+            Hardware.Value, new CommandExecutor(_config, new NoPower(), new FakeQuick(), new FakeSink(), new FakeNotifier(),
+                NullLogger<CommandExecutor>.Instance),
             NullLogger<BackendConnection>.Instance);
         _state.ConnectionState = ConnectionStates.Connected;
     }

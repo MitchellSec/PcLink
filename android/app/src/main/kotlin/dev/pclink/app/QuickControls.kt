@@ -1,0 +1,263 @@
+package dev.pclink.app
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.pclink.core.model.AppError
+import dev.pclink.core.model.AppResult
+import dev.pclink.core.model.CommandDto
+import dev.pclink.core.model.CommandStatus
+import dev.pclink.core.model.CommandType
+import dev.pclink.core.model.DeviceDto
+import dev.pclink.core.model.ErrorCode
+import dev.pclink.core.model.MediaInfoResult
+import dev.pclink.core.model.MediaKey
+import dev.pclink.core.model.MonitorInfo
+import dev.pclink.core.model.MonitorListResult
+import dev.pclink.core.model.PcLinkJson
+import dev.pclink.core.model.Permission
+import dev.pclink.core.model.ProcessInfo
+import dev.pclink.core.model.ProcessListResult
+import dev.pclink.core.model.ScreenshotInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import javax.inject.Inject
+
+/** Why a quick control did not work, shown under the control. */
+enum class QuickError { OFFLINE, DENIED, TIMEOUT, PROTECTED, LOCKED, NOT_FOUND, FAILED }
+
+/** Maps a command's outcome to what the screen shows (null = it worked). Pure, so it is unit-tested. */
+internal fun quickError(r: AppResult<CommandDto>): QuickError? = when (r) {
+    is AppResult.Success -> {
+        val error = r.value.error?.toString().orEmpty()
+        when (r.value.status) {
+            CommandStatus.SUCCEEDED -> null
+            CommandStatus.EXPIRED -> QuickError.TIMEOUT
+            else -> when {
+                "PROCESS_PROTECTED" in error -> QuickError.PROTECTED
+                "SCREEN_UNAVAILABLE" in error -> QuickError.LOCKED
+                "PERMISSION_DENIED" in error -> QuickError.DENIED
+                "NOT_FOUND" in error -> QuickError.NOT_FOUND
+                else -> QuickError.FAILED
+            }
+        }
+    }
+    is AppResult.Failure -> when (val e = r.error) {
+        AppError.Timeout -> QuickError.TIMEOUT
+        is AppError.Api -> when (e.code) {
+            ErrorCode.DEVICE_OFFLINE -> QuickError.OFFLINE
+            ErrorCode.PERMISSION_DENIED -> QuickError.DENIED
+            ErrorCode.NOT_FOUND -> QuickError.NOT_FOUND
+            else -> QuickError.FAILED
+        }
+        else -> QuickError.FAILED
+    }
+}
+
+/** Processes matching the search (name, case-insensitive), busiest first. Pure, so it is unit-tested. */
+internal fun filterProcesses(all: List<ProcessInfo>, query: String): List<ProcessInfo> {
+    val q = query.trim()
+    return all.asSequence()
+        .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+        .sortedWith(compareByDescending<ProcessInfo> { it.cpuPercent ?: 0.0 }.thenByDescending { it.memoryBytes ?: 0L })
+        .toList()
+}
+
+private fun <T> CommandDto.decode(serializer: KSerializer<T>): T? =
+    result?.let { runCatching { PcLinkJson.decodeFromJsonElement(serializer, it) }.getOrNull() }
+
+private fun params(vararg pairs: Pair<String, Any>): JsonObject = buildJsonObject {
+    pairs.forEach { (k, v) -> put(k, if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString())) }
+}
+
+data class QuickUiState(
+    val device: DeviceDto? = null,
+    val media: MediaInfoResult? = null,
+    val mediaBusy: MediaKey? = null,
+    val mediaLoading: Boolean = false,
+    val mediaError: QuickError? = null,
+    val monitors: List<MonitorInfo> = emptyList(),
+    val monitorIndex: Int = 0,
+    val shot: Bitmap? = null,
+    val shotBusy: Boolean = false,
+    val shotError: QuickError? = null,
+)
+
+/** Media and screenshot cards on the PC screen (0.4.0). */
+@HiltViewModel
+class QuickControlsViewModel @Inject constructor(
+    private val repo: PcLinkRepository,
+    savedState: SavedStateHandle,
+) : ViewModel() {
+    private val deviceId: String = checkNotNull(savedState["id"])
+    private val _state = MutableStateFlow(QuickUiState())
+    val state: StateFlow<QuickUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            (repo.device(deviceId) as? AppResult.Success)?.let { r ->
+                _state.update { it.copy(device = r.value) }
+                if (r.value.online) {
+                    if (Permission.MEDIA in r.value.permissions) refreshMedia()
+                    if (Permission.SCREENSHOT in r.value.permissions) loadMonitors()
+                }
+            }
+        }
+    }
+
+    fun setAllowed(permission: Permission, allowed: Boolean) {
+        val d = _state.value.device ?: return
+        viewModelScope.launch {
+            val r = repo.setPermission(d, permission, allowed)
+            if (r is AppResult.Success) {
+                _state.update { it.copy(device = r.value.copy(online = d.online), mediaError = null, shotError = null) }
+                if (allowed && d.online && permission == Permission.MEDIA) refreshMedia()
+                if (allowed && d.online && permission == Permission.SCREENSHOT) loadMonitors()
+                if (!allowed && permission == Permission.SCREENSHOT) _state.update { it.copy(shot = null) }
+            }
+        }
+    }
+
+    fun refreshMedia() {
+        _state.update { it.copy(mediaLoading = true) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.MEDIA_INFO)
+            val info = (r as? AppResult.Success)?.value?.decode(MediaInfoResult.serializer())
+            _state.update { it.copy(mediaLoading = false, media = info ?: it.media, mediaError = quickError(r)) }
+        }
+    }
+
+    fun mediaKey(key: MediaKey) {
+        if (_state.value.mediaBusy != null) return
+        _state.update { it.copy(mediaBusy = key, mediaError = null) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.MEDIA_KEY, params("key" to key.name))
+            _state.update { it.copy(mediaBusy = null, mediaError = quickError(r)) }
+            if (quickError(r) == null) {
+                delay(700) // let the player switch tracks / the mixer settle before reading it back
+                refreshMedia()
+            }
+        }
+    }
+
+    fun setVolume(level: Int) {
+        _state.update { s -> s.copy(media = s.media?.let { m -> m.copy(volume = level, muted = if (level > 0) false else m.muted) }, mediaError = null) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.MEDIA_SET_VOLUME, params("level" to level.coerceIn(0, 100)))
+            _state.update { it.copy(mediaError = quickError(r)) }
+        }
+    }
+
+    private fun loadMonitors() {
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.MONITOR_LIST)
+            val list = (r as? AppResult.Success)?.value?.decode(MonitorListResult.serializer())?.monitors.orEmpty()
+            _state.update { it.copy(monitors = list, monitorIndex = it.monitorIndex.coerceIn(0, (list.size - 1).coerceAtLeast(0))) }
+        }
+    }
+
+    fun selectMonitor(index: Int) = _state.update { it.copy(monitorIndex = index) }
+
+    fun screenshot() {
+        if (_state.value.shotBusy) return
+        _state.update { it.copy(shotBusy = true, shotError = null) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.SCREENSHOT, params("monitorIndex" to _state.value.monitorIndex))
+            val err = quickError(r)
+            val cmd = (r as? AppResult.Success)?.value
+            if (err != null || cmd == null || cmd.decode(ScreenshotInfo.serializer()) == null) {
+                _state.update { it.copy(shotBusy = false, shotError = err ?: QuickError.FAILED) }
+                return@launch
+            }
+            val bitmap = when (val img = repo.screenshot(deviceId, cmd.id)) {
+                is AppResult.Success -> withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(img.value, 0, img.value.size) }
+                is AppResult.Failure -> null
+            }
+            _state.update { it.copy(shotBusy = false, shot = bitmap ?: it.shot, shotError = if (bitmap == null) QuickError.FAILED else null) }
+        }
+    }
+}
+
+data class ProcessesUiState(
+    val device: DeviceDto? = null,
+    val all: List<ProcessInfo> = emptyList(),
+    val truncated: Boolean = false,
+    val query: String = "",
+    val loading: Boolean = false,
+    val killing: Int? = null,
+    val ended: String? = null,
+    val error: QuickError? = null,
+) {
+    val shown: List<ProcessInfo> get() = filterProcesses(all, query)
+}
+
+/** The PC's running apps, with "end task" for the ones that are not protected (0.4.0). */
+@HiltViewModel
+class ProcessesViewModel @Inject constructor(
+    private val repo: PcLinkRepository,
+    savedState: SavedStateHandle,
+) : ViewModel() {
+    private val deviceId: String = checkNotNull(savedState["id"])
+    private val _state = MutableStateFlow(ProcessesUiState())
+    val state: StateFlow<ProcessesUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            (repo.device(deviceId) as? AppResult.Success)?.let { r ->
+                _state.update { it.copy(device = r.value) }
+                if (Permission.PROCESSES in r.value.permissions) refresh()
+            }
+        }
+    }
+
+    fun setAllowed(allowed: Boolean) {
+        val d = _state.value.device ?: return
+        viewModelScope.launch {
+            val r = repo.setPermission(d, Permission.PROCESSES, allowed)
+            if (r is AppResult.Success) {
+                _state.update { it.copy(device = r.value.copy(online = d.online), error = null, all = if (allowed) it.all else emptyList()) }
+                if (allowed) refresh()
+            }
+        }
+    }
+
+    fun onQuery(q: String) = _state.update { it.copy(query = q.take(64)) }
+
+    fun refresh() {
+        if (_state.value.loading) return
+        _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.PROCESS_LIST)
+            val list = (r as? AppResult.Success)?.value?.decode(ProcessListResult.serializer())
+            _state.update {
+                it.copy(loading = false, all = list?.processes ?: it.all, truncated = list?.truncated ?: it.truncated, error = quickError(r))
+            }
+        }
+    }
+
+    fun kill(p: ProcessInfo) {
+        if (_state.value.killing != null || p.protected) return
+        _state.update { it.copy(killing = p.pid, ended = null, error = null) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.PROCESS_KILL, params("pid" to p.pid, "name" to p.name))
+            val err = quickError(r)
+            _state.update {
+                it.copy(killing = null, error = err, ended = if (err == null) p.name else null,
+                    all = if (err == null) it.all.filterNot { x -> x.pid == p.pid } else it.all)
+            }
+        }
+    }
+}

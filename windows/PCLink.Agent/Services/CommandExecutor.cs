@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
+using System.Text.Json;
+using PCLink.Agent.Commands;
 using PCLink.Core.Protocol;
 using PCLink.Security;
 
@@ -19,13 +21,22 @@ public interface IPowerActions
 /// Runs <c>command.execute</c> messages. Everything is re-validated here (type allow-list, params, 60 s expiry, replay)
 /// against this PC's own copy of the issuing user's permissions; without a copy the command is denied.
 /// </summary>
-public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power, ILogger<CommandExecutor> log)
+public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power, IQuickActions quick,
+    IScreenshotSink screenshots, IUserNotifier notifier, ILogger<CommandExecutor> log)
 {
     /// <summary>Shutdown/restart always give the person at the PC this long to see the notice and save their work.</summary>
     public const int MinimumNoticeSeconds = 10;
     private readonly CommandValidator _validator = new();
 
-    public async Task ExecuteAsync(CommandDto cmd, Func<CommandUpdatePayload, Task> send, DateTimeOffset? now = null)
+    private static readonly HashSet<CommandType> Supported =
+    [
+        CommandType.PowerLock, CommandType.PowerSleep, CommandType.PowerShutdown, CommandType.PowerRestart,
+        CommandType.MediaKey, CommandType.MediaSetVolume, CommandType.MediaInfo, CommandType.ProcessList,
+        CommandType.ProcessKill, CommandType.MonitorList, CommandType.Screenshot,
+    ];
+
+    public async Task ExecuteAsync(CommandDto cmd, Func<CommandUpdatePayload, Task> send, DateTimeOffset? now = null,
+        CancellationToken ct = default)
     {
         var granted = Granted(cmd.UserId);
         var v = _validator.Validate(cmd, now ?? DateTimeOffset.UtcNow, granted);
@@ -37,7 +48,7 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
             return;
         }
         var type = v.Type!.Value;
-        if (type is not (CommandType.PowerLock or CommandType.PowerSleep or CommandType.PowerShutdown or CommandType.PowerRestart))
+        if (!Supported.Contains(type))
         {
             await Fail(cmd, send, "Not supported by this PC Link version yet.").ConfigureAwait(false);
             return;
@@ -62,17 +73,61 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
                 case CommandType.PowerSleep:
                     // Report first: once asleep the PC cannot answer.
                     await Succeed(cmd, send).ConfigureAwait(false);
-                    await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
                     power.Sleep();
+                    break;
+                case CommandType.MediaKey:
+                    quick.MediaKey(Params<MediaKeyParams>(cmd).Key);
+                    await Succeed(cmd, send).ConfigureAwait(false);
+                    break;
+                case CommandType.MediaSetVolume:
+                    quick.SetVolume(Params<MediaSetVolumeParams>(cmd).Level);
+                    await Succeed(cmd, send).ConfigureAwait(false);
+                    break;
+                case CommandType.MediaInfo:
+                    await Succeed(cmd, send, await quick.MediaInfoAsync(ct).ConfigureAwait(false)).ConfigureAwait(false);
+                    break;
+                case CommandType.ProcessList:
+                    await Succeed(cmd, send, await quick.ListProcessesAsync(ct).ConfigureAwait(false)).ConfigureAwait(false);
+                    break;
+                case CommandType.ProcessKill:
+                    var kill = Params<ProcessKillParams>(cmd);
+                    quick.KillProcess(kill);
+                    log.LogInformation("Ended process {Name} ({Pid}) at the owner's request", kill.Name, kill.Pid);
+                    await Succeed(cmd, send).ConfigureAwait(false);
+                    break;
+                case CommandType.MonitorList:
+                    await Succeed(cmd, send, quick.ListMonitors()).ConfigureAwait(false);
+                    break;
+                case CommandType.Screenshot:
+                    var image = await Task.Run(() => quick.Capture(Params<ScreenshotParams>(cmd).MonitorIndex), ct).ConfigureAwait(false);
+                    // Never a hidden capture: the person at the PC is told every time.
+                    var (title, text) = ScreenshotNotice();
+                    notifier.Notify(title, text);
+                    await screenshots.UploadAsync(cmd.Id, image.Jpeg, ct).ConfigureAwait(false);
+                    await Succeed(cmd, send, new ScreenshotInfoResult("image/jpeg", image.Width, image.Height)).ConfigureAwait(false);
                     break;
             }
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        catch (CommandFailedException ex)
+        {
+            log.LogWarning("{Type} failed: {Code} {Message}", type, ex.Code, ex.Message);
+            await Fail(cmd, send, $"{ex.Code}: {ex.Message}").ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogWarning("{Type} failed: {Message}", type, ex.Message);
             await Fail(cmd, send, ex.Message).ConfigureAwait(false);
         }
     }
+
+    private static T Params<T>(CommandDto cmd) =>
+        cmd.Params.Deserialize<T>(PcLinkJson.Options) ?? throw new CommandFailedException(ErrorCodes.ValidationFailed, "Missing params.");
+
+    private static (string Title, string Text) ScreenshotNotice() =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt"
+            ? ("PC Link", "Uma captura da tela foi enviada para o celular do dono.")
+            : ("PC Link", "A screenshot of this screen was sent to the owner's phone.");
 
     /// <summary>The issuing user's permissions as last sent by the backend; an empty set when unknown.</summary>
     private IReadOnlySet<Permission> Granted(string? userId)
@@ -97,8 +152,8 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
         };
     }
 
-    private static Task Succeed(CommandDto cmd, Func<CommandUpdatePayload, Task> send) =>
-        send(new CommandUpdatePayload { CommandId = cmd.Id, Status = CommandStatus.Succeeded, Result = PcLinkJson.ToElement(new EmptyResult()) });
+    private static Task Succeed(CommandDto cmd, Func<CommandUpdatePayload, Task> send, object? result = null) =>
+        send(new CommandUpdatePayload { CommandId = cmd.Id, Status = CommandStatus.Succeeded, Result = PcLinkJson.ToElement(result ?? new EmptyResult()) });
 
     private static Task Fail(CommandDto cmd, Func<CommandUpdatePayload, Task> send, string error) =>
         send(new CommandUpdatePayload { CommandId = cmd.Id, Status = CommandStatus.Failed, Error = error });

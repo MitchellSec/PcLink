@@ -46,5 +46,7 @@ public sealed record AppListResult(List<AppInfoDto> Apps);
 public sealed record AppLaunchResult(int? Pid);
 public sealed record MediaInfoResult(string? Title, string? Artist, string? App, bool Playing, int? Volume, bool? Muted, List<string> OutputDevices);
 public sealed record ScreenshotResult(string Mime, string DataBase64, int Width, int Height);
+/// <summary>SCREENSHOT result since 0.4.0: the image itself goes through PUT /agent/commands/{id}/screenshot.</summary>
+public sealed record ScreenshotInfoResult(string Mime, int Width, int Height);
 public sealed record MonitorDto(int Index, string Name, int Width, int Height, bool Primary);
 public sealed record MonitorListResult(List<MonitorDto> Monitors);

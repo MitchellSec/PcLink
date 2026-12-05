@@ -1,0 +1,65 @@
+using PCLink.Agent.Commands;
+using PCLink.Agent.Services;
+using PCLink.Core.Protocol;
+
+namespace PCLink.Tests.Agent;
+
+internal sealed class FakeQuick : IQuickActions
+{
+    public readonly List<string> Calls = [];
+    public Exception? CaptureThrows;
+    public Exception? KillThrows;
+
+    public void MediaKey(MediaKey key) => Calls.Add($"key:{key}");
+    public void SetVolume(int level) => Calls.Add($"volume:{level}");
+
+    public Task<MediaInfoResult> MediaInfoAsync(CancellationToken ct)
+    {
+        Calls.Add("info");
+        return Task.FromResult(new MediaInfoResult("Song", "Artist", "Spotify", true, 40, false, ["Speakers"]));
+    }
+
+    public Task<ProcessListResult> ListProcessesAsync(CancellationToken ct)
+    {
+        Calls.Add("list");
+        return Task.FromResult(new ProcessListResult([new ProcessInfoDto(10, "notepad", 1.5, 1000, "running", false)], false));
+    }
+
+    public void KillProcess(ProcessKillParams p)
+    {
+        if (KillThrows is not null) throw KillThrows;
+        Calls.Add($"kill:{p.Pid}:{p.Name}");
+    }
+
+    public MonitorListResult ListMonitors()
+    {
+        Calls.Add("monitors");
+        return new MonitorListResult([new MonitorDto(0, "DISPLAY1", 2560, 1440, true)]);
+    }
+
+    public CapturedImage Capture(int monitorIndex)
+    {
+        if (CaptureThrows is not null) throw CaptureThrows;
+        Calls.Add($"capture:{monitorIndex}");
+        return new CapturedImage([0xFF, 0xD8, 0xFF, 0xD9], 1920, 1080);
+    }
+}
+
+internal sealed class FakeSink : IScreenshotSink
+{
+    public readonly List<(string CommandId, int Bytes)> Uploads = [];
+    public Exception? Throws;
+
+    public Task UploadAsync(string commandId, byte[] jpeg, CancellationToken ct)
+    {
+        if (Throws is not null) throw Throws;
+        Uploads.Add((commandId, jpeg.Length));
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class FakeNotifier : IUserNotifier
+{
+    public readonly List<string> Notices = [];
+    public void Notify(string title, string text) => Notices.Add(text);
+}

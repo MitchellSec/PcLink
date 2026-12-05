@@ -14,11 +14,11 @@ _Last updated: 2026-12-05._
 | 2 — Auth & devices | 🚧 | **Backend ✅**, **Windows agent pairing/auth ✅ (manual e2e)**. **Android app ✅ (emulator e2e, published APK)**. Website account pages not done. |
 | 3 — Agent & monitoring | 🚧 | Real telemetry over WebSocket ✅ (manual e2e). Snapshot persistence/history, SessionHost, IPC server, tray, Desktop app not done. |
 | 4–5, 7–10 | ⏳ | — |
-| 6 — Remote management | 🚧 | **Power commands** (lock, sleep, restart, shutdown) ✅ in tests end to end (backend + agent + app); not yet run on real hardware. Files, clipboard, processes, media, WoL not done. |
+| 6 — Remote management | 🚧 | **Power commands** (lock, sleep, restart, shutdown) ✅ in tests end to end (backend + agent + app); not yet run on real hardware. **0.4.0 quick controls** (media keys + volume + now playing, screenshot + monitor list, processes list / end task) ✅ in tests end to end; agent side run read-only on the dev PC. Files, clipboard, WoL not done. |
 
 ## Component status
 
-### Backend (`backend/`) — builds, `./mvnw test` green (5 tests, H2, no Docker needed)
+### Backend (`backend/`) — builds, `./mvnw test` green (6 test classes, H2, no Docker needed)
 * ✅ Connect by code (personal servers only, else 403): `POST /connect/preview|confirm` (public) accept a pending
   pairing code (creates the owner + pairs the PC) or a link code (`POST /agent/link-code`, device token; in-memory,
   single use, 10 min) that signs the phone in as the owner; `device.linkCodeUsed` → agent shows a new one.
@@ -42,10 +42,15 @@ _Last updated: 2026-12-05._
   the agent, `command.update` back from the executing PC only, results in `command_results`, audit events. Power types
   only for now (others 400). The agent gets the owner's `device.permissions` snapshot on every connect.
   Covered by `PowerCommandsTest`.
+* ✅ 2026-12-05 v0.4.0 command types: `PROCESS_LIST`, `PROCESS_KILL` (pid + name), `MEDIA_KEY` (7 keys), `MEDIA_SET_VOLUME`
+  (0..100), `MEDIA_INFO`, `SCREENSHOT` (monitorIndex 0..31), `MONITOR_LIST` with strict params. Screenshot image path:
+  `PUT /agent/commands/{id}/screenshot` (executing PC only, JPEG magic checked, ≤ 4 MiB, else 413) into a memory-only
+  `ScreenshotStore` (2 min, max 16), `GET /devices/{id}/commands/{id}/screenshot` hands it out once (audited).
+  Covered by `QuickControlsTest`.
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 168 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 184 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -71,9 +76,15 @@ _Last updated: 2026-12-05._
   shutdown (`InitiateShutdown`, no force flags, at least 10 s visible notice, abort with `shutdown /a`); reports
   RUNNING → SUCCEEDED/FAILED/EXPIRED. Covered by `CommandExecutorTests` (fake power) + a `BackendConnection` test.
   🟡 Win32 calls not yet exercised on the dev PC.
+* ✅ 2026-12-05 v0.4.0 `WindowsQuickActions`: media keys (`SendInput`, media VKs only), volume / mute / output devices
+  (Core Audio COM), now playing (`GlobalSystemMediaTransportControlsSessionManager`), process list / end task
+  (console session only, protected list), monitor list + capture (`EnumDisplayMonitors`, per-monitor DPI on the capture
+  thread, JPEG ≤ 1920 px, ≤ 4 MiB). Every screenshot shows a Windows notification (`UserNotifier` → tray balloon) and
+  is uploaded to the screenshot path; the result carries only mime / width / height. `QuickCommandExecutorTests`,
+  `QuickActionsHelpersTests`.
 * ⏳ SessionHost, Desktop (WinUI 3), IPC server, other command types.
 
-### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 20 green
+### Android (`android/`) — `./gradlew assembleRelease` ✅ (1.7 MB signed APK, R8) · `./gradlew testDebugUnitTest`: 23 green
 * ✅ (emulator e2e) Start screen **Connect**: type the PC's code → fingerprint card → Connect (no address, no
   account). "Advanced" keeps the server/sign-in flow. `ConnectionCodeTest` shares the Windows vectors.
 * ✅ core: model, network (RealtimeClient, SessionManager, `ServerEndpoint` runtime server URL), security, data,
@@ -95,6 +106,10 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.4.0: PC screen cards "Mídia" (previous / play-pause / next, volume slider, mute, now playing), "Captura
+  de tela" (monitor chips, capture, tap to zoom; the PC announces every capture) and "Processos" (own screen: search,
+  busiest first, End with confirmation, protected ones cannot be ended). Each asks to turn its permission on first.
+  `QuickControlsTest` (outcome mapping, process search, agent result decoding). 🟡 Not yet tried on a real phone.
 * ⏳ `features/*` modules still empty (their test tasks are allowed to discover no tests).
 
 ### Website (`website/`) — live at https://pclink-gamma.vercel.app (Vercel team Mayck Mitchell, project `pclink`)
@@ -148,6 +163,13 @@ _Last updated: 2026-12-05._
 * ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-05 — 0.4.0 quick controls on the dev PC (read-only)
+A throwaway program ran `WindowsQuickActions` on the dev PC (2 monitors, 1920x1080 each): monitor list correct (primary
+first), now playing / volume read (67 %, 1 output device), volume set back to the same value, capture of monitor 0 =
+1920x1080 JPEG of 186 KiB, process list 122 (17 protected). It caught a bug before shipping: `CopyFromScreen` rejects
+`SourceCopy | CaptureBlt` (now `SourceCopy`). Media keys and end task were not pressed on the real PC. Installer
+rebuilt and installed silently; the new agent and backend start, `/actuator/health` UP.
 
 ### 2026-12-05 — Windowless launcher on the dev PC
 Installer rebuilt and installed silently over the previous version (data kept): `PCLink.ps1` gone, desktop shortcut
@@ -251,10 +273,13 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
   overwrites `deviceId` in `telemetry.sample`. Clients already tolerate both.
 
 ## Next actions
-Working version: **0.3.0 — Power** (plan in ROADMAP.md → Release plan).
-1. ✅ 0.3.0 published. Publish 0.3.1 (status-bar fix) and update the phone in-app (also tests the updater).
+Working versions: **0.3.0 — Power** (phone test pending) and **0.4.0 — Quick controls** (code + tests done) (plan in ROADMAP.md → Release plan).
+1. ✅ 0.3.0 published. 0.3.1 and 0.4.0 are built but **not published**: Vercel blocks new deploys ("commit author
+   doesn't have access to this team", TEAM_ACCESS_REQUIRED) since 2026-12-05 ~16:40; fix it in the Vercel dashboard
+   (team members / account e-mails, or the blocked deployment) and run `scripts/deploy-website.ps1` again.
 2. Real phone: connect with the code on the PC Link page, allow power control, try Lock, then Sleep/Restart; record it.
 3. Reboot the notebook to confirm the HKCU Run autostart; check the tray icon (click, menu, tooltip).
 4. ✅ Android status-bar icons on the light theme (0.3.1, emulator-verified).
-5. Then start 0.4.0 (media, screenshot, processes).
+5. Real phone 0.4.0: media keys + volume, screenshot of each monitor (the PC must show the notice), end a harmless app.
+6. Then start 0.5.0 (history, alerts, pause remote access).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
