@@ -57,6 +57,7 @@ fun ConnectScreen(onConnected: () -> Unit, onAdvanced: () -> Unit, vm: ConnectVi
     PcScreen {
         val p = s.preview
         if (p == null) {
+            UpdateBanner()
             Headline(stringResource(R.string.connect_eyebrow), stringResource(R.string.connect_title), stringResource(R.string.connect_body))
             Spacer(Modifier.height(Spacing.s))
             PcField(s.code, vm::onCode, stringResource(R.string.connect_code), placeholder = "XXXXX-XXXXX-XXXXX", mono = true, code = true)
@@ -162,6 +163,12 @@ fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onLoggedOut: () 
         vm.refresh()
         onPauseOrDispose { }
     }
+    // While the PC is unavailable, check again every 10 s so it comes back by itself when the PC is turned on.
+    if (s.reach == dev.pclink.app.Reach.PC_UNAVAILABLE) {
+        LaunchedEffect(s.reach) {
+            while (true) { kotlinx.coroutines.delay(10_000); vm.refresh() }
+        }
+    }
     PcScreen {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = vm::refresh) { Text(stringResource(R.string.devices_refresh), color = PcLinkTheme.colors.text) }
@@ -171,7 +178,13 @@ fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onLoggedOut: () 
         Overline(pluralStringResource(R.plurals.devices_count, s.devices.size, s.devices.size, s.devices.count { it.online }))
         Text(stringResource(R.string.devices_title), style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
         s.error?.let { Notice(errorText(it), error = true) }
-        if (!s.loading && s.devices.isEmpty() && s.error == null) {
+        UpdateBanner()
+        when (s.reach) {
+            dev.pclink.app.Reach.PC_UNAVAILABLE -> Notice(stringResource(R.string.devices_pc_unavailable), error = false)
+            dev.pclink.app.Reach.NO_NETWORK -> Notice(stringResource(R.string.devices_no_network), error = true)
+            dev.pclink.app.Reach.OK -> Unit
+        }
+        if (!s.loading && s.devices.isEmpty() && s.error == null && s.reach == dev.pclink.app.Reach.OK) {
             PcCard {
                 Text(stringResource(R.string.devices_empty_title), style = PcLinkTheme.typography.headline, color = PcLinkTheme.colors.text)
                 Spacer(Modifier.height(Spacing.xs))
@@ -312,4 +325,35 @@ private fun PreviewTag() {
             .border(1.dp, PcLinkTheme.colors.border, PcLinkShapes.pill)
             .padding(horizontal = Spacing.m, vertical = Spacing.xs),
     ) { Overline(stringResource(R.string.preview_badge)) }
+}
+
+// ---------- In-app update ----------
+
+/** "Update available" card: downloads and installs the new version from inside the app (AppUpdater). */
+@Composable
+fun UpdateBanner(vm: dev.pclink.app.UpdateViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val manifest = when (val st = s) {
+        is dev.pclink.app.UpdateState.Available -> st.manifest
+        is dev.pclink.app.UpdateState.Downloading -> st.manifest
+        is dev.pclink.app.UpdateState.NeedsPermission -> st.manifest
+        is dev.pclink.app.UpdateState.Failed -> st.manifest
+        dev.pclink.app.UpdateState.None -> return
+    }
+    PcCard {
+        Overline(stringResource(R.string.update_eyebrow))
+        Spacer(Modifier.height(Spacing.xs))
+        Text(stringResource(R.string.update_title, manifest.versionName), style = PcLinkTheme.typography.headline, color = PcLinkTheme.colors.text)
+        val note = when (val st = s) {
+            is dev.pclink.app.UpdateState.Downloading -> stringResource(R.string.update_downloading, (st.progress * 100).toInt())
+            is dev.pclink.app.UpdateState.NeedsPermission -> stringResource(R.string.update_permission)
+            is dev.pclink.app.UpdateState.Failed -> stringResource(R.string.update_failed)
+            else -> stringResource(R.string.update_body)
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        Text(note, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+        Spacer(Modifier.height(Spacing.s))
+        PcButton(stringResource(R.string.update_action), vm::update, Modifier.fillMaxWidth(),
+            loading = s is dev.pclink.app.UpdateState.Downloading, enabled = s !is dev.pclink.app.UpdateState.Downloading)
+    }
 }

@@ -46,7 +46,16 @@
     </plurals>
     <string name="devices_title">My PCs</string>
     <string name="devices_empty_title">No PC paired yet</string>
-    <string name="devices_empty_body">Open PC Link on your Windows PC, then tap Pair a PC and type the connection code shown in its window.</string>
+    <string name="devices_empty_body">Open PC Link on your Windows PC, then tap Pair a PC and type the connection code shown on the PC Link page.</string>
+    <string name="devices_pc_unavailable">PC unavailable: off, asleep or on another network. You stay signed in, and it comes back by itself when the PC is on.</string>
+    <string name="update_eyebrow">Update</string>
+    <string name="update_title">New version available: %1$s</string>
+    <string name="update_body">Update right from the app: it downloads and checks the new version, and Android asks you to confirm the install.</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_permission">Allow PC Link to install updates on the screen that opened, come back and tap Update again.</string>
+    <string name="update_failed">Could not download the update. Check the internet connection and try again.</string>
+    <string name="update_action">Update</string>
+    <string name="devices_no_network">The phone is not connected to any network. Turn on Wi-Fi or mobile data.</string>
     <string name="devices_pair">Pair a PC</string>
     <string name="devices_refresh">Refresh</string>
     <string name="devices_logout">Sign out</string>

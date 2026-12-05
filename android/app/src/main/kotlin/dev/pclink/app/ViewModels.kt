@@ -140,7 +140,16 @@ class AuthViewModel @Inject constructor(private val repo: PcLinkRepository) : Vi
     }
 }
 
-data class DevicesUiState(val loading: Boolean = true, val devices: List<DeviceDto> = emptyList(), val error: AppError? = null, val loggedOut: Boolean = false)
+/** Whether the app can reach the PC Link server (which runs on the user's PC). */
+enum class Reach { OK, PC_UNAVAILABLE, NO_NETWORK }
+
+data class DevicesUiState(
+    val loading: Boolean = true,
+    val devices: List<DeviceDto> = emptyList(),
+    val error: AppError? = null,
+    val loggedOut: Boolean = false,
+    val reach: Reach = Reach.OK,
+)
 
 @HiltViewModel
 class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
@@ -156,14 +165,33 @@ class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) :
                 _state.update { s -> s.copy(devices = s.devices.map { if (it.id == p.deviceId) it.copy(online = p.online, lastSeenAt = p.lastSeenAt ?: it.lastSeenAt) else it }) }
             }
         }
+        // Back on a network: try the server again right away.
+        viewModelScope.launch {
+            repo.network.online.collect { online ->
+                if (online && _state.value.reach != Reach.OK) refresh()
+                else if (!online) _state.update { it.copy(reach = Reach.NO_NETWORK, devices = it.devices.map { d -> d.copy(online = false) }) }
+            }
+        }
     }
 
     fun refresh() {
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             when (val r = repo.devices()) {
-                is AppResult.Success -> _state.update { it.copy(loading = false, devices = r.value) }
-                is AppResult.Failure -> _state.update { it.copy(loading = false, error = r.error) }
+                is AppResult.Success -> _state.update { it.copy(loading = false, devices = r.value, reach = Reach.OK) }
+                is AppResult.Failure -> _state.update { s ->
+                    if (r.error is AppError.Network || r.error is AppError.Timeout) {
+                        // The PC (and its server) is off, asleep or on another network — or the phone has no network.
+                        // The phone stays signed in; only "Sair" signs out.
+                        s.copy(
+                            loading = false,
+                            devices = s.devices.map { it.copy(online = false) }.ifEmpty { repo.cachedDevices() },
+                            reach = if (repo.network.online.value) Reach.PC_UNAVAILABLE else Reach.NO_NETWORK,
+                        )
+                    } else {
+                        s.copy(loading = false, error = r.error)
+                    }
+                }
             }
         }
     }

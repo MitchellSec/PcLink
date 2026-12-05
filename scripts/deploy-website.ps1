@@ -29,6 +29,17 @@ Get-ChildItem $dl -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Objec
     '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
 } | Set-Content (Join-Path $dl 'SHA256SUMS.txt') -Encoding ascii
 
+# In-app update manifest (android AppUpdater): version from the release build's metadata, checksum of the APK.
+$meta = Get-Content (Join-Path (Split-Path $apk) 'output-metadata.json') -Raw | ConvertFrom-Json
+$element = $meta.elements | Select-Object -First 1
+$site = 'https://pclink-gamma.vercel.app'
+[ordered]@{
+    versionCode = [int]$element.versionCode
+    versionName = [string]$element.versionName
+    apkUrl      = "$site/dl/PCLink-Android.apk"
+    sha256      = (Get-FileHash (Join-Path $dl 'PCLink-Android.apk') -Algorithm SHA256).Hash.ToLowerInvariant()
+} | ConvertTo-Json | Set-Content (Join-Path $dl 'android-update.json') -Encoding ascii
+
 Push-Location $web
 try {
     $env:VITE_GITHUB_REPO = $GithubRepo

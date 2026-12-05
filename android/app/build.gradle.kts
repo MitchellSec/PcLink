@@ -45,10 +45,12 @@ android {
         applicationId = "dev.pclink.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
+        // In-app updates: the website publishes this manifest next to the APK (scripts/deploy-website.ps1).
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${(findProperty("pclink.updateManifestUrl") as String?) ?: "https://pclink-gamma.vercel.app/dl/android-update.json"}\"")
     }
 
     signingConfigs {

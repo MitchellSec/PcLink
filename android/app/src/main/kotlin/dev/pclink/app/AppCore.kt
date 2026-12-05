@@ -2,6 +2,9 @@ package dev.pclink.app
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import dagger.Module
 import dagger.Provides
@@ -28,9 +31,13 @@ import dev.pclink.core.network.RealtimeChannel
 import dev.pclink.core.network.ServerEndpoint
 import dev.pclink.core.network.SessionManager
 import dev.pclink.core.network.apiCall
+import dev.pclink.core.model.PcLinkJson
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.Locale
@@ -73,6 +80,43 @@ class ServerStore @Inject constructor(@ApplicationContext context: Context) {
     private companion object { const val KEY = "base_url" }
 }
 
+/**
+ * The last PC list the server returned, so the app still shows the user's PCs (as offline) while the PC that hosts
+ * the server is off. Not secret: names and hardware info only. Cleared on sign-out.
+ */
+@Singleton
+class DeviceCache @Inject constructor(@ApplicationContext context: Context) {
+    private val prefs = context.getSharedPreferences("pclink_cache", Context.MODE_PRIVATE)
+    private val serializer = ListSerializer(DeviceDto.serializer())
+
+    fun read(): List<DeviceDto> = prefs.getString(KEY, null)
+        ?.let { runCatching { PcLinkJson.decodeFromString(serializer, it) }.getOrNull() } ?: emptyList()
+
+    fun write(devices: List<DeviceDto>) = prefs.edit().putString(KEY, PcLinkJson.encodeToString(serializer, devices)).apply()
+
+    fun clear() = prefs.edit().remove(KEY).apply()
+
+    private companion object { const val KEY = "devices" }
+}
+
+/** Whether the phone itself is on any network (Wi-Fi, mobile data, Ethernet…). */
+@Singleton
+class NetworkMonitor @Inject constructor(@ApplicationContext context: Context) {
+    private val cm = context.getSystemService(ConnectivityManager::class.java)
+    private val _online = MutableStateFlow(current())
+    val online: StateFlow<Boolean> = _online.asStateFlow()
+
+    init {
+        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { _online.value = true }
+            override fun onLost(network: Network) { _online.value = current() }
+        })
+    }
+
+    private fun current(): Boolean =
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+}
+
 /** Thin façade over the core network layer used by the screens. */
 @Singleton
 class PcLinkRepository @Inject constructor(
@@ -80,6 +124,8 @@ class PcLinkRepository @Inject constructor(
     private val session: SessionManager,
     val realtime: RealtimeChannel,
     private val server: ServerStore,
+    private val cache: DeviceCache,
+    val network: NetworkMonitor,
 ) {
     val authState: StateFlow<AuthState> get() = session.state
 
@@ -147,9 +193,14 @@ class PcLinkRepository @Inject constructor(
         realtime.stop()
         session.currentRefreshToken()?.let { token -> apiCall { api.logout(RefreshRequest(token)) } }
         session.logoutLocally()
+        cache.clear()
     }
 
-    suspend fun devices(): AppResult<List<DeviceDto>> = apiCall { api.devices() }
+    suspend fun devices(): AppResult<List<DeviceDto>> =
+        apiCall { api.devices() }.also { if (it is AppResult.Success) cache.write(it.value) }
+
+    /** The last known PCs, all marked offline (used while the server cannot be reached). */
+    fun cachedDevices(): List<DeviceDto> = cache.read().map { it.copy(online = false) }
     suspend fun device(id: String): AppResult<DeviceDto> = apiCall { api.device(id) }
     suspend fun removeDevice(id: String): AppResult<Unit> = apiCall { api.deleteDevice(id) }
 
