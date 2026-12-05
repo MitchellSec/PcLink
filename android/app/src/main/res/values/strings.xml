@@ -194,11 +194,11 @@
     <string name="quick_shot_saved">Saved to the gallery (Pictures › PC Link).</string>
     <string name="quick_shot_save_failed">Could not save the image.</string>
     <string name="live_title">Live screen</string>
-    <string name="live_allow_body">Watch the PC screen live from this phone (view only). The PC shows a notice while you watch and can stop it at any time.</string>
+    <string name="live_allow_body">Watch and control the PC screen live from this phone. The PC shows a notice while you watch and can stop it at any time.</string>
     <string name="live_allow">Allow live screen</string>
     <string name="live_disallow">Turn off live screen</string>
     <string name="live_open">View screen</string>
-    <string name="live_note">View only. The PC shows a notice and a stop option next to the clock while you watch.</string>
+    <string name="live_note">Watch the screen and, if you want, use the mouse and keyboard. The PC shows a notice and a stop option next to the clock.</string>
     <string name="live_desc">Live image of the PC screen</string>
     <string name="live_stop">End</string>
     <string name="live_badge">LIVE · %1$d fps</string>
@@ -213,4 +213,10 @@
     <string name="live_end_paused">Remote access is paused on the PC.</string>
     <string name="live_end_lost">The connection to the PC was lost.</string>
     <string name="live_end_failed">Could not show the PC screen.</string>
+    <string name="live_control_off">Control</string>
+    <string name="live_control_on">Stop controlling</string>
+    <string name="live_keyboard">Keyboard</string>
+    <string name="live_copy">Copy</string>
+    <string name="live_paste">Paste</string>
+    <string name="live_control_hint">Tap = click · long press = right click · drag = drag</string>
 </resources>

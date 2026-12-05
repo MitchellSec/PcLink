@@ -107,7 +107,7 @@ Retention: snapshots older than `pclink.retention.telemetry` (default 7 days) ar
 
 `RemoteSessionDto = {id, deviceId, kind, connectionMethod, state: REQUESTED|ACCEPTED|ACTIVE|ENDED|REJECTED|FAILED, createdAt, endedAt?, endReason?}`
 
-Live screen view (0.6.0, additive). The first `DESKTOP` sessions are **view-only** and use
+Live screen view (0.6.0, additive). The first `DESKTOP` sessions (view-only in 0.6.0, mouse and keyboard since 0.7.0) use
 `connectionMethod: RELAY`: JPEG frames go PC → personal server → phone over HTTPS, the same path as screenshots
 (the server runs on the PC, so this works on the LAN and over Tailscale). WebRTC/H.264 arrives with control (0.7.0);
 `WEBRTC`/`TAILSCALE` answer `400 VALIDATION_FAILED` until then. Sessions live in server memory only (not stored).
@@ -129,6 +129,16 @@ Live screen view (0.6.0, additive). The first `DESKTOP` sessions are **view-only
 * Ends with `DELETE /sessions/{id}` (`USER_ENDED`), `session.end` from the PC (`PC_ENDED`), the PC going offline
   (`DEVICE_OFFLINE`), pausing (`DEVICE_PAUSED`), losing `REMOTE_CONTROL` (`PERMISSION_REVOKED`), no accept within
   20 s (`TIMEOUT`) or no phone poll for 20 s (`VIEWER_GONE`). The PC gets `session.ended` `{sessionId, reason}`.
+* Control (0.7.0, additive): while a RELAY session is `ACCEPTED`/`ACTIVE`, its phone may send `session.input` on the
+  WebSocket: `{sessionId, t, ...}` with the data-channel input fields of §3, restricted to: `mouse.move {x, y}`
+  (normalized 0..1 on the session's monitor), `mouse.button {button: left|right|middle, down}`,
+  `mouse.click {x, y, button, double?}`, `mouse.wheel {dy}` (−1200..1200, 120 = notch, positive scrolls up), `key {key, mods?}` with `key`
+  one of `ENTER, BACKSPACE, TAB, ESCAPE, DELETE, SPACE, LEFT, RIGHT, UP, DOWN, HOME, END, PAGE_UP, PAGE_DOWN, WIN,
+  F1..F12, A..Z, 0..9` and `mods` ⊆ `CTRL, SHIFT, ALT`, and `text {text}` (≤ 256 chars, typed as Unicode). The server
+  relays it to the PC only from the session's own user (else `FORBIDDEN` / `SESSION_ENDED`), at most 60 per second
+  per session (extra ones are dropped). The PC re-checks that this session is the one it is showing, maps the
+  coordinates onto that monitor and injects with `SendInput` only — it cannot reach the secure desktop (UAC, lock
+  screen, Ctrl+Alt+Del). Its start notice says the phone can also use the mouse and keyboard.
 
 ### Commands 🔒
 | `POST /devices/{id}/commands` | `{type: CommandType, params: {}, nonce (16–64 chars, unique per user)}` → `202 CommandDto` |
@@ -208,6 +218,7 @@ Envelope (both directions):
 | `session.accepted` | server → user | `{sessionId, iceServers}` |
 | `session.rejected` / `session.ended` | server → both | `{sessionId, reason}` |
 | `session.end` | either → server | `{sessionId, reason}` |
+| `session.input` | user → server → device | `{sessionId, t, ...}` — mouse / keyboard for a RELAY session (0.7.0, see Sessions → Live screen view → Control) |
 | `signal.offer` / `signal.answer` | peer → server → peer | `{sessionId, sdp}` |
 | `signal.ice` | peer → server → peer | `{sessionId, candidate, sdpMid, sdpMLineIndex}` |
 | `command.execute` | server → device | `CommandDto` plus `userId` (the issuing user, added 2026-12-05) |

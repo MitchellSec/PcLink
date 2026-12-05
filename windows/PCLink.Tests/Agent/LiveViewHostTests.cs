@@ -143,3 +143,103 @@ public sealed class LiveViewHostTests : IDisposable
         await Eventually(() => !_sink.Frames.IsEmpty);
     }
 }
+
+internal sealed class FakeRemoteInput : IRemoteInput
+{
+    public readonly ConcurrentQueue<(int Monitor, SessionInputPayload Event)> Applied = new();
+    public bool Result = true;
+    public bool Apply(int monitorIndex, SessionInputPayload e)
+    {
+        Applied.Enqueue((monitorIndex, e));
+        return Result;
+    }
+}
+
+public sealed class RemoteInputTests : IDisposable
+{
+    private const string User = "8d3f2a10-55b2-4c3e-9a1d-2b7c4e6f8a90";
+    private readonly TempDir _dir = new();
+    private readonly AgentConfigStore _config;
+    private readonly FakeRemoteInput _input = new();
+    private readonly LiveViewHost _host;
+
+    public RemoteInputTests()
+    {
+        _config = new AgentConfigStore(_dir.Combine("agent.json"));
+        _config.Update(c =>
+        {
+            c.DeviceId = "6f1c2b9e-1c1a-4d7e-9a43-1f0c6f3a9b11";
+            c.Permissions.Add(new DevicePermissionsPayload(User, [Permission.RemoteControl], false));
+        });
+        _host = new LiveViewHost(_config, new FakeQuick(), new FakeFrameSink(), new FakeNotifier(), NullLogger<LiveViewHost>.Instance, _input);
+    }
+
+    public void Dispose()
+    {
+        _host.Dispose();
+        _dir.Dispose();
+    }
+
+    private Task Start(string id = "s1") => _host.OnRequestAsync(
+        new SessionRequestPayload(id, User, SessionKind.Desktop, ConnectionMethod.Relay, [Permission.RemoteControl], [], 1),
+        _config.Current.DeviceId, _ => Task.CompletedTask);
+
+    private static SessionInputPayload Click(string id = "s1") => new(id, "mouse.click", X: 0.5, Y: 0.5, Button: "left");
+
+    [Fact]
+    public void RulesAllowOnlyTheListedInput()
+    {
+        Assert.True(InputRules.Valid(Click()));
+        Assert.True(InputRules.Valid(new("s", "mouse.move", X: 0, Y: 1)));
+        Assert.False(InputRules.Valid(new("s", "mouse.move", X: 1.5, Y: 0)));
+        Assert.False(InputRules.Valid(new("s", "mouse.move", X: double.NaN, Y: 0)));
+        Assert.False(InputRules.Valid(new("s", "mouse.click", X: 0.1, Y: 0.1, Button: "fourth")));
+        Assert.True(InputRules.Valid(new("s", "mouse.button", Button: "right", Down: true)));
+        Assert.False(InputRules.Valid(new("s", "mouse.button", Button: "left")));
+        Assert.True(InputRules.Valid(new("s", "mouse.wheel", Dy: -360)));
+        Assert.False(InputRules.Valid(new("s", "mouse.wheel", Dy: 5000)));
+        Assert.True(InputRules.Valid(new("s", "key", Key: "C", Mods: ["CTRL"])));
+        Assert.True(InputRules.Valid(new("s", "key", Key: "F12")));
+        Assert.False(InputRules.Valid(new("s", "key", Key: "F13")));
+        Assert.False(InputRules.Valid(new("s", "key", Key: "DELETE", Mods: ["CTRL", "WIN"])));
+        Assert.False(InputRules.Valid(new("s", "key", Key: "PRINTSCREEN")));
+        Assert.True(InputRules.Valid(new("s", "text", Text: "olá")));
+        Assert.False(InputRules.Valid(new("s", "text", Text: new string('a', 257))));
+        Assert.False(InputRules.Valid(new("s", "run", Text: "cmd")));
+        Assert.Equal((ushort)0x0D, InputRules.Vk("ENTER"));
+        Assert.Equal((ushort)0x7B, InputRules.Vk("F12"));
+        Assert.Equal((ushort)'A', InputRules.Vk("A"));
+    }
+
+    [Fact]
+    public async Task InputGoesOnlyToTheOpenSessionAndItsMonitor()
+    {
+        Assert.False(_host.OnInput(Click()));                // no session yet
+        await Start();
+        Assert.True(_host.OnInput(Click()));
+        Assert.Equal(1, _input.Applied.Single().Monitor);
+        Assert.False(_host.OnInput(Click("other")));          // another session id
+        Assert.False(_host.OnInput(new("s1", "mouse.move", X: 2, Y: 0))); // invalid
+        Assert.Single(_input.Applied);
+    }
+
+    [Fact]
+    public async Task NoInputWhilePausedOrWithoutPermission()
+    {
+        await Start();
+        _config.Update(c => c.Permissions.Clear());
+        Assert.False(_host.OnInput(Click()));
+        Assert.Empty(_input.Applied);
+    }
+
+    [Fact]
+    public async Task EndingASessionReleasesAHeldButton()
+    {
+        await Start();
+        Assert.True(_host.OnInput(new("s1", "mouse.button", Button: "left", Down: true)));
+        _host.OnEnded("s1");
+        var last = _input.Applied.Last().Event;
+        Assert.Equal("mouse.button", last.T);
+        Assert.False(last.Down);
+    }
+}

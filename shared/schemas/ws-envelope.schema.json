@@ -14,7 +14,7 @@
         "device.status", "device.state", "device.revoked", "device.permissions",
         "telemetry.subscribe", "telemetry.unsubscribe", "telemetry.sample",
         "session.request", "session.accept", "session.reject", "session.accepted",
-        "session.rejected", "session.ended", "session.end",
+        "session.rejected", "session.ended", "session.end", "session.input",
         "signal.offer", "signal.answer", "signal.ice",
         "command.execute", "command.update",
         "security.event"

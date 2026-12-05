@@ -122,4 +122,49 @@ class LiveViewTest extends CommandTestSupport {
         assertThat(call("GET", "/sessions", null, user).body().size()).isZero();
         agentWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
     }
+
+    @Test
+    void phoneInputIsRelayedOnlyForItsOpenSession() throws Exception {
+        String user = login("control-owner@example.com");
+        String intruder = login("control-intruder@example.com");
+        Paired pc = pair(user);
+        allow(user, pc, "MONITOR", "REMOTE_CONTROL");
+        Listener agentL = new Listener();
+        WebSocket agentWs = connect(pc.deviceToken(), agentL);
+        agentL.next("device.permissions");
+        Listener userL = new Listener();
+        WebSocket userWs = connect(user, userL);
+        userL.next("hello");
+        Listener badL = new Listener();
+        WebSocket badWs = connect(intruder, badL);
+        badL.next("hello");
+
+        String sid = call("POST", "/sessions", req(pc), user).body().get("id").asString();
+        agentL.next("session.request");
+        Map<String, Object> click = Map.of("sessionId", sid, "t", "mouse.click", "x", 0.5, "y", 0.25, "button", "left");
+        // Not accepted yet.
+        userWs.sendText(envelope("session.input", click), true).join();
+        assertThat(userL.next("error").get("payload").get("code").asString()).isEqualTo("SESSION_ENDED");
+
+        agentWs.sendText(envelope("session.accept", Map.of("sessionId", sid)), true).join();
+        userL.next("session.accepted");
+        userWs.sendText(envelope("session.input", click), true).join();
+        JsonNode relayed = agentL.next("session.input");
+        assertThat(relayed.get("sessionId").asString()).isEqualTo(sid);
+        assertThat(relayed.get("payload").get("t").asString()).isEqualTo("mouse.click");
+        assertThat(relayed.get("payload").get("x").asDouble()).isEqualTo(0.5);
+
+        // Someone else, or the PC itself, cannot drive it.
+        badWs.sendText(envelope("session.input", click), true).join();
+        assertThat(badL.next("error").get("payload").get("code").asString()).isEqualTo("FORBIDDEN");
+        agentWs.sendText(envelope("session.input", click), true).join();
+        assertThat(agentL.next("error").get("payload").get("code").asString()).isEqualTo("VALIDATION_FAILED");
+
+        call("DELETE", "/sessions/" + sid, null, user);
+        userWs.sendText(envelope("session.input", click), true).join();
+        assertThat(userL.next("error").get("payload").get("code").asString()).isEqualTo("SESSION_ENDED");
+        agentWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+        userWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+        badWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+    }
 }

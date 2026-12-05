@@ -39,17 +39,21 @@ public sealed class LiveViewHost : IDisposable
     private readonly IQuickActions _quick;
     private readonly ILiveFrameSink _sink;
     private readonly IUserNotifier _notifier;
+    private readonly IRemoteInput _input;
+    private readonly HashSet<string> _buttonsDown = [];
     private readonly ILogger<LiveViewHost> _log;
     private readonly object _gate = new();
     private Running? _current;
 
-    private sealed record Running(string SessionId, int Monitor, CancellationTokenSource Cts, Func<WsEnvelope, Task> Send)
+    private sealed record Running(string SessionId, string? UserId, int Monitor, CancellationTokenSource Cts, Func<WsEnvelope, Task> Send)
     {
         public Task Loop { get; set; } = Task.CompletedTask;
     }
 
-    public LiveViewHost(AgentConfigStore config, IQuickActions quick, ILiveFrameSink sink, IUserNotifier notifier, ILogger<LiveViewHost> log)
+    public LiveViewHost(AgentConfigStore config, IQuickActions quick, ILiveFrameSink sink, IUserNotifier notifier, ILogger<LiveViewHost> log,
+        IRemoteInput? input = null)
     {
+        _input = input ?? new WindowsRemoteInput();
         _config = config;
         _quick = quick;
         _sink = sink;
@@ -77,13 +81,38 @@ public sealed class LiveViewHost : IDisposable
             return;
         }
         Stop(null, notify: false); // the server already ended (REPLACED) any previous one
-        var run = new Running(req.SessionId, Math.Clamp(req.MonitorIndex ?? 0, 0, 15), new CancellationTokenSource(), send);
+        var run = new Running(req.SessionId, req.UserId, Math.Clamp(req.MonitorIndex ?? 0, 0, 15), new CancellationTokenSource(), send);
         lock (_gate) _current = run;
         await SendQuietly(send, WsEnvelope.Create(WsTypes.SessionAccept, new SessionDecisionPayload(req.SessionId, null), deviceId)).ConfigureAwait(false);
         _notifier.Notify(Pt ? "Seu celular está vendo a tela" : "Your phone is viewing the screen",
-            Pt ? "Só visualização. Para parar, use o ícone do PC Link perto do relógio." : "View only. To stop it, use the PC Link icon next to the clock.");
+            Pt ? "Ele também pode usar o mouse e o teclado. Para parar, use o ícone do PC Link perto do relógio."
+               : "It can also use the mouse and keyboard. To stop it, use the PC Link icon next to the clock.");
         run.Loop = Task.Run(() => FrameLoopAsync(run, deviceId));
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// <c>session.input</c> relayed from the phone (0.7.0). Applied only to the session on screen, never while paused or
+    /// without REMOTE_CONTROL in this PC's own copy of the permissions, and only if it passes <see cref="InputRules"/>.
+    /// </summary>
+    internal bool OnInput(SessionInputPayload e)
+    {
+        int monitor;
+        string? userId;
+        lock (_gate)
+        {
+            if (_current is null || _current.SessionId != e.SessionId) return false;
+            monitor = _current.Monitor;
+            userId = _current.UserId;
+        }
+        var cfg = _config.Current;
+        var known = cfg.Permissions.FirstOrDefault(p => p.UserId == userId);
+        if (cfg.RemoteAccessPaused || known is null || !known.Permissions.Contains(Permission.RemoteControl) || !InputRules.Valid(e)) return false;
+        bool ok = _input.Apply(monitor, e);
+        if (e.T == "mouse.button")
+            lock (_gate) { if (e.Down == true) _buttonsDown.Add(e.Button ?? "left"); else _buttonsDown.Remove(e.Button ?? "left"); }
+        if (!ok) _log.LogDebug("Input {Type} was not applied (secure desktop or no monitor)", e.T);
+        return ok;
     }
 
     /// <summary><c>session.ended</c> from the server (phone left, timeout, pause, permission revoked…).</summary>
@@ -113,12 +142,25 @@ public sealed class LiveViewHost : IDisposable
         }
         if (run is null) return;
         run.Cts.Cancel();
+        ReleaseButtons(run.Monitor);
         if (tellServer is not null)
             _ = SendQuietly(run.Send, WsEnvelope.Create(WsTypes.SessionEnd, new SessionEndPayload(run.SessionId, tellServer), _config.Current.DeviceId));
         if (notify)
             _notifier.Notify(Pt ? "Visualização da tela encerrada" : "Screen viewing ended",
                 Pt ? "O celular não está mais vendo a tela." : "The phone is no longer viewing the screen.");
         Changed?.Invoke();
+    }
+
+    /// <summary>A drag interrupted by the end of the session must not leave a mouse button held down.</summary>
+    private void ReleaseButtons(int monitor)
+    {
+        List<string> held;
+        lock (_gate) { held = [.. _buttonsDown]; _buttonsDown.Clear(); }
+        foreach (var b in held)
+        {
+            try { _input.Apply(monitor, new SessionInputPayload("", "mouse.button", Button: b, Down: false)); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { _log.LogDebug("Could not release {Button}: {Message}", b, ex.Message); }
+        }
     }
 
     private async Task FrameLoopAsync(Running run, string? deviceId)

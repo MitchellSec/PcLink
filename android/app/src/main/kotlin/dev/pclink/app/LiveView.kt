@@ -67,11 +67,35 @@ class FpsMeter(private val windowMillis: Long = 2_000) {
     }
 }
 
+/**
+ * Where a touch lands on the PC monitor, normalized 0..1, or null outside the picture. The picture is drawn "fit"
+ * inside a box of [boxW] x [boxH], then zoomed by [scale] around the box centre and moved by ([panX], [panY]).
+ * Pure, so it is unit-tested.
+ */
+fun touchToScreen(
+    touchX: Float, touchY: Float, boxW: Float, boxH: Float, imageW: Int, imageH: Int,
+    scale: Float = 1f, panX: Float = 0f, panY: Float = 0f,
+): Pair<Float, Float>? {
+    if (boxW <= 0f || boxH <= 0f || imageW <= 0 || imageH <= 0 || scale <= 0f) return null
+    val fit = minOf(boxW / imageW, boxH / imageH)
+    val drawnW = imageW * fit
+    val drawnH = imageH * fit
+    val cx = boxW / 2f
+    val cy = boxH / 2f
+    val x = cx + (touchX - panX - cx) / scale
+    val y = cy + (touchY - panY - cy) / scale
+    val nx = (x - (boxW - drawnW) / 2f) / drawnW
+    val ny = (y - (boxH - drawnH) / 2f) / drawnH
+    return if (nx in 0f..1f && ny in 0f..1f) nx to ny else null
+}
+
 data class LiveUiState(
     val phase: LivePhase = LivePhase.STARTING,
     val frame: Bitmap? = null,
     val fps: Float = 0f,
     val end: LiveEnd? = null,
+    /** One-finger gestures go to the PC (0.7.0); off = zoom and pan the picture. */
+    val control: Boolean = false,
 )
 
 /** View-only live screen of one PC monitor (0.6.0). Ends the session when the screen leaves. */
@@ -126,6 +150,48 @@ class LiveViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun setControl(on: Boolean) = _state.update { it.copy(control = on) }
+
+    private var lastMove = 0L
+
+    /** Sends one input event for the open session (PROTOCOL.md: Live screen view → Control). */
+    private fun input(t: String, vararg fields: Pair<String, Any?>) {
+        val id = sessionId ?: return
+        if (_state.value.phase == LivePhase.ENDED) return
+        val payload = kotlinx.serialization.json.buildJsonObject {
+            put("sessionId", kotlinx.serialization.json.JsonPrimitive(id))
+            put("t", kotlinx.serialization.json.JsonPrimitive(t))
+            fields.forEach { (k, v) ->
+                when (v) {
+                    null -> Unit
+                    is Number -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                    is Boolean -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                    is List<*> -> put(k, kotlinx.serialization.json.JsonArray(v.map { kotlinx.serialization.json.JsonPrimitive(it.toString()) }))
+                    else -> put(k, kotlinx.serialization.json.JsonPrimitive(v.toString()))
+                }
+            }
+        }
+        repo.realtime.send("session.input", payload, sessionId = id)
+    }
+
+    fun click(x: Float, y: Float, button: String = "left", double: Boolean = false) =
+        input("mouse.click", "x" to x, "y" to y, "button" to button, "double" to (if (double) true else null))
+
+    /** Moves are sent at most ~30 times a second; [force] for the first and last point of a drag. */
+    fun move(x: Float, y: Float, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastMove < 33) return
+        lastMove = now
+        input("mouse.move", "x" to x, "y" to y)
+    }
+
+    fun button(down: Boolean, button: String = "left") = input("mouse.button", "button" to button, "down" to down)
+    fun wheel(dy: Int) = input("mouse.wheel", "dy" to dy)
+    fun key(key: String, mods: List<String> = emptyList()) = input("key", "key" to key, "mods" to mods.ifEmpty { null })
+    fun text(text: String) {
+        text.chunked(256).forEach { input("text", "text" to it) }
     }
 
     /** The phone ends it (button, back, or the app went to the background). */

@@ -25,6 +25,7 @@
     <ProjectReference Include="..\PCLink.Core\PCLink.Core.csproj" />
     <ProjectReference Include="..\PCLink.Security\PCLink.Security.csproj" />
     <ProjectReference Include="..\PCLink.Hardware\PCLink.Hardware.csproj" />
+    <ProjectReference Include="..\PCLink.Input\PCLink.Input.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PCLink.Tests" />

@@ -169,6 +169,17 @@ public class WsHandler extends TextWebSocketHandler {
                             DeviceService.statusPayload(p.id(), true, seen, paused));
                 }
             }
+            case "session.input" -> {
+                UUID sessionId = uuid(text(payload, "sessionId"));
+                if (!p.isUser() || !payload.isObject() || text(payload, "t") == null) {
+                    reply(session, "VALIDATION_FAILED", "User connection, sessionId and t required", id);
+                    return;
+                }
+                String error = live.relayInput(p.userId(), sessionId, payload);
+                if (error != null) {
+                    reply(session, error, "Input not relayed", id);
+                }
+            }
             case "session.accept", "session.reject", "session.end" -> {
                 UUID sessionId = uuid(text(payload, "sessionId"));
                 if (!p.isDevice() || sessionId == null) {

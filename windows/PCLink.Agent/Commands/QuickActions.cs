@@ -143,6 +143,10 @@ public sealed partial class WindowsQuickActions : IQuickActions
         throw new CommandFailedException("TOO_LARGE", "The image is too large.");
     });
 
+    /// <summary>The monitor's bounds in physical pixels, same numbering as the capture; null when it does not exist.</summary>
+    internal static Rectangle? MonitorBounds(int index) =>
+        WithPhysicalPixels(() => EnumMonitors().FirstOrDefault(m => m.Index == index)?.Bounds);
+
     /// <summary>Scales (w, h) down so the longest side is at most <paramref name="max"/>, keeping the aspect ratio.</summary>
     internal static (int W, int H) Fit(int w, int h, int max)
     {
@@ -176,7 +180,7 @@ public sealed partial class WindowsQuickActions : IQuickActions
     /// Runs <paramref name="f"/> with per-monitor DPI awareness on this thread, so monitor sizes and the capture are in
     /// real pixels (the agent process itself is not DPI aware, which would scale and crop on 125–200 % displays).
     /// </summary>
-    private static T WithPhysicalPixels<T>(Func<T> f)
+    internal static T WithPhysicalPixels<T>(Func<T> f)
     {
         IntPtr previous = SetThreadDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
         try { return f(); }

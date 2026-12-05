@@ -245,6 +245,9 @@ public sealed class BackendConnection(
                 if (env.PayloadAs<SessionRequestPayload>() is { } req && live is not null && Sender is { } send)
                     _ = live.OnRequestAsync(req, config.Current.DeviceId, send);
                 break;
+            case WsTypes.SessionInput:
+                if (env.PayloadAs<SessionInputPayload>() is { } input) live?.OnInput(input);
+                break;
             case WsTypes.SessionEnded:
                 if (env.PayloadAs<SessionEndPayload>() is { } ended) live?.OnEnded(ended.SessionId);
                 break;

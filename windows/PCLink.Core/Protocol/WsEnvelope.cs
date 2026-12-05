@@ -47,6 +47,7 @@ public static class WsTypes
     public const string SessionRejected = "session.rejected";
     public const string SessionEnded = "session.ended";
     public const string SessionEnd = "session.end";
+    public const string SessionInput = "session.input";
     public const string SignalOffer = "signal.offer";
     public const string SignalAnswer = "signal.answer";
     public const string SignalIce = "signal.ice";
@@ -65,3 +66,6 @@ public sealed record SessionRequestPayload(string SessionId, string? UserId, Ses
     List<Permission>? Permissions, List<IceServerDto>? IceServers, int? MonitorIndex = null);
 public sealed record SessionDecisionPayload(string SessionId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason);
 public sealed record SessionEndPayload(string SessionId, string? Reason);
+/// <summary>Mouse / keyboard from the phone for a RELAY session (PROTOCOL.md: Live screen view → Control, 0.7.0).</summary>
+public sealed record SessionInputPayload(string SessionId, string T, double? X = null, double? Y = null, string? Button = null,
+    bool? Down = null, bool? Double = null, int? Dy = null, string? Key = null, List<string>? Mods = null, string? Text = null);

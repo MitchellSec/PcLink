@@ -59,6 +59,8 @@ public class LiveViewService {
         Frame frame;
         long delivered;
         Instant lastViewerPoll;
+        long inputWindowStart;
+        int inputInWindow;
 
         Live(UUID id, UUID userId, UUID deviceId, int monitorIndex, Instant now) {
             this.id = id;
@@ -183,6 +185,36 @@ public class LiveViewService {
         if (s != null) {
             end(s, "PC_ENDED");
         }
+    }
+
+    // ---------- control (0.7.0) ----------
+
+    static final int MAX_INPUT_PER_SECOND = 60;
+
+    /**
+     * Relays one {@code session.input} from the phone to its PC. Returns null when relayed or silently dropped (rate),
+     * else the error code to answer with.
+     */
+    public String relayInput(UUID userId, UUID sessionId, Object payload) {
+        Live s = sessionId == null ? null : sessions.get(sessionId);
+        if (s == null || !s.userId.equals(userId)) {
+            return "FORBIDDEN";
+        }
+        synchronized (s) {
+            if (s.state != State.ACCEPTED && s.state != State.ACTIVE) {
+                return "SESSION_ENDED";
+            }
+            long now = clock.millis();
+            if (now - s.inputWindowStart >= 1000) {
+                s.inputWindowStart = now;
+                s.inputInWindow = 0;
+            }
+            if (++s.inputInWindow > MAX_INPUT_PER_SECOND) {
+                return null;
+            }
+        }
+        ws.toDevice(s.deviceId, "session.input", s.id, payload);
+        return null;
     }
 
     // ---------- frames ----------
