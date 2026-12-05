@@ -245,14 +245,10 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
   overwrites `deviceId` in `telemetry.sample`. Clients already tolerate both.
 
 ## Next actions
-1. Real phone: install the APK from the site, connect with the code from the dev PC's window (becomes owner); reboot
-   the notebook to confirm the HKCU Run autostart; then test from mobile data with Tailscale's code.
-2. GitHub: push blocked until `gh auth refresh -h github.com -s workflow` (token lacks the `workflow` scope).
-3. Backend: telemetry snapshots (every 5 min) + `/telemetry/latest|history`; retention jobs; Testcontainers run.
-4. Windows: named-pipe IPC server + Desktop app (pairing code/QR, pause remote access).
-   Real phone: 0.2.1 (test update, shows "Versão 0.2.1" on Connect / My PCs) is live since 2026-12-05 — confirm a
-   phone on 0.2.0 sees the card, updates in place and stays signed in; record the result here.
-5. Stage 4: sessions, signaling relay, TURN credentials.
-6. Optional later: always-on server (Oracle Cloud free VM — `scripts/deploy-server.ps1` is ready) so the phone sees
-   the PC's history even while the notebook is off.
-7. CI: check runners have Inno Setup + JDK 21. Android status bar icons are white on the light theme at launch.
+Working version: **0.3.0 — Power** (plan in ROADMAP.md → Release plan).
+1. Publish the 0.3.0 APK (`scripts/deploy-website.ps1`) and update the phone in-app (also tests the updater).
+2. Real phone: connect with the code on the PC Link page, allow power control, try Lock, then Sleep/Restart; record it.
+3. Reboot the notebook to confirm the HKCU Run autostart; check the tray icon (click, menu, tooltip).
+4. Android: status-bar icons are white on the light theme at launch.
+5. Then start 0.4.0 (media, screenshot, processes).
+Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
