@@ -22,6 +22,12 @@ describe('pages', () => {
     expect(screen.getByRole('heading', { level: 1, name: dictionaries[locale].home.title })).toBeInTheDocument();
   });
 
+  it.each(['en', 'pt-BR'] as const)('credits the author at the bottom of the page in %s', (locale) => {
+    renderAt('/', locale);
+    const credit = document.querySelector('.footer-credit');
+    expect(credit?.textContent).toBe(dictionaries[locale].footer.madeBy + " Mayck Mitchell C. Da Silva");
+  });
+
   it('shows no GitHub links while the repository is not public', () => {
     renderAt('/about');
     expect(document.querySelector('a[href*="github.com"]')).toBeNull();

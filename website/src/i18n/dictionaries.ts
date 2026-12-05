@@ -41,6 +41,7 @@ const en = {
     roadmap: 'Roadmap',
     issues: 'Report an issue',
     noTracking: 'This website uses no cookies and no analytics.',
+    madeBy: 'Created and developed by',
   },
   home: {
     eyebrow: 'Remote access for your own PCs',
@@ -366,6 +367,7 @@ const ptBR: Dictionary = {
     roadmap: 'Roadmap',
     issues: 'Relatar um problema',
     noTracking: 'Este site não usa cookies nem ferramentas de análise.',
+    madeBy: 'Criado e desenvolvido por',
   },
   home: {
     eyebrow: 'Acesso remoto aos seus próprios PCs',

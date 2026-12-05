@@ -113,6 +113,8 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.5.1: five quick taps on "Versão" open "Créditos" (Mayck Mitchell C. Da Silva); emulator-verified,
+  `CreditsTest` (3). Website footer: "Criado e desenvolvido por Mayck Mitchell C. Da Silva" (test in `App.test.tsx`).
 * ✅ 2026-12-05 v0.5.0 (emulator-verified against the dev PC): "Histórico" card (24 h / 7 dias; CPU, RAM, CPU
   temperature, lowest free disk; average and peak; gaps stay gaps), "Alertas" card (asks for the notification
   permission; PC offline/unreachable, CPU temperature and free disk thresholds) checked every 15 min by WorkManager as

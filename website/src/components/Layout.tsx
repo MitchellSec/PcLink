@@ -6,6 +6,9 @@ import { useTheme } from '../theme/ThemeContext';
 import { GITHUB_URL, ISSUES_URL, LICENSE_URL, ROADMAP_URL } from '../lib/config';
 import { LogoMark } from './LogoMark';
 
+/** The person who created PC Link, credited at the bottom of every page. */
+export const AUTHOR = 'Mayck Mitchell C. Da Silva';
+
 const LOCALE_NAMES: Record<Locale, string> = { en: 'English', 'pt-BR': 'Português' };
 
 export function Layout() {
@@ -116,7 +119,7 @@ export function Layout() {
         <div className="container">
           <div className="footer-wordmark">
             <span>© {new Date().getFullYear()} PC Link</span>
-            <span>{t.footer.license}</span>
+            <span className="footer-credit">{t.footer.madeBy} <strong>{AUTHOR}</strong></span>
           </div>
         </div>
       </footer>

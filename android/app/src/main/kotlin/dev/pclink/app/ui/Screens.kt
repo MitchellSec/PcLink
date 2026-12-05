@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -372,8 +373,37 @@ fun UpdateBanner(vm: dev.pclink.app.UpdateViewModel = hiltViewModel()) {
 /** Installed version, so the user can see an in-app update took effect. */
 @Composable
 private fun AppVersion() {
+    // Five taps in a row on the version open the credits.
+    val streak = androidx.compose.runtime.remember { dev.pclink.app.TapStreak() }
+    var showCredits by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     Text(stringResource(R.string.app_version, dev.pclink.app.BuildConfig.VERSION_NAME), style = PcLinkTheme.typography.caption,
-        color = PcLinkTheme.colors.textMuted, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        color = PcLinkTheme.colors.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+            ) { if (streak.tap(android.os.SystemClock.uptimeMillis())) showCredits = true })
+    if (showCredits) CreditsDialog { showCredits = false }
+}
+
+/** Hidden credits: who made PC Link. */
+@Composable
+private fun CreditsDialog(onClose: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = PcLinkTheme.colors.surface,
+        title = { Text(stringResource(R.string.credits_title), style = PcLinkTheme.typography.headline, color = PcLinkTheme.colors.text) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                Text(stringResource(R.string.credits_by), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+                Text(dev.pclink.app.APP_AUTHOR, style = PcLinkTheme.typography.headline, color = PcLinkTheme.colors.text)
+                Spacer(Modifier.height(Spacing.s))
+                Text(stringResource(R.string.app_version, dev.pclink.app.BuildConfig.VERSION_NAME), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.credits_close), color = PcLinkTheme.colors.primary) } },
+    )
 }
 
 // ---------- Power ----------

@@ -188,4 +188,7 @@
     <string name="alerts_hot_text">CPU a %1$d°C.</string>
     <string name="alerts_disk_title">%1$s está com pouco espaço em disco</string>
     <string name="alerts_disk_text">%1$s tem %2$d%% livre.</string>
+    <string name="credits_title">Créditos</string>
+    <string name="credits_by">Criado e desenvolvido por</string>
+    <string name="credits_close">Fechar</string>
 </resources>

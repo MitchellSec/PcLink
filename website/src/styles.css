@@ -304,6 +304,7 @@ pre { background: var(--surface-variant); border: 1px solid var(--border); borde
 .footer a:hover { color: var(--text); }
 .footer h2 { font: 500 12px var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text); }
 .footer-wordmark { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font: 500 12px var(--font-mono); }
+.footer-credit strong { color: var(--text); font-weight: 600; }
 
 /* Motion */
 .rise { animation: rise 520ms var(--ease-out) both; }
