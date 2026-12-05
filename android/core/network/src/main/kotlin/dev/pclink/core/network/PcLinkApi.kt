@@ -78,6 +78,7 @@ interface PcLinkApi {
     @POST("sessions") suspend fun createSession(@Body body: CreateSessionRequest): Response<RemoteSessionDto>
     @GET("sessions") suspend fun activeSessions(@Query("active") active: Boolean = true): Response<List<RemoteSessionDto>>
     @DELETE("sessions/{id}") suspend fun endSession(@Path("id") id: String): Response<Unit>
+    @GET("sessions/{id}/frame") suspend fun sessionFrame(@Path("id") id: String, @Query("after") after: Long): Response<okhttp3.ResponseBody>
     @GET("turn/credentials") suspend fun turnCredentials(): Response<TurnCredentialsDto>
 
     // Commands

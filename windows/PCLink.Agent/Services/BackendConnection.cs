@@ -23,7 +23,8 @@ public sealed class BackendConnection(
     DeviceTokenProvider tokens,
     HardwareCollector hardware,
     CommandExecutor commands,
-    ILogger<BackendConnection> log) : BackgroundService
+    ILogger<BackendConnection> log,
+    LiveViewHost? live = null) : BackgroundService
 {
     /// <summary>Sends an envelope while the WebSocket is open (null otherwise). Settable so tests can capture output.</summary>
     internal Func<WsEnvelope, Task>? Sender { get; set; }
@@ -156,6 +157,7 @@ public sealed class BackendConnection(
         finally
         {
             config.Changed -= SendStateIfChanged;
+            live?.OnDisconnected();
             _interval.RemoveWatcher(RemoteWatcher);
             Sender = null;
             await linked.CancelAsync().ConfigureAwait(false);
@@ -238,6 +240,13 @@ public sealed class BackendConnection(
                 break;
             case WsTypes.CommandExecute:
                 if (env.PayloadAs<CommandDto>() is { } cmd) _ = RunCommandAsync(cmd);
+                break;
+            case WsTypes.SessionRequest:
+                if (env.PayloadAs<SessionRequestPayload>() is { } req && live is not null && Sender is { } send)
+                    _ = live.OnRequestAsync(req, config.Current.DeviceId, send);
+                break;
+            case WsTypes.SessionEnded:
+                if (env.PayloadAs<SessionEndPayload>() is { } ended) live?.OnEnded(ended.SessionId);
                 break;
             case WsTypes.DeviceLinkCodeUsed:
                 // A phone just connected with the code on screen: show a new one right away.

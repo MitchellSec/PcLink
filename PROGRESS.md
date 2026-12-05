@@ -113,6 +113,12 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.6.0 "Tela ao vivo" (view-only live screen). Protocol: Sessions → Live screen view (RELAY, additive,
+  `SESSION_ENDED`). Backend `LiveViewService` (memory only, long-poll frames, back-pressure, reaper) — `LiveViewTest`;
+  agent `LiveViewHost` + `SessionPolicy.DecideView` + tray item — `LiveViewHostTests` (6); Android `LiveScreen` —
+  `LiveViewTest` (3). Manual e2e on the dev PC (installer 0.6.0) with the API 36 emulator: allow → "Ver tela" → live
+  at 8 fps; screen 2; landscape keeps the session; "Encerrar" and leaving the app end it; the PC showed the start and
+  end notices each time. Not yet tried by hand: the tray "Parar de mostrar a tela" click, a real phone, Tailscale.
 * ✅ 2026-12-05 v0.5.2: full-screen screenshot has "Salvar no celular" (MediaStore → Pictures/PC Link on Android 10+,
   WRITE_EXTERNAL_STORAGE only up to API 28). Emulator-verified against the dev PC: capture → full screen → save →
   `PCLink_MIT_20261205_190414.jpg` in Pictures/PC Link and "Salva na galeria" shown; `ScreenshotSaverTest` (2).
@@ -319,5 +325,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 6. ✅ 0.5.0 published (see Website). Real phone: turn on Alertas, check the Histórico card after ~15 min; on the PC use
    the tray "Pausar acesso remoto" and check the phone shows the paused notice and refuses commands.
 7. From another network: install Tailscale on the phone (same account), then use the PC Link page's Tailscale code.
-8. Then start 0.6.0 (see the screen).
+8. ✅ 0.6.0 published (view-only live screen). Real phone: allow "Tela ao vivo", watch, then stop it from the PC tray
+   item; try it over Tailscale too.
+9. Next: 0.7.0 (WebRTC/H.264 + control).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

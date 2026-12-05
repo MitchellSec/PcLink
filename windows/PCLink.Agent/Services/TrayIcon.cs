@@ -11,7 +11,7 @@ namespace PCLink.Agent.Services;
 /// Not shown when running as a Windows service (no desktop).
 /// </summary>
 public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer page, AgentState state, UserNotifier notifier,
-    AgentConfigStore config)
+    AgentConfigStore config, LiveViewHost live)
     : IHostedService
 {
     private Thread? _thread;
@@ -43,6 +43,12 @@ public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer
         bool pt = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
         var menu = new ContextMenuStrip();
         menu.Items.Add(pt ? "Abrir o PC Link" : "Open PC Link", null, (_, _) => OpenPage());
+        // While the phone views the screen (0.6.0): always visible here, one click stops it.
+        var stopView = new ToolStripMenuItem(pt ? "Parar de mostrar a tela ao celular" : "Stop showing the screen to the phone")
+        {
+            Visible = live.Active,
+        };
+        stopView.Click += (_, _) => live.StopFromPc();
         // Pause remote access: the phone can still see the monitor, but no command runs until resumed (0.5.0).
         var pause = new ToolStripMenuItem(pt ? "Pausar acesso remoto" : "Pause remote access")
         {
@@ -55,8 +61,13 @@ public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer
             config.Update(c => c.RemoteAccessPaused = paused);
             notifier.Notify(PauseNotice(paused, pt).Title, PauseNotice(paused, pt).Text);
         };
-        menu.Opening += (_, _) => pause.Checked = config.Current.RemoteAccessPaused;
+        menu.Opening += (_, _) =>
+        {
+            pause.Checked = config.Current.RemoteAccessPaused;
+            stopView.Visible = live.Active;
+        };
         menu.Items.Add(pause);
+        menu.Items.Add(stopView);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(pt ? "Parar o PC Link" : "Stop PC Link", null, (_, _) => lifetime.StopApplication());
         _invoker = menu;
@@ -80,10 +91,17 @@ public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer
         using var timer = new System.Windows.Forms.Timer { Interval = 5000 };
         timer.Tick += (_, _) => icon.Text = Tooltip(pt);
         timer.Start();
+        void OnLiveChanged()
+        {
+            try { menu.BeginInvoke(() => { stopView.Visible = live.Active; icon.Text = Tooltip(pt); }); }
+            catch (InvalidOperationException) { }
+        }
+        live.Changed += OnLiveChanged;
         icon.Text = Tooltip(pt);
 
         _context = new ApplicationContext();
         Application.Run(_context);
+        live.Changed -= OnLiveChanged;
         notifier.Attach(null);
         icon.Visible = false;
         menu.Dispose();
@@ -98,6 +116,8 @@ public sealed class TrayIcon(IHostApplicationLifetime lifetime, StatusPageServer
     private string Tooltip(bool pt)
     {
         int online = state.Phones?.Count(p => p.Online) ?? 0;
+        if (live.Active)
+            return pt ? "PC Link · o celular está vendo a tela" : "PC Link · your phone is viewing the screen";
         if (config.Current.RemoteAccessPaused)
             return pt ? "PC Link · acesso remoto pausado" : "PC Link · remote access paused";
         string text = state.ConnectionState == ConnectionStates.Connected

@@ -8,6 +8,7 @@ import dev.pclink.backend.common.Json;
 import dev.pclink.backend.config.PcLinkProperties;
 import dev.pclink.backend.device.DeviceService;
 import dev.pclink.backend.device.Permission;
+import dev.pclink.backend.session.LiveViewService;
 import dev.pclink.backend.telemetry.TelemetryService;
 import java.nio.ByteBuffer;
 import java.time.Clock;
@@ -51,12 +52,14 @@ public class WsHandler extends TextWebSocketHandler {
     private final DeviceService devices;
     private final TelemetryService telemetry;
     private final AuditService audit;
+    private final LiveViewService live;
     /** message id -> first-seen epoch millis (replay guard). */
     private final Map<String, Long> seenIds = new ConcurrentHashMap<>();
 
     public WsHandler(WsRegistry registry, WsMessages messages, WsNotifier notifier, DevicePresence presence,
                      PcLinkProperties properties, Clock clock, CommandService commands, DeviceService devices,
-                     TelemetryService telemetry, AuditService audit) {
+                     TelemetryService telemetry, AuditService audit, LiveViewService live) {
+        this.live = live;
         this.telemetry = telemetry;
         this.audit = audit;
         this.commands = commands;
@@ -164,6 +167,18 @@ public class WsHandler extends TextWebSocketHandler {
                     Instant seen = presence.markSeen(p.id()).orElse(null);
                     notifier.toUser(p.ownerId(), "device.status", null, p.id(),
                             DeviceService.statusPayload(p.id(), true, seen, paused));
+                }
+            }
+            case "session.accept", "session.reject", "session.end" -> {
+                UUID sessionId = uuid(text(payload, "sessionId"));
+                if (!p.isDevice() || sessionId == null) {
+                    reply(session, "VALIDATION_FAILED", "Device connection and sessionId required", id);
+                    return;
+                }
+                switch (type) {
+                    case "session.accept" -> live.onAccept(p.id(), sessionId);
+                    case "session.reject" -> live.onReject(p.id(), sessionId, text(payload, "reason"));
+                    default -> live.onEnd(p.id(), sessionId);
                 }
             }
             case "command.update" -> {

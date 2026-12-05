@@ -53,6 +53,8 @@ builder.Services.AddSingleton<UserNotifier>();
 builder.Services.AddSingleton<IUserNotifier>(sp => sp.GetRequiredService<UserNotifier>());
 builder.Services.AddSingleton<IScreenshotSink, BackendScreenshotSink>();
 builder.Services.AddSingleton<CommandExecutor>();
+builder.Services.AddSingleton<ILiveFrameSink, BackendLiveFrameSink>();
+builder.Services.AddSingleton<LiveViewHost>();
 // Start order matters (hosted services start one after another): page and tray icon first so something is visible
 // right away, then the local server (waits until it answers), then the backend connection.
 builder.Services.AddSingleton<StatusPageServer>();

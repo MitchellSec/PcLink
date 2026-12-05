@@ -62,6 +62,6 @@ public sealed record DeviceStatePayload(bool Paused);
 public sealed record TelemetrySubscriptionPayload(string? DeviceId);
 public sealed record IceServerDto(List<string> Urls, string? Username, string? Credential);
 public sealed record SessionRequestPayload(string SessionId, string? UserId, SessionKind Kind, ConnectionMethod ConnectionMethod,
-    List<Permission>? Permissions, List<IceServerDto>? IceServers);
+    List<Permission>? Permissions, List<IceServerDto>? IceServers, int? MonitorIndex = null);
 public sealed record SessionDecisionPayload(string SessionId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason);
 public sealed record SessionEndPayload(string SessionId, string? Reason);

@@ -1,0 +1,73 @@
+package dev.pclink.backend.session;
+
+import dev.pclink.backend.auth.AuthPrincipal;
+import dev.pclink.backend.session.LiveViewService.CreateSession;
+import dev.pclink.backend.session.LiveViewService.Frame;
+import dev.pclink.backend.session.LiveViewService.SessionDto;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Live screen view sessions (PROTOCOL.md: Sessions → Live screen view). */
+@RestController
+public class LiveViewController {
+    private final LiveViewService live;
+
+    public LiveViewController(LiveViewService live) {
+        this.live = live;
+    }
+
+    @PostMapping("/api/v1/sessions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SessionDto create(@AuthenticationPrincipal AuthPrincipal p, @RequestBody CreateSession req) {
+        return live.create(p.userId(), req);
+    }
+
+    @GetMapping("/api/v1/sessions")
+    public List<SessionDto> active(@AuthenticationPrincipal AuthPrincipal p) {
+        return live.active(p.userId());
+    }
+
+    @DeleteMapping("/api/v1/sessions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void end(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id) {
+        live.endByUser(p.userId(), id);
+    }
+
+    @GetMapping("/api/v1/sessions/{id}/frame")
+    public ResponseEntity<byte[]> frame(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id,
+                                        @RequestParam(defaultValue = "0") long after) throws InterruptedException {
+        Frame f = live.nextFrame(p.userId(), id, after);
+        if (f == null) {
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG)
+                .header("X-Frame-Seq", Long.toString(f.seq()))
+                .header("X-Frame-Width", Integer.toString(f.width()))
+                .header("X-Frame-Height", Integer.toString(f.height()))
+                .body(f.jpeg());
+    }
+
+    @PutMapping(path = "/api/v1/agent/sessions/{id}/frame", consumes = MediaType.IMAGE_JPEG_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void upload(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id,
+                       @RequestParam int width, @RequestParam int height, HttpServletRequest request)
+            throws IOException, InterruptedException {
+        live.putFrame(p.deviceId(), id, request.getContentLengthLong(), request.getInputStream(), width, height);
+    }
+}

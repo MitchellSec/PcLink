@@ -6,13 +6,13 @@ import kotlinx.serialization.Serializable
 enum class SessionKind { DESKTOP, GAME, FILES }
 
 @Serializable
-enum class ConnectionMethod { WEBRTC, TAILSCALE }
+enum class ConnectionMethod { WEBRTC, TAILSCALE, RELAY }
 
 @Serializable
 enum class SessionState { REQUESTED, ACCEPTED, ACTIVE, ENDED, REJECTED, FAILED }
 
 @Serializable
-data class CreateSessionRequest(val deviceId: String, val kind: SessionKind, val connectionMethod: ConnectionMethod)
+data class CreateSessionRequest(val deviceId: String, val kind: SessionKind, val connectionMethod: ConnectionMethod, val monitorIndex: Int? = null)
 
 @Serializable
 data class RemoteSessionDto(
@@ -24,6 +24,7 @@ data class RemoteSessionDto(
     val createdAt: String? = null,
     val endedAt: String? = null,
     val endReason: String? = null,
+    val monitorIndex: Int? = null,
 )
 
 @Serializable

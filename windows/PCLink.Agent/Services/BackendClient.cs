@@ -74,6 +74,19 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
         if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Screenshot upload failed ({(int)resp.StatusCode}).");
     }
 
+    /// <summary>Uploads one live-view frame; the server answers once the phone took it (PROTOCOL.md: Live screen view).</summary>
+    public async Task UploadFrameAsync(string deviceToken, string sessionId, byte[] jpeg, int width, int height, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put,
+            new Uri(ApiBase, $"agent/sessions/{Uri.EscapeDataString(sessionId)}/frame?width={width}&height={height}"));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        req.Headers.Authorization = new("Bearer", deviceToken);
+        req.Content = new ByteArrayContent(jpeg);
+        req.Content.Headers.ContentType = new("image/jpeg");
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Frame upload failed ({(int)resp.StatusCode}).");
+    }
+
     public Task<WsTicketResponse> WsTicketAsync(string deviceToken, CancellationToken ct) =>
         SendAsync<WsTicketResponse>(HttpMethod.Post, "ws/ticket", null, deviceToken, null, ct);
 

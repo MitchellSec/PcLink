@@ -23,6 +23,8 @@ public interface IQuickActions
     void KillProcess(ProcessKillParams p);
     MonitorListResult ListMonitors();
     CapturedImage Capture(int monitorIndex);
+    /// <summary>One frame of the live screen view: smaller and lighter than a screenshot.</summary>
+    CapturedImage CaptureFrame(int monitorIndex, int maxSide, long quality);
 }
 
 public sealed partial class WindowsQuickActions : IQuickActions
@@ -111,7 +113,12 @@ public sealed partial class WindowsQuickActions : IQuickActions
         WithPhysicalPixels(() => new MonitorListResult(EnumMonitors()
             .Select(m => new MonitorDto(m.Index, m.Name, m.Bounds.Width, m.Bounds.Height, m.Primary)).ToList()));
 
-    public CapturedImage Capture(int monitorIndex) => WithPhysicalPixels(() =>
+    public CapturedImage Capture(int monitorIndex) => Grab(monitorIndex, MaxScreenshotSide, [75, 60, 45], MaxScreenshotBytes);
+
+    public CapturedImage CaptureFrame(int monitorIndex, int maxSide, long quality) =>
+        Grab(monitorIndex, maxSide, [quality, Math.Max(20, quality - 20)], 2 * 1024 * 1024);
+
+    private static CapturedImage Grab(int monitorIndex, int maxSide, long[] qualities, int maxBytes) => WithPhysicalPixels(() =>
     {
         var monitors = EnumMonitors();
         var m = monitors.FirstOrDefault(x => x.Index == monitorIndex)
@@ -126,14 +133,14 @@ public sealed partial class WindowsQuickActions : IQuickActions
                 throw new CommandFailedException("SCREEN_UNAVAILABLE", "The screen cannot be captured right now (locked or a secure prompt is open). " + ex.Message);
             }
         }
-        var (w, h) = Fit(full.Width, full.Height, MaxScreenshotSide);
+        var (w, h) = Fit(full.Width, full.Height, maxSide);
         using var scaled = w == full.Width ? (Bitmap)full.Clone() : Resize(full, w, h);
-        foreach (long quality in new long[] { 75, 60, 45 })
+        foreach (long quality in qualities)
         {
             byte[] jpeg = Jpeg(scaled, quality);
-            if (jpeg.Length <= MaxScreenshotBytes) return new CapturedImage(jpeg, w, h);
+            if (jpeg.Length <= maxBytes) return new CapturedImage(jpeg, w, h);
         }
-        throw new CommandFailedException("TOO_LARGE", "The screenshot is larger than 4 MiB.");
+        throw new CommandFailedException("TOO_LARGE", "The image is too large.");
     });
 
     /// <summary>Scales (w, h) down so the longest side is at most <paramref name="max"/>, keeping the aspect ratio.</summary>

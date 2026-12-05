@@ -64,9 +64,10 @@ import kotlin.math.roundToInt
 
 /** Media, screenshot and processes on the PC screen (0.4.0). */
 @Composable
-fun QuickControlsSection(onProcesses: () -> Unit, vm: QuickControlsViewModel = hiltViewModel()) {
+fun QuickControlsSection(onProcesses: () -> Unit, onLiveView: (Int) -> Unit, vm: QuickControlsViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     val d = s.device ?: return
+    LiveViewCard(d, s, vm, onLiveView)
     MediaCard(d, s, vm)
     ScreenshotCard(d, s, vm)
     PcCard {
@@ -323,5 +324,45 @@ private fun SaveShotBar(saved: Boolean?, onSave: () -> Unit, modifier: Modifier 
                 androidx.core.content.ContextCompat.checkSelfPermission(context, permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
             ) ask.launch(permission) else onSave()
         }, style = PcButtonStyle.TONAL)
+    }
+}
+
+/** "Tela ao vivo" (0.6.0): view-only, needs REMOTE_CONTROL; the PC shows a notice while it runs. */
+@Composable
+private fun LiveViewCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewModel, onOpen: (Int) -> Unit) {
+    PcCard {
+        Overline(stringResource(R.string.live_title))
+        Spacer(Modifier.height(Spacing.s))
+        if (Permission.REMOTE_CONTROL !in d.permissions) {
+            AllowBlock(stringResource(R.string.live_allow_body), stringResource(R.string.live_allow)) {
+                vm.setAllowed(Permission.REMOTE_CONTROL, true)
+            }
+            return@PcCard
+        }
+        if (s.monitors.size > 1) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                s.monitors.forEach { mon ->
+                    FilterChip(
+                        selected = s.monitorIndex == mon.index,
+                        onClick = { vm.selectMonitor(mon.index) },
+                        label = {
+                            Text(stringResource(if (mon.primary) R.string.quick_shot_primary else R.string.quick_shot_monitor, mon.index + 1))
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PcLinkTheme.colors.primarySoft,
+                            selectedLabelColor = PcLinkTheme.colors.text,
+                            labelColor = PcLinkTheme.colors.textMuted,
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.xs))
+        }
+        PcButton(stringResource(R.string.live_open), { onOpen(s.monitorIndex) }, Modifier.fillMaxWidth(), enabled = d.online && !d.paused)
+        Spacer(Modifier.height(Spacing.xs))
+        Text(stringResource(if (d.paused) R.string.quick_err_paused else R.string.live_note),
+            style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        PcButton(stringResource(R.string.live_disallow), { vm.setAllowed(Permission.REMOTE_CONTROL, false) }, Modifier.fillMaxWidth(),
+            style = PcButtonStyle.TEXT)
     }
 }

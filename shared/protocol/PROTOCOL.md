@@ -11,7 +11,7 @@ Conventions
   `{"type":"https://pclink.dev/errors/<code>","title":"...","status":400,"code":"VALIDATION_FAILED","detail":"...","errors":{"field":"msg"}}`
   Stable `code` values: `VALIDATION_FAILED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED,
   INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, TOKEN_EXPIRED, TOKEN_REUSED, PAIRING_CODE_INVALID,
-  PAIRING_CODE_EXPIRED, PAIRING_LOCKED, DEVICE_OFFLINE, DEVICE_PAUSED (0.5.0), PERMISSION_DENIED, REPLAY_DETECTED, INTERNAL`.
+  PAIRING_CODE_EXPIRED, PAIRING_LOCKED, DEVICE_OFFLINE, DEVICE_PAUSED (0.5.0), SESSION_ENDED (0.6.0), PERMISSION_DENIED, REPLAY_DETECTED, INTERNAL`.
 * Clients send `X-Client: android/<version>` or `windows/<version>`.
 
 ## 1. REST
@@ -100,12 +100,35 @@ Retention: snapshots older than `pclink.retention.telemetry` (default 7 days) ar
 `Permission = MONITOR | REMOTE_CONTROL | FILES | CLIPBOARD | PROCESSES | POWER | MEDIA | SCREENSHOT | GAMEPAD`
 
 ### Sessions 🔒
-| `POST /sessions` | `{deviceId, kind: DESKTOP|GAME|FILES, connectionMethod: WEBRTC|TAILSCALE}` → `201 RemoteSessionDto` (state `REQUESTED`) |
+| `POST /sessions` | `{deviceId, kind: DESKTOP|GAME|FILES, connectionMethod: WEBRTC|TAILSCALE|RELAY, monitorIndex?}` → `201 RemoteSessionDto` (state `REQUESTED`) |
 | `GET /sessions?active=true` | → `[RemoteSessionDto]` |
 | `DELETE /sessions/{id}` | → `204` (ends it, both peers notified) |
 | `GET /turn/credentials` | → `{iceServers: [{urls: [..], username?, credential?}], ttlSeconds}` |
 
 `RemoteSessionDto = {id, deviceId, kind, connectionMethod, state: REQUESTED|ACCEPTED|ACTIVE|ENDED|REJECTED|FAILED, createdAt, endedAt?, endReason?}`
+
+Live screen view (0.6.0, additive). The first `DESKTOP` sessions are **view-only** and use
+`connectionMethod: RELAY`: JPEG frames go PC → personal server → phone over HTTPS, the same path as screenshots
+(the server runs on the PC, so this works on the LAN and over Tailscale). WebRTC/H.264 arrives with control (0.7.0);
+`WEBRTC`/`TAILSCALE` answer `400 VALIDATION_FAILED` until then. Sessions live in server memory only (not stored).
+* `POST /sessions` body for this mode: `{deviceId, kind: "DESKTOP", connectionMethod: "RELAY", monitorIndex?: 0..15}`.
+  Owner only; needs `REMOTE_CONTROL`; the PC must be online (`409 DEVICE_OFFLINE`) and not paused
+  (`409 DEVICE_PAUSED`). A new session for the same PC ends the previous one (`REPLACED`). Audited
+  (`REMOTE_SESSION_REQUESTED` / `REMOTE_SESSION_ENDED`). The server sends `session.request` to the PC with
+  `{sessionId, userId, kind, connectionMethod, monitorIndex, permissions, iceServers: []}`.
+* The PC re-checks its own copy of the permissions and its pause state, then answers `session.accept` (state
+  `ACCEPTED`) or `session.reject` `{sessionId, reason}` (state `REJECTED`). While a session is open the PC shows a
+  visible notice and a tray item to stop it.
+* Frames: `PUT /agent/sessions/{id}/frame?width=&height=` (device token, `Content-Type: image/jpeg`, ≤ 2 MiB) → `204`
+  once the phone has fetched it or after 3 s (back-pressure: the PC captures the next frame only then). The first
+  frame moves the session to `ACTIVE`. `410 SESSION_ENDED` when the session is over (the PC stops), `404` when it is
+  not this PC's, `413` when too large.
+* The phone: `GET /sessions/{id}/frame?after={seq}` (owner) waits up to 8 s for a frame newer than `seq` →
+  `200 image/jpeg` with headers `X-Frame-Seq`, `X-Frame-Width`, `X-Frame-Height`; `204` when none arrived;
+  `410 SESSION_ENDED` (message = end reason) once ended or rejected; `404` when unknown. Only the newest frame is kept.
+* Ends with `DELETE /sessions/{id}` (`USER_ENDED`), `session.end` from the PC (`PC_ENDED`), the PC going offline
+  (`DEVICE_OFFLINE`), pausing (`DEVICE_PAUSED`), losing `REMOTE_CONTROL` (`PERMISSION_REVOKED`), no accept within
+  20 s (`TIMEOUT`) or no phone poll for 20 s (`VIEWER_GONE`). The PC gets `session.ended` `{sessionId, reason}`.
 
 ### Commands 🔒
 | `POST /devices/{id}/commands` | `{type: CommandType, params: {}, nonce (16–64 chars, unique per user)}` → `202 CommandDto` |
@@ -180,7 +203,7 @@ Envelope (both directions):
 | `telemetry.subscribe` / `telemetry.unsubscribe` | user → server | `{deviceId}` (requires owner + `MONITOR`; else `error` `PERMISSION_DENIED`) |
 | `telemetry.subscribe` / `telemetry.unsubscribe` | server → device | `{deviceId}` — sent when the first subscriber joins / the last one leaves (and on device connect if subscribers exist); the agent switches between the 2 s and 60 s sampling intervals |
 | `telemetry.sample` | device → server → subscribed users | `TelemetrySample` (the server overwrites `deviceId` with the authenticated device) |
-| `session.request` | server → device | `{sessionId, userId, kind, connectionMethod, permissions, iceServers}` |
+| `session.request` | server → device | `{sessionId, userId, kind, connectionMethod, permissions, iceServers, monitorIndex?}` (`monitorIndex` for RELAY live view, 0.6.0) |
 | `session.accept` / `session.reject` | device → server | `{sessionId, reason?}` |
 | `session.accepted` | server → user | `{sessionId, iceServers}` |
 | `session.rejected` / `session.ended` | server → both | `{sessionId, reason}` |

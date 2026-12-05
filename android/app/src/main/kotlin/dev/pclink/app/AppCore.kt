@@ -29,6 +29,10 @@ import dev.pclink.core.network.NetworkConfig
 import dev.pclink.core.network.PcLinkApi
 import dev.pclink.core.network.RealtimeChannel
 import dev.pclink.core.network.ServerEndpoint
+import dev.pclink.core.model.ConnectionMethod
+import dev.pclink.core.model.CreateSessionRequest
+import dev.pclink.core.model.RemoteSessionDto
+import dev.pclink.core.model.SessionKind
 import dev.pclink.core.network.SessionManager
 import dev.pclink.core.network.apiCall
 import dev.pclink.core.model.PcLinkJson
@@ -264,6 +268,37 @@ class PcLinkRepository @Inject constructor(
             is AppResult.Success -> withContext(Dispatchers.IO) { r.value.use { AppResult.Success(it.bytes()) } }
             is AppResult.Failure -> r
         }
+
+    // ---------- live screen view (0.6.0) ----------
+
+    suspend fun startLiveView(deviceId: String, monitorIndex: Int): AppResult<RemoteSessionDto> =
+        apiCall { api.createSession(CreateSessionRequest(deviceId, SessionKind.DESKTOP, ConnectionMethod.RELAY, monitorIndex)) }
+
+    suspend fun endLiveView(sessionId: String): AppResult<Unit> = apiCall { api.endSession(sessionId) }
+
+    /** Waits (up to ~8 s on the server) for a frame newer than [after]; Success(null) when none arrived. */
+    suspend fun nextFrame(sessionId: String, after: Long): AppResult<LiveFrame?> = withContext(Dispatchers.IO) {
+        try {
+            val r = api.sessionFrame(sessionId, after)
+            when {
+                r.code() == 204 -> AppResult.Success(null)
+                r.isSuccessful -> {
+                    val bytes = r.body()?.use { it.bytes() } ?: ByteArray(0)
+                    AppResult.Success(LiveFrame(
+                        seq = r.headers()["X-Frame-Seq"]?.toLongOrNull() ?: (after + 1),
+                        jpeg = bytes,
+                        width = r.headers()["X-Frame-Width"]?.toIntOrNull() ?: 0,
+                        height = r.headers()["X-Frame-Height"]?.toIntOrNull() ?: 0,
+                    ))
+                }
+                else -> AppResult.Failure(dev.pclink.core.network.ErrorMapper.fromHttp(r.code(), r.errorBody()?.string()))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.Failure(dev.pclink.core.network.ErrorMapper.fromThrowable(e))
+        }
+    }
 
     suspend fun preview(code: String): AppResult<PairingPreviewDto> =
         apiCall { api.pairingPreview(PairingPreviewRequest(normalizeCode(code))) }

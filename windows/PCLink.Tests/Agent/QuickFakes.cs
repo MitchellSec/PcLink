@@ -37,6 +37,14 @@ internal sealed class FakeQuick : IQuickActions
         return new MonitorListResult([new MonitorDto(0, "DISPLAY1", 2560, 1440, true)]);
     }
 
+    public int FramesCaptured;
+    public CapturedImage CaptureFrame(int monitorIndex, int maxSide, long quality)
+    {
+        if (CaptureThrows is not null) throw CaptureThrows;
+        Interlocked.Increment(ref FramesCaptured);
+        return new CapturedImage([0xFF, 0xD8, 0xFF, 0xD9], 1280, 720);
+    }
+
     public CapturedImage Capture(int monitorIndex)
     {
         if (CaptureThrows is not null) throw CaptureThrows;

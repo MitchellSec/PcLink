@@ -262,7 +262,7 @@ fun PairScreen(onClose: () -> Unit, onPaired: (String) -> Unit, vm: PairViewMode
 // ---------- Dashboard ----------
 
 @Composable
-fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -> Unit, vm: DashboardViewModel = hiltViewModel()) {
+fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -> Unit, onLiveView: (Int) -> Unit, vm: DashboardViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.removed) { if (s.removed) onRemoved() }
     val d = s.device
@@ -314,7 +314,7 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -
         }
         if (d != null && dev.pclink.core.model.Permission.MONITOR in d.permissions) HistoryCard()
         if (d != null) PowerCard(d, s.powerBusy, s.powerOutcome, vm::power, vm::setPowerAllowed)
-        if (d != null) QuickControlsSection(onProcesses)
+        if (d != null) QuickControlsSection(onProcesses, onLiveView)
         if (d != null) AlertsCard()
         Text(stringResource(R.string.dash_coming), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
         Spacer(Modifier.weight(1f))

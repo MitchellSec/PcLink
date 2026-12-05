@@ -119,7 +119,7 @@ class QuickControlsViewModel @Inject constructor(
                 _state.update { it.copy(device = r.value) }
                 if (r.value.online) {
                     if (Permission.MEDIA in r.value.permissions) refreshMedia()
-                    if (Permission.SCREENSHOT in r.value.permissions) loadMonitors()
+                    if (Permission.SCREENSHOT in r.value.permissions || Permission.REMOTE_CONTROL in r.value.permissions) loadMonitors()
                 }
             }
         }
@@ -132,7 +132,7 @@ class QuickControlsViewModel @Inject constructor(
             if (r is AppResult.Success) {
                 _state.update { it.copy(device = r.value.copy(online = d.online), mediaError = null, shotError = null) }
                 if (allowed && d.online && permission == Permission.MEDIA) refreshMedia()
-                if (allowed && d.online && permission == Permission.SCREENSHOT) loadMonitors()
+                if (allowed && d.online && (permission == Permission.SCREENSHOT || permission == Permission.REMOTE_CONTROL)) loadMonitors()
                 if (!allowed && permission == Permission.SCREENSHOT) _state.update { it.copy(shot = null) }
             }
         }

@@ -21,7 +21,7 @@ public enum PairingStatus { Pending, Confirmed, Expired, Locked }
 
 public enum SessionKind { Desktop, Game, Files }
 
-public enum ConnectionMethod { Webrtc, Tailscale }
+public enum ConnectionMethod { Webrtc, Tailscale, Relay }
 
 public enum MediaKey { PlayPause, Next, Previous, Stop, VolumeUp, VolumeDown, Mute }
 
