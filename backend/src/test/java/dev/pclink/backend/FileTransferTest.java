@@ -96,12 +96,21 @@ class FileTransferTest extends CommandTestSupport {
             w.put("name", bad);
             assertThat(call("POST", commands, cmd("FILE_WRITE", w), user).status()).as(bad).isEqualTo(400);
         }
+        // 0.10.0: an optional SHA-256 of the chunk, 64 lowercase hex characters, passed on to the agent.
+        for (Object bad : List.of("abc", "A".repeat(64), 5)) {
+            Map<String, Object> w = new LinkedHashMap<>(write);
+            w.put("sha256", bad);
+            assertThat(call("POST", commands, cmd("FILE_WRITE", w), user).status()).as("sha256 " + bad).isEqualTo(400);
+        }
+        String sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content));
+        write.put("sha256", sha);
         Resp created = call("POST", commands, cmd("FILE_WRITE", write), user);
         assertThat(created.status()).isEqualTo(202);
         assertThat(created.body().get("params").has("chunkId")).isFalse();
         assertThat(created.body().get("params").get("length").asInt()).isEqualTo(content.length);
         JsonNode exec = agentL.next("command.execute").get("payload");
         assertThat(exec.get("params").get("name").asString()).isEqualTo("foto.jpg");
+        assertThat(exec.get("params").get("sha256").asString()).isEqualTo(sha);
         String writeId = created.body().get("id").asString();
         assertThat(call("POST", commands, cmd("FILE_WRITE", write), user).status()).as("chunk used once").isEqualTo(400);
         assertThat(bytes("GET", "/agent/commands/" + writeId + "/file", null, null, otherPc.deviceToken()).statusCode())

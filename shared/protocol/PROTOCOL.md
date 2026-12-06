@@ -236,8 +236,8 @@ app gets `command.update`.
 | `CLIPBOARD_SET` | CLIPBOARD | `{text}` (1..10000 characters) — stored as `{length}` only | `{}` |
 | `CLIPBOARD_GET` | CLIPBOARD | `{}` | `{length, truncated}` (`length: 0` = the PC has no text copied); the text itself goes through the clipboard text path |
 | `FILE_LIST` | FILES | `{root, path}` | `{entries: [{name, dir, size?, modified}], truncated}` |
-| `FILE_READ` | FILES | `{root, path, offset, length: 1..4194304}` | `{size, length, modified, eof}`; the bytes go through the file path |
-| `FILE_WRITE` | FILES | `{uploadId, name, offset, chunkId, last}` — stored without `chunkId`, plus `length` | `{written, savedAs?}` |
+| `FILE_READ` | FILES | `{root, path, offset, length: 1..4194304}` | `{size, length, modified, eof, sha256?}`; the bytes go through the file path |
+| `FILE_WRITE` | FILES | `{uploadId, name, offset, chunkId, last, sha256?}` — stored without `chunkId`, plus `length` | `{written, savedAs?}` |
 
 Screenshot image path (2026-12-05, additive; replaces the "chunked into the command result" note): the image never
 travels over the WebSocket (64 KiB limit) and is never written to the database.
@@ -287,6 +287,13 @@ or to disk (SECURITY.md): each chunk is held in memory, handed over once, and dr
   carries `savedAs`. `name` is 1..200 characters without ` / : * ? " < > |` or control characters and is not a
   reserved device name. Not enough free space → `DISK_FULL`. The PC shows a notice when a file starts arriving and when
   it is saved. An agent restart forgets unfinished uploads (`OFFSET_MISMATCH`; the app starts over).
+* Checks and resume (0.10.0, additive): `FILE_READ` results carry `sha256`, the lowercase hex SHA-256 of that chunk's
+  bytes (absent from older agents); the app compares it with what it downloaded. `FILE_WRITE` takes an optional
+  `sha256` (64 lowercase hex characters) of the chunk; the agent compares it before writing and fails with
+  `CHECKSUM_MISMATCH` (nothing written). A repeated chunk — same `uploadId`, the last `offset` written, same `sha256`
+  — is answered with the current `{written, savedAs?}` without writing it again, so a retry after a lost answer is
+  safe (also for `last`, for 10 min). The app retries a failed chunk (no network, timeout, PC offline, checksum) up to
+  3 times, 2 / 4 / 8 s apart, from the same offset. Several files picked at once are sent one after another.
 
 ### Notifications & preferences
  🔒

@@ -41,7 +41,7 @@ public sealed partial class CommandValidator
         [CommandType.ClipboardGet] = [],
         [CommandType.FileList] = ["root", "path"],
         [CommandType.FileRead] = ["root", "path", "offset", "length"],
-        [CommandType.FileWrite] = ["uploadId", "name", "offset", "length", "last"],
+        [CommandType.FileWrite] = ["uploadId", "name", "offset", "length", "last", "sha256"],
     };
 
     /// <summary>Longest text a phone may put on this PC's clipboard (same limit as the backend).</summary>
@@ -175,6 +175,9 @@ public sealed partial class CommandValidator
                 if (!p.TryGetProperty("offset", out var wo) || !IsIntInRange(wo, 0, long.MaxValue)) return "offset must be a non-negative integer.";
                 if (!p.TryGetProperty("length", out var wl) || !IsIntInRange(wl, 1, MaxFileChunkBytes)) return "length must be 1..4194304.";
                 if (!p.TryGetProperty("last", out var last) || last.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return "last must be true or false.";
+                // 0.10.0: optional SHA-256 of the chunk, re-checked here like every other parameter.
+                if (p.TryGetProperty("sha256", out var sh) && (sh.ValueKind != JsonValueKind.String || !IsSha256Hex(sh.GetString()!)))
+                    return "sha256 must be 64 lowercase hex characters.";
                 break;
             case CommandType.Screenshot:
                 if (!p.TryGetProperty("monitorIndex", out var mi) || !IsIntInRange(mi, 0, 31)) return "monitorIndex must be an integer 0..31.";
@@ -182,6 +185,8 @@ public sealed partial class CommandValidator
         }
         return null;
     }
+
+    private static bool IsSha256Hex(string s) => s.Length == 64 && s.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
     private static bool IsIntInRange(JsonElement e, long min, long max) =>
         e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var v) && v >= min && v <= max;

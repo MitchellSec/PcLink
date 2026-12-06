@@ -388,7 +388,7 @@ public class CommandService {
             case CLIPBOARD_SET -> Set.of("text");
             case FILE_LIST -> Set.of("root", "path");
             case FILE_READ -> Set.of("root", "path", "offset", "length");
-            case FILE_WRITE -> Set.of("uploadId", "name", "offset", "chunkId", "last");
+            case FILE_WRITE -> Set.of("uploadId", "name", "offset", "chunkId", "last", "sha256");
             default -> Set.of();
         };
         for (String key : in.keySet()) {
@@ -440,6 +440,13 @@ public class CommandService {
                     throw ApiException.validation("params.last", "Must be true or false");
                 }
                 out.put("last", last);
+                // 0.10.0: optional SHA-256 of the chunk, checked by the agent.
+                if (in.containsKey("sha256")) {
+                    if (!(in.get("sha256") instanceof String h) || !h.matches("^[0-9a-f]{64}$")) {
+                        throw ApiException.validation("params.sha256", "Must be 64 lowercase hex characters");
+                    }
+                    out.put("sha256", h);
+                }
             }
             default -> {
             }

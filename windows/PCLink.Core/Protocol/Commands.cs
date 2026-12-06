@@ -42,10 +42,11 @@ public sealed record ClipboardGetResult(int Length, bool Truncated);
 public sealed record FileListParams(string Root, string Path);
 public sealed record FileReadParams(string Root, string Path, long Offset, int Length);
 /// <summary>FILE_WRITE as the PC gets it: the server replaced the phone's chunk id with the chunk's length.</summary>
-public sealed record FileWriteParams(string UploadId, string Name, long Offset, int Length, bool Last);
+public sealed record FileWriteParams(string UploadId, string Name, long Offset, int Length, bool Last, string? Sha256 = null);
 public sealed record FileEntryDto(string Name, bool Dir, long? Size, DateTimeOffset Modified);
 public sealed record FileListResult(List<FileEntryDto> Entries, bool Truncated);
-public sealed record FileReadResult(long Size, int Length, DateTimeOffset Modified, bool Eof);
+public sealed record FileReadResult(long Size, int Length, DateTimeOffset Modified, bool Eof,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sha256 = null);
 public sealed record FileWriteResult(long Written, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SavedAs);
 
 // ---- results ----

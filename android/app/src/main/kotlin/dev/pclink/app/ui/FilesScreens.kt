@@ -50,7 +50,7 @@ fun FilesScreen(onBack: () -> Unit, vm: FilesViewModel = hiltViewModel()) {
         pending = null
         if (uri != null && e != null) vm.download(e, uri)
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.upload(uri) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.upload(uris) }
     PcScreen {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text(stringResource(dev.pclink.core.designsystem.R.string.ds_back), color = PcLinkTheme.colors.text) }
@@ -68,7 +68,7 @@ fun FilesScreen(onBack: () -> Unit, vm: FilesViewModel = hiltViewModel()) {
             return@PcScreen
         }
 
-        TransferCard(s.transfer, s.finished, vm::cancel)
+        TransferCard(s.transfer, s.finished, s.finishedCount, vm::cancel)
         PcButton(stringResource(R.string.files_send), { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), style = PcButtonStyle.TONAL,
             enabled = d.online && s.transfer == null)
         ErrorNote(s.error)
@@ -105,15 +105,17 @@ fun FilesScreen(onBack: () -> Unit, vm: FilesViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun TransferCard(t: FileTransferProgress?, finished: Pair<String, Boolean>?, onCancel: () -> Unit) {
+private fun TransferCard(t: FileTransferProgress?, finished: Pair<String, Boolean>?, finishedCount: Int, onCancel: () -> Unit) {
     if (t == null) {
         finished?.let { (name, upload) ->
-            Text(stringResource(if (upload) R.string.files_sent else R.string.files_saved, name),
+            Text(if (upload && finishedCount > 1) androidx.compose.ui.res.pluralStringResource(R.plurals.files_sent_many, finishedCount, finishedCount)
+                else stringResource(if (upload) R.string.files_sent else R.string.files_saved, name),
                 style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text)
         }
         return
     }
     PcCard {
+        if (t.count > 1) Overline(stringResource(R.string.files_queue, t.index, t.count))
         Text(stringResource(if (t.upload) R.string.files_sending else R.string.files_downloading, t.name),
             style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text, maxLines = 2)
         Spacer(Modifier.height(Spacing.s))

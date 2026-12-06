@@ -113,6 +113,19 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.10.0 "Arquivos+". File transfers check and resume (PROTOCOL.md, additive): `FILE_READ` results carry
+  the chunk's `sha256` and the app compares it; `FILE_WRITE` takes an optional `sha256` that the agent checks before
+  writing (`CHECKSUM_MISMATCH`, nothing written; also re-checked by `CommandValidator` and the server). A repeated
+  chunk (same upload, last offset, same hash) is answered again without writing twice, also for `last` (10 min), so a
+  retry after a lost answer is safe. The app retries a failed chunk (network, timeout, PC offline, damaged) up to 3
+  times, 2/4/8 s apart, from the same offset; older servers that refuse `sha256` get chunks without it. Several files
+  can be picked at once and are sent one after another ("Arquivo 1 de 2", then "Enviados: 2 arquivos…"); a network
+  error now says "Sem conexão com o PC agora". Tests: Windows 263 green (checksum, repeated chunk, validator), backend
+  `FileTransferTest` (sha256 accepted, bad ones refused), Android 80 green (retries, damaged chunk, limits).
+  Checked on the emulator with installer 0.10.0: two files (5 MB + 25 B) picked together arrived in DownloadsPC Link
+  with the 5 MB file's SHA-256 identical; downloading it back gave the same SHA-256. The first try failed on the PC's
+  own parameter check (`Unexpected parameter 'sha256'`), fixed before release. Not built yet from the 0.10.0 list:
+  folders, clipboard images, transfers over a data channel.
 * ✅ 2026-12-06 v0.9.12 "Encerrar". Fix: the app closed on "Encerrar" in the live view (`IllegalStateException:
   Unbalanced enter/exit` from okio: closing the stream body read the rest of the response while the reader thread was
   still reading). The stream is now a Retrofit `Call` that is cancelled to stop (the socket closes, nothing is read),
@@ -546,5 +559,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 22. ✅ 0.9.11 (privacy: no account, PC name or addresses in Perfil; the PC stops sending the Tailscale account).
     Real phone + PC (installer 0.9.11): Perfil shows only states and the same-account note.
 23. ✅ 0.9.12 (Encerrar no longer closes the app, clipboard buttons aligned). Real phone: Ver tela → Encerrar.
-24. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
+24. ✅ 0.10.0 (file checks, retries, several files at once). Real phone + PC (installer 0.10.0): send several photos,
+    turn Wi-Fi off and on in the middle of a big file.
+25. Next: 0.10.1 (folders and clipboard images) or 0.11.0 (Gamer mode) (Files+: resume, SHA-256 check, folders and several files at once).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

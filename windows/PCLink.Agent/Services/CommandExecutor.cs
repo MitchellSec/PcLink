@@ -157,7 +157,7 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
                             ? $"O celular do dono está baixando “{Path.GetFileName(rp.Path)}” deste PC."
                             : $"The owner's phone is downloading “{Path.GetFileName(rp.Path)}” from this PC.");
                     if (chunk.Data.Length > 0) await screenshots.UploadFileChunkAsync(cmd.Id, chunk.Data, ct).ConfigureAwait(false);
-                    await Succeed(cmd, send, new FileReadResult(chunk.Size, chunk.Data.Length, chunk.Modified, chunk.Eof)).ConfigureAwait(false);
+                    await Succeed(cmd, send, new FileReadResult(chunk.Size, chunk.Data.Length, chunk.Modified, chunk.Eof, LocalFiles.Sha256Hex(chunk.Data))).ConfigureAwait(false);
                     break;
                 case CommandType.FileWrite:
                     var wp = Params<FileWriteParams>(cmd);
@@ -167,7 +167,7 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
                         notifier.Notify("PC Link", Pt
                             ? $"O celular do dono está enviando “{wp.Name}” para Downloads\\PC Link."
                             : $"The owner's phone is sending “{wp.Name}” to Downloads\\PC Link.");
-                    var written = _files.Value.Write(wp.UploadId, wp.Name, wp.Offset, data, wp.Last);
+                    var written = _files.Value.Write(wp.UploadId, wp.Name, wp.Offset, data, wp.Last, wp.Sha256);
                     if (written.SavedAs is not null)
                     {
                         notifier.Notify("PC Link", Pt

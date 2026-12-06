@@ -131,6 +131,48 @@ public sealed class FileCommandsTests : IDisposable
     }
 
     [Fact]
+    public void ADamagedChunkIsRefusedAndNothingIsWritten()
+    {
+        string up = Guid.NewGuid().ToString();
+        var ex = Assert.Throws<CommandFailedException>(
+            () => _files.Write(up, "a.txt", 0, "abc"u8.ToArray(), true, LocalFiles.Sha256Hex("abd"u8.ToArray())));
+        Assert.Equal("CHECKSUM_MISMATCH", ex.Code);
+        Assert.False(File.Exists(Path.Combine(_inbox, "a.txt")));
+        var ok = _files.Write(up, "a.txt", 0, "abc"u8.ToArray(), true, LocalFiles.Sha256Hex("abc"u8.ToArray()));
+        Assert.Equal("a.txt", ok.SavedAs);
+    }
+
+    [Fact]
+    public void ARetriedChunkIsAnsweredAgainWithoutWritingTwice()
+    {
+        string up = Guid.NewGuid().ToString();
+        _files.Write(up, "r.txt", 0, "abc"u8.ToArray(), false);
+        Assert.Equal(3, _files.Write(up, "r.txt", 0, "abc"u8.ToArray(), false).Written); // the answer was lost: same again
+        var done = _files.Write(up, "r.txt", 3, "def"u8.ToArray(), true);
+        var again = _files.Write(up, "r.txt", 3, "def"u8.ToArray(), true); // the last answer was lost too
+        Assert.Equal(done, again);
+        Assert.Equal("abcdef", File.ReadAllText(Path.Combine(_inbox, "r.txt")));
+        Assert.Single(Directory.GetFiles(_inbox, "r*.txt"));
+    }
+
+    [Fact]
+    public void TheValidatorTakesAnOptionalSha256AndRejectsABadOne()
+    {
+        object Write(object? sha) => sha is null
+            ? new { uploadId = Guid.NewGuid().ToString(), name = "a.txt", offset = 0, length = 3, last = true }
+            : new { uploadId = Guid.NewGuid().ToString(), name = "a.txt", offset = 0, length = 3, last = true, sha256 = sha };
+        Assert.Null(CommandValidator.ValidateParams(CommandType.FileWrite, JsonSerializer.SerializeToElement(Write(null))));
+        Assert.Null(CommandValidator.ValidateParams(CommandType.FileWrite,
+            JsonSerializer.SerializeToElement(Write(LocalFiles.Sha256Hex("abc"u8.ToArray())))));
+        foreach (object bad in new object[] { "abc", new string('A', 64), 5 })
+            Assert.NotNull(CommandValidator.ValidateParams(CommandType.FileWrite, JsonSerializer.SerializeToElement(Write(bad))));
+    }
+
+    [Fact]
+    public void ReadAndSha256HexAgree() =>
+        Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", LocalFiles.Sha256Hex("abc"u8.ToArray()));
+
+    [Fact]
     public void WriteStopsWhenTheDiskIsAlmostFull()
     {
         _free = 1024;

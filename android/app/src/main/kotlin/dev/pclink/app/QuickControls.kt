@@ -38,7 +38,7 @@ import kotlinx.serialization.json.buildJsonObject
 import javax.inject.Inject
 
 /** Why a quick control did not work, shown under the control. */
-enum class QuickError { OFFLINE, PAUSED, DENIED, TIMEOUT, PROTECTED, LOCKED, NOT_FOUND, BUSY, FAILED, FILE_CHANGED, FILE_LOCKED, DISK_FULL, EMPTY_FILE }
+enum class QuickError { OFFLINE, PAUSED, DENIED, TIMEOUT, PROTECTED, LOCKED, NOT_FOUND, BUSY, FAILED, FILE_CHANGED, FILE_LOCKED, DISK_FULL, EMPTY_FILE, NETWORK, CHECKSUM }
 
 /** Longest text the phone sends to the PC's clipboard (the server's limit). */
 const val CLIPBOARD_MAX_CHARS = 10_000
@@ -56,6 +56,7 @@ internal fun quickError(r: AppResult<CommandDto>): QuickError? = when (r) {
                 "SCREEN_UNAVAILABLE" in error -> QuickError.LOCKED
                 "CLIPBOARD_UNAVAILABLE" in error -> QuickError.BUSY
                 "DISK_FULL" in error -> QuickError.DISK_FULL
+                "CHECKSUM_MISMATCH" in error -> QuickError.CHECKSUM
                 "ACCESS_DENIED" in error || "FILE_BUSY" in error -> QuickError.FILE_LOCKED
                 "PERMISSION_DENIED" in error -> QuickError.DENIED
                 "NOT_FOUND" in error -> QuickError.NOT_FOUND
@@ -65,6 +66,7 @@ internal fun quickError(r: AppResult<CommandDto>): QuickError? = when (r) {
     }
     is AppResult.Failure -> when (val e = r.error) {
         AppError.Timeout -> QuickError.TIMEOUT
+        AppError.Network -> QuickError.NETWORK
         is AppError.Api -> when (e.code) {
             ErrorCode.DEVICE_OFFLINE -> QuickError.OFFLINE
             ErrorCode.DEVICE_PAUSED -> QuickError.PAUSED

@@ -172,6 +172,8 @@ private fun quickErrorText(e: QuickError): String = stringResource(
         QuickError.FILE_LOCKED -> R.string.files_err_locked
         QuickError.DISK_FULL -> R.string.files_err_disk_full
         QuickError.EMPTY_FILE -> R.string.files_err_empty
+        QuickError.NETWORK -> R.string.quick_err_network
+        QuickError.CHECKSUM -> R.string.files_err_checksum
     },
 )
 

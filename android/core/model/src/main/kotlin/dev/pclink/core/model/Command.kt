@@ -98,7 +98,7 @@ data class FileListResult(val entries: List<FileEntry> = emptyList(), val trunca
 
 /** FILE_READ result; the chunk itself is taken from `GET /devices/{id}/commands/{cid}/file`. */
 @Serializable
-data class FileReadInfo(val size: Long = 0, val length: Int = 0, val modified: String? = null, val eof: Boolean = false)
+data class FileReadInfo(val size: Long = 0, val length: Int = 0, val modified: String? = null, val eof: Boolean = false, val sha256: String? = null)
 
 @Serializable
 data class FileWriteInfo(val written: Long = 0, val savedAs: String? = null)

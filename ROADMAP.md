@@ -47,7 +47,8 @@ done. Stages above stay as the long-term map.
 | **0.9.11** | Privacidade | ✅ 2026-12-06. No account, PC name or addresses in Perfil; the PC no longer sends its Tailscale account and the server drops it. | Asked by the user. |
 | **0.9.12** | Encerrar | ✅ 2026-12-06. "Encerrar" in the live view no longer closes the app; clipboard buttons aligned. | Reported by the user. |
 | **Later** | Direct path | WebRTC peer path with TURN, when there is a cloud server. | Same session, input and quality messages. |
-| **0.10.0** | Files+ | Resume after a dropped connection, SHA-256 check, folders and several files at once, clipboard images, faster transfers over the data channel. | Builds on 0.9.4 / 0.9.5. |
+| **0.10.0** | Files+ | ✅ 2026-12-06. SHA-256 check of every chunk, automatic retry of a failed chunk (resume from the same offset), several files sent at once. | Builds on 0.9.4 / 0.9.5. |
+| **0.10.1** | Files++ | Whole folders, clipboard images, faster transfers over the data channel. | Rest of the old 0.10.0 list. |
 | **0.11.0** | Gamer mode | Virtual controls, Bluetooth gamepads, mapping profiles, gamepad forwarding, latency overlay. | Depends on 0.9.0 latency work. |
 | **1.0.0** | Release | STRIDE review + fixes, Testcontainers / perf tests, CI green on GitHub (needs the `workflow` scope), signed installer, AAB, website docs. | Hardening before calling it done. |
 

@@ -15,7 +15,8 @@ public interface IPcFiles
 {
     FileListResult List(string root, string path);
     FileChunk Read(string root, string path, long offset, int length);
-    FileWriteResult Write(string uploadId, string name, long offset, byte[] data, bool last);
+    /// <summary>Appends a chunk. 0.10.0: <paramref name="sha256"/> is checked first; a repeated chunk is answered without writing.</summary>
+    FileWriteResult Write(string uploadId, string name, long offset, byte[] data, bool last, string? sha256 = null);
 }
 
 public sealed class LocalFiles : IPcFiles
@@ -30,6 +31,10 @@ public sealed class LocalFiles : IPcFiles
     private readonly string _inbox;
     private readonly Func<string, long> _freeSpace;
     private readonly Dictionary<string, (string Part, long Written)> _uploads = [];
+    /// <summary>The last chunk of each upload (0.10.0): where it started, its hash and the answer, to answer a retry.</summary>
+    private readonly Dictionary<string, (long Offset, string Hash, FileWriteResult Result, DateTime At)> _lastChunk = [];
+
+    public static string Sha256Hex(byte[] data) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data));
     private readonly Lock _gate = new();
 
     /// <param name="roots">Root name (DESKTOP, …) to folder, or null when the root does not exist.</param>
@@ -110,10 +115,27 @@ public sealed class LocalFiles : IPcFiles
         catch (IOException ex) when (ex is not FileNotFoundException) { throw new CommandFailedException("FILE_BUSY", "The file is in use by another app."); }
     }
 
-    public FileWriteResult Write(string uploadId, string name, long offset, byte[] data, bool last)
+    public FileWriteResult Write(string uploadId, string name, long offset, byte[] data, bool last, string? sha256 = null)
     {
         if (!IsSafeName(name)) throw new CommandFailedException(ErrorCodes.ValidationFailed, "Invalid file name.");
+        string hash = Sha256Hex(data);
+        if (sha256 is not null && !string.Equals(sha256, hash, StringComparison.OrdinalIgnoreCase))
+            throw new CommandFailedException("CHECKSUM_MISMATCH", "The chunk arrived damaged; send it again.");
         lock (_gate)
+        {
+            // A retry of the chunk just written (its answer was lost on the way): same answer, nothing written twice.
+            foreach (var stale in _lastChunk.Where(e => e.Value.At < DateTime.UtcNow.AddMinutes(-10)).Select(e => e.Key).ToList())
+                _lastChunk.Remove(stale);
+            if (_lastChunk.TryGetValue(uploadId, out var prev) && prev.Offset == offset && prev.Hash == hash)
+                return prev.Result;
+            var result = WriteLocked(uploadId, name, offset, data, last);
+            _lastChunk[uploadId] = (offset, hash, result, DateTime.UtcNow);
+            return result;
+        }
+    }
+
+    private FileWriteResult WriteLocked(string uploadId, string name, long offset, byte[] data, bool last)
+    {
         {
             Directory.CreateDirectory(_inbox);
             string part;
