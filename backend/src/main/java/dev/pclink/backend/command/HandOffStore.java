@@ -14,6 +14,15 @@ class HandOffStore {
     public static final Duration TTL = Duration.ofMinutes(2);
     /** A few at a time at most; anything beyond is refused instead of growing the heap. */
     static final int MAX_ENTRIES = 16;
+    private final int maxEntries;
+
+    HandOffStore() {
+        this(MAX_ENTRIES);
+    }
+
+    HandOffStore(int maxEntries) {
+        this.maxEntries = maxEntries;
+    }
 
     private record Entry(byte[] data, Instant storedAt) {
     }
@@ -23,7 +32,7 @@ class HandOffStore {
     /** @return false when the store is full. */
     boolean put(UUID commandId, byte[] data, Instant now) {
         purge(now);
-        if (items.size() >= MAX_ENTRIES && !items.containsKey(commandId)) {
+        if (items.size() >= maxEntries && !items.containsKey(commandId)) {
             return false;
         }
         items.put(commandId, new Entry(data, now));

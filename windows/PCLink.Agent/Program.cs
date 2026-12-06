@@ -53,6 +53,7 @@ builder.Services.AddSingleton<UserNotifier>();
 builder.Services.AddSingleton<IUserNotifier>(sp => sp.GetRequiredService<UserNotifier>());
 builder.Services.AddSingleton<IScreenshotSink, BackendScreenshotSink>();
 builder.Services.AddSingleton<IPcClipboard, WindowsClipboard>();
+builder.Services.AddSingleton<IPcFiles>(_ => LocalFiles.ForCurrentUser());
 builder.Services.AddSingleton<CommandExecutor>();
 builder.Services.AddSingleton<ILiveFrameSink, BackendLiveFrameSink>();
 builder.Services.AddSingleton<IRemoteInput, WindowsRemoteInput>();

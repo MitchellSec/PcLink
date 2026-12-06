@@ -71,6 +71,19 @@ internal sealed class FakeSink : IScreenshotSink
         return Task.CompletedTask;
     }
     public Exception? Throws;
+    public readonly List<(string CommandId, byte[] Data)> FileUploads = [];
+    /// <summary>What the phone sent for a FILE_WRITE command.</summary>
+    public readonly Dictionary<string, byte[]> PhoneChunks = [];
+
+    public Task UploadFileChunkAsync(string commandId, byte[] data, CancellationToken ct)
+    {
+        if (Throws is not null) throw Throws;
+        FileUploads.Add((commandId, data));
+        return Task.CompletedTask;
+    }
+
+    public Task<byte[]> DownloadFileChunkAsync(string commandId, CancellationToken ct) =>
+        PhoneChunks.Remove(commandId, out var d) ? Task.FromResult(d) : throw new InvalidOperationException("no chunk");
 
     public Task UploadAsync(string commandId, byte[] jpeg, CancellationToken ct)
     {

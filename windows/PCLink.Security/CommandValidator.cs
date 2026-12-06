@@ -39,10 +39,28 @@ public sealed partial class CommandValidator
         [CommandType.MonitorList] = [],
         [CommandType.ClipboardSet] = ["text"],
         [CommandType.ClipboardGet] = [],
+        [CommandType.FileList] = ["root", "path"],
+        [CommandType.FileRead] = ["root", "path", "offset", "length"],
+        [CommandType.FileWrite] = ["uploadId", "name", "offset", "length", "last"],
     };
 
     /// <summary>Longest text a phone may put on this PC's clipboard (same limit as the backend).</summary>
     public const int MaxClipboardSetChars = 10_000;
+    /// <summary>Largest file chunk in either direction (PROTOCOL.md: Files, 0.9.5).</summary>
+    public const int MaxFileChunkBytes = 4 * 1024 * 1024;
+    public static readonly HashSet<string> FileRoots = ["DESKTOP", "DOCUMENTS", "DOWNLOADS", "PICTURES", "MUSIC", "VIDEOS"];
+
+    /// <summary>Relative, at most 1024 chars, no "..", ".", colon, leading separator or control characters.</summary>
+    public static bool IsSafeRelativePath(string p) =>
+        p.Length <= 1024 && !p.StartsWith('/') && !p.StartsWith('\\') && !p.Contains(':') && !p.Any(char.IsControl) &&
+        !p.Split('/', '\\').Any(s => s is ".." or ".");
+
+    public static bool IsSafeFileName(string n) =>
+        n.Length is > 0 and <= 200 && n.Trim().Length > 0 && n.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) < 0 &&
+        !n.Any(char.IsControl) && n is not ("." or "..") && !n.EndsWith('.') && !n.EndsWith(' ') && !ReservedNameRegex().IsMatch(n);
+
+    [GeneratedRegex("^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex ReservedNameRegex();
 
     public static bool TryParseType(string? raw, out CommandType type)
     {
@@ -136,6 +154,27 @@ public sealed partial class CommandValidator
                 if (!p.TryGetProperty("text", out var tx) || tx.ValueKind != JsonValueKind.String ||
                     tx.GetString()!.Length is 0 or > MaxClipboardSetChars)
                     return "text is required (1..10000 chars).";
+                break;
+            case CommandType.FileList or CommandType.FileRead:
+                if (!p.TryGetProperty("root", out var root) || root.ValueKind != JsonValueKind.String || !FileRoots.Contains(root.GetString()!))
+                    return "root is not an allowed folder.";
+                if (!p.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String || !IsSafeRelativePath(path.GetString()!) ||
+                    (type == CommandType.FileRead && path.GetString()!.Length == 0))
+                    return "path must be a relative path inside the folder.";
+                if (type == CommandType.FileRead)
+                {
+                    if (!p.TryGetProperty("offset", out var off) || !IsIntInRange(off, 0, long.MaxValue)) return "offset must be a non-negative integer.";
+                    if (!p.TryGetProperty("length", out var len) || !IsIntInRange(len, 1, MaxFileChunkBytes)) return "length must be 1..4194304.";
+                }
+                break;
+            case CommandType.FileWrite:
+                if (!p.TryGetProperty("uploadId", out var up) || up.ValueKind != JsonValueKind.String || !Guid.TryParse(up.GetString(), out _))
+                    return "uploadId must be a UUID.";
+                if (!p.TryGetProperty("name", out var nm) || nm.ValueKind != JsonValueKind.String || !IsSafeFileName(nm.GetString()!))
+                    return "name is not a valid file name.";
+                if (!p.TryGetProperty("offset", out var wo) || !IsIntInRange(wo, 0, long.MaxValue)) return "offset must be a non-negative integer.";
+                if (!p.TryGetProperty("length", out var wl) || !IsIntInRange(wl, 1, MaxFileChunkBytes)) return "length must be 1..4194304.";
+                if (!p.TryGetProperty("last", out var last) || last.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return "last must be true or false.";
                 break;
             case CommandType.Screenshot:
                 if (!p.TryGetProperty("monitorIndex", out var mi) || !IsIntInRange(mi, 0, 31)) return "monitorIndex must be an integer 0..31.";

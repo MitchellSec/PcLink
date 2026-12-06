@@ -194,7 +194,7 @@ paused answers `409 DEVICE_PAUSED` (0.5.0; the agent also refuses with error `DE
 `403 PERMISSION_DENIED`; reused nonce → `409 REPLAY_DETECTED`; unknown params or out-of-range values → `400`. Types not
 implemented by the server yet answer `400 VALIDATION_FAILED` (`type`); implemented today: `POWER_SHUTDOWN`,
 `POWER_RESTART`, `POWER_SLEEP`, `POWER_LOCK` (0.3.0) and, since 0.4.0, `PROCESS_LIST`, `PROCESS_KILL`, `MEDIA_KEY`,
-`MEDIA_SET_VOLUME`, `MEDIA_INFO`, `SCREENSHOT`, `MONITOR_LIST`, since 0.9.4 `CLIPBOARD_SET`, `CLIPBOARD_GET`. Cancel only moves `PENDING`/`RECEIVED` to `CANCELLED` (`409` while
+`MEDIA_SET_VOLUME`, `MEDIA_INFO`, `SCREENSHOT`, `MONITOR_LIST`, since 0.9.4 `CLIPBOARD_SET`, `CLIPBOARD_GET`, since 0.9.5 `FILE_LIST`, `FILE_READ`, `FILE_WRITE`. Cancel only moves `PENDING`/`RECEIVED` to `CANCELLED` (`409` while
 `RUNNING`; a finished command is returned unchanged). `PENDING`/`RECEIVED` past `expiresAt` become `EXPIRED` and the
 app gets `command.update`.
 
@@ -214,6 +214,9 @@ app gets `command.update`.
 | `MONITOR_LIST` | MONITOR | `{}` | `{monitors: [{index, name, width, height, primary}]}` |
 | `CLIPBOARD_SET` | CLIPBOARD | `{text}` (1..10000 characters) — stored as `{length}` only | `{}` |
 | `CLIPBOARD_GET` | CLIPBOARD | `{}` | `{length, truncated}` (`length: 0` = the PC has no text copied); the text itself goes through the clipboard text path |
+| `FILE_LIST` | FILES | `{root, path}` | `{entries: [{name, dir, size?, modified}], truncated}` |
+| `FILE_READ` | FILES | `{root, path, offset, length: 1..4194304}` | `{size, length, modified, eof}`; the bytes go through the file path |
+| `FILE_WRITE` | FILES | `{uploadId, name, offset, chunkId, last}` — stored without `chunkId`, plus `length` | `{written, savedAs?}` |
 
 Screenshot image path (2026-12-05, additive; replaces the "chunked into the command result" note): the image never
 travels over the WebSocket (64 KiB limit) and is never written to the database.
@@ -237,6 +240,32 @@ minimization): `CLIPBOARD_SET` keeps `{length}` as the command's params and hand
    screenshot) — and reports `SUCCEEDED` with `{length, truncated}`. No text on the clipboard: no upload, `length: 0`.
 3. The app takes it once: `GET /devices/{id}/commands/{commandId}/clipboard` (owner) → `200 text/plain;
    charset=utf-8`; deleted on that download or after 2 min (`404` afterwards).
+
+Files (2026-12-06, additive, 0.9.5): file transfer in chunks of at most 4 MiB through the command pipeline, ahead of
+the WebRTC files channel (§3), so it works wherever commands work. The backend never writes file bytes to the database
+or to disk (SECURITY.md): each chunk is held in memory, handed over once, and dropped after 2 min.
+* `root` is one of `DESKTOP | DOCUMENTS | DOWNLOADS | PICTURES | MUSIC | VIDEOS` (the signed-in user's folders);
+  `path` is relative to it (`""` = the root itself), at most 1024 characters, `/` or `` separated, without `..`, `:`,
+  a leading separator or control characters. The agent also canonicalizes the path, refuses anything that leaves the
+  root or crosses a reparse point (link / junction), and skips hidden and system entries.
+* `FILE_LIST`: folders first, then files, by name; at most what fits a 56 KiB result (`truncated: true` beyond).
+  `modified` is ISO-8601 UTC; `size` is null for folders. Errors `NOT_FOUND`, `ACCESS_DENIED`.
+* `FILE_READ`: the agent reads `length` bytes at `offset` (fewer at the end of the file), uploads them —
+  `PUT /agent/commands/{commandId}/file` (device token, `application/octet-stream`, ≤ 4 MiB) → `204` (same
+  `404` / `409` / `413` rules as the screenshot) — and reports `{size, length, modified, eof}` (`length: 0`, e.g. an empty file: no upload). The app takes the chunk
+  once: `GET /devices/{id}/commands/{commandId}/file` (owner) → `200 application/octet-stream`. The app stops and
+  reports "the file changed" when `size` or `modified` differ from the first chunk. The PC shows a notice when a
+  download starts (`offset: 0`).
+* `FILE_WRITE` (phone → PC): the app first hands the chunk to the server —
+  `PUT /devices/{id}/file-chunks/{chunkId}` (owner, FILES permission, PC online, `chunkId` a UUID the app makes,
+  `application/octet-stream`, 1 byte..4 MiB) → `204` — then creates the command with that `chunkId`; the server moves
+  the chunk to the command (unknown or taken `chunkId` → `400`) and stores its `length` instead of the id. The agent
+  takes it with `GET /agent/commands/{commandId}/file` and appends it to `DownloadsPC Link<name>.pclink-part`;
+  `offset` must equal what was written so far for that `uploadId` (`offset: 0` starts over), else `OFFSET_MISMATCH`.
+  On `last: true` the part becomes `DownloadsPC Link<name>` — never overwriting: `name (2).ext`, … — and the result
+  carries `savedAs`. `name` is 1..200 characters without ` / : * ? " < > |` or control characters and is not a
+  reserved device name. Not enough free space → `DISK_FULL`. The PC shows a notice when a file starts arriving and when
+  it is saved. An agent restart forgets unfinished uploads (`OFFSET_MISMATCH`; the app starts over).
 
 ### Notifications & preferences
  🔒

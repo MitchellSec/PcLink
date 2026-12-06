@@ -85,6 +85,29 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
         if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Clipboard upload failed ({(int)resp.StatusCode}).");
     }
 
+    /// <summary>A FILE_READ chunk (0.9.5): held in memory by the server, taken once by the phone.</summary>
+    public async Task UploadFileChunkAsync(string deviceToken, string commandId, byte[] data, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, new Uri(ApiBase, $"agent/commands/{Uri.EscapeDataString(commandId)}/file"));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        req.Headers.Authorization = new("Bearer", deviceToken);
+        req.Content = new ByteArrayContent(data);
+        req.Content.Headers.ContentType = new("application/octet-stream");
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"File upload failed ({(int)resp.StatusCode}).");
+    }
+
+    /// <summary>The chunk of a FILE_WRITE command (0.9.5), as the phone sent it.</summary>
+    public async Task<byte[]> DownloadFileChunkAsync(string deviceToken, string commandId, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(ApiBase, $"agent/commands/{Uri.EscapeDataString(commandId)}/file"));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        req.Headers.Authorization = new("Bearer", deviceToken);
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"File download failed ({(int)resp.StatusCode}).");
+        return await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+    }
+
     /// <summary>Uploads one live-view frame; the server answers once the phone took it (PROTOCOL.md: Live screen view).</summary>
     public async Task UploadFrameAsync(string deviceToken, string sessionId, byte[] jpeg, int width, int height, CancellationToken ct)
     {

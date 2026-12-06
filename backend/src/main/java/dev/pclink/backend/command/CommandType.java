@@ -19,7 +19,10 @@ public enum CommandType {
     SCREENSHOT(Permission.SCREENSHOT, true),
     MONITOR_LIST(Permission.MONITOR, true),
     CLIPBOARD_SET(Permission.CLIPBOARD, true),
-    CLIPBOARD_GET(Permission.CLIPBOARD, true);
+    CLIPBOARD_GET(Permission.CLIPBOARD, true),
+    FILE_LIST(Permission.FILES, true),
+    FILE_READ(Permission.FILES, true),
+    FILE_WRITE(Permission.FILES, true);
 
     private final Permission permission;
     /** Implemented end to end by this server version; the others answer 400 until their stage ships. */

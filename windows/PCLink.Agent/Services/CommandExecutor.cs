@@ -22,11 +22,12 @@ public interface IPowerActions
 /// against this PC's own copy of the issuing user's permissions; without a copy the command is denied.
 /// </summary>
 public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power, IQuickActions quick,
-    IScreenshotSink screenshots, IUserNotifier notifier, ILogger<CommandExecutor> log, IPcClipboard? clipboard = null)
+    IScreenshotSink screenshots, IUserNotifier notifier, ILogger<CommandExecutor> log, IPcClipboard? clipboard = null, IPcFiles? files = null)
 {
     /// <summary>Longest clipboard text sent to the phone (the upload stays under the server's 1 MiB).</summary>
     public const int MaxClipboardGetChars = 262_144;
     private readonly IPcClipboard _clipboard = clipboard ?? new WindowsClipboard();
+    private readonly Lazy<IPcFiles> _files = new(() => files ?? LocalFiles.ForCurrentUser());
     /// <summary>Shutdown/restart always give the person at the PC this long to see the notice and save their work.</summary>
     public const int MinimumNoticeSeconds = 10;
     public const string PausedError = "DEVICE_PAUSED";
@@ -37,7 +38,7 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
         CommandType.PowerLock, CommandType.PowerSleep, CommandType.PowerShutdown, CommandType.PowerRestart,
         CommandType.MediaKey, CommandType.MediaSetVolume, CommandType.MediaInfo, CommandType.ProcessList,
         CommandType.ProcessKill, CommandType.MonitorList, CommandType.Screenshot, CommandType.ClipboardSet,
-        CommandType.ClipboardGet,
+        CommandType.ClipboardGet, CommandType.FileList, CommandType.FileRead, CommandType.FileWrite,
     ];
 
     public async Task ExecuteAsync(CommandDto cmd, Func<CommandUpdatePayload, Task> send, DateTimeOffset? now = null,
@@ -66,7 +67,8 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
             return;
         }
 
-        log.LogInformation("Running {Type} requested from the owner's phone", type);
+        // File chunks arrive many per second during a transfer: one log line per transfer, not per chunk.
+        if (!IsFollowUpChunk(type, cmd)) log.LogInformation("Running {Type} requested from the owner's phone", type);
         await send(new CommandUpdatePayload { CommandId = cmd.Id, Status = CommandStatus.Running }).ConfigureAwait(false);
         try
         {
@@ -142,6 +144,39 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
                     await screenshots.UploadClipboardAsync(cmd.Id, clip, ct).ConfigureAwait(false);
                     await Succeed(cmd, send, new ClipboardGetResult(clip.Length, cut)).ConfigureAwait(false);
                     break;
+                case CommandType.FileList:
+                    var lp = Params<FileListParams>(cmd);
+                    await Succeed(cmd, send, _files.Value.List(lp.Root, lp.Path)).ConfigureAwait(false);
+                    break;
+                case CommandType.FileRead:
+                    var rp = Params<FileReadParams>(cmd);
+                    var chunk = _files.Value.Read(rp.Root, rp.Path, rp.Offset, rp.Length);
+                    // Never a hidden transfer: the person at the PC is told when a download starts.
+                    if (rp.Offset == 0)
+                        notifier.Notify("PC Link", Pt
+                            ? $"O celular do dono está baixando “{Path.GetFileName(rp.Path)}” deste PC."
+                            : $"The owner's phone is downloading “{Path.GetFileName(rp.Path)}” from this PC.");
+                    if (chunk.Data.Length > 0) await screenshots.UploadFileChunkAsync(cmd.Id, chunk.Data, ct).ConfigureAwait(false);
+                    await Succeed(cmd, send, new FileReadResult(chunk.Size, chunk.Data.Length, chunk.Modified, chunk.Eof)).ConfigureAwait(false);
+                    break;
+                case CommandType.FileWrite:
+                    var wp = Params<FileWriteParams>(cmd);
+                    byte[] data = await screenshots.DownloadFileChunkAsync(cmd.Id, ct).ConfigureAwait(false);
+                    if (data.Length != wp.Length) throw new CommandFailedException(ErrorCodes.ValidationFailed, "Chunk length does not match.");
+                    if (wp.Offset == 0 && !wp.Last)
+                        notifier.Notify("PC Link", Pt
+                            ? $"O celular do dono está enviando “{wp.Name}” para Downloads\\PC Link."
+                            : $"The owner's phone is sending “{wp.Name}” to Downloads\\PC Link.");
+                    var written = _files.Value.Write(wp.UploadId, wp.Name, wp.Offset, data, wp.Last);
+                    if (written.SavedAs is not null)
+                    {
+                        notifier.Notify("PC Link", Pt
+                            ? $"“{written.SavedAs}” chegou do celular do dono em Downloads\\PC Link."
+                            : $"“{written.SavedAs}” arrived from the owner's phone in Downloads\\PC Link.");
+                        log.LogInformation("Saved a file from the owner's phone ({Bytes} bytes)", written.Written);
+                    }
+                    await Succeed(cmd, send, written).ConfigureAwait(false);
+                    break;
             }
         }
         catch (CommandFailedException ex)
@@ -156,6 +191,10 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
             await Fail(cmd, send, ex.Message).ConfigureAwait(false);
         }
     }
+
+    private static bool IsFollowUpChunk(CommandType type, CommandDto cmd) =>
+        type is CommandType.FileRead or CommandType.FileWrite && cmd.Params.ValueKind == JsonValueKind.Object &&
+        cmd.Params.TryGetProperty("offset", out var o) && o.TryGetInt64(out long off) && off > 0;
 
     private static bool Pt => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
 

@@ -47,13 +47,17 @@ public class CommandService {
     private final Clock clock;
     private final ScreenshotStore screenshots;
     private final ClipboardStore clipboard;
+    private final FileChunkStore files;
+    private final UploadChunkStore uploads;
     /** Longest text a phone may put on the PC's clipboard (it travels inside {@code command.execute}). */
     static final int MAX_CLIPBOARD_SET_CHARS = 10_000;
 
     public CommandService(CommandRequestRepository requests, CommandResultRepository results, DeviceService devices,
                           DevicePresence presence, AuditService audit, WsNotifier ws, Clock clock, ScreenshotStore screenshots,
-                          ClipboardStore clipboard) {
+                          ClipboardStore clipboard, FileChunkStore files, UploadChunkStore uploads) {
         this.clipboard = clipboard;
+        this.files = files;
+        this.uploads = uploads;
         this.requests = requests;
         this.results = results;
         this.devices = devices;
@@ -87,9 +91,25 @@ public class CommandService {
         // Clipboard text is never stored (SECURITY.md): the command keeps its length, the PC gets the text once.
         Map<String, Object> stored = type == CommandType.CLIPBOARD_SET
                 ? Map.of("length", ((String) params.get("text")).length()) : params;
+        byte[] chunk = null;
+        if (type == CommandType.FILE_WRITE) {
+            // The chunk the phone handed over moves to this command; the stored params keep its length, not its id.
+            chunk = uploads.take(UploadChunkStore.key(userId, deviceId, UUID.fromString((String) params.get("chunkId"))), now);
+            if (chunk == null) {
+                throw ApiException.validation("params.chunkId", "No such chunk (never sent, already used or expired)");
+            }
+            Map<String, Object> w = new LinkedHashMap<>(params);
+            w.remove("chunkId");
+            w.put("length", chunk.length);
+            stored = w;
+            params = w;
+        }
         CommandRequest c = requests.save(new CommandRequest(userId, deviceId, type, Json.write(stored), req.nonce(),
                 now, now.plus(TTL)));
         audit.record(AuditEvent.COMMAND_REQUESTED, userId, deviceId, Map.of("type", type.name()));
+        if (chunk != null && !files.put(c.getId(), chunk, now)) {
+            throw ApiException.rateLimited(10);
+        }
         CommandDtos.CommandDto dto = toDto(c, null);
         Map<String, Object> execute = executePayload(dto, userId);
         execute.put("params", params);
@@ -170,6 +190,8 @@ public class CommandService {
         Instant now = clock.instant();
         screenshots.purge(now);
         clipboard.purge(now);
+        files.purge(now);
+        uploads.purge(now);
         List<CommandRequest> stale = requests.findByStatusInAndExpiresAtBefore(
                 List.of(CommandStatus.PENDING, CommandStatus.RECEIVED), now);
         for (CommandRequest c : stale) {
@@ -256,6 +278,83 @@ public class CommandService {
         return text;
     }
 
+    // ---------- files (0.9.5) ----------
+
+    /** FILE_READ: the executing PC uploads the chunk it read. */
+    public void acceptFileChunk(UUID deviceId, UUID commandId, long declaredLength, InputStream body) throws IOException {
+        CommandRequest c = requests.findById(commandId)
+                .filter(r -> r.getExecutorDeviceId().equals(deviceId) && r.getType() == CommandType.FILE_READ)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        if (c.getStatus().terminal()) {
+            throw new ApiException(ErrorCode.CONFLICT, "The command already finished");
+        }
+        if (!files.put(commandId, readChunk(declaredLength, body, 0), clock.instant())) {
+            throw ApiException.rateLimited(10);
+        }
+    }
+
+    /** FILE_WRITE: the executing PC takes the phone's chunk, once. */
+    public byte[] takeWriteChunk(UUID deviceId, UUID commandId) {
+        CommandRequest c = requests.findById(commandId)
+                .filter(r -> r.getExecutorDeviceId().equals(deviceId) && r.getType() == CommandType.FILE_WRITE)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        if (c.getStatus().terminal()) {
+            throw new ApiException(ErrorCode.CONFLICT, "The command already finished");
+        }
+        byte[] chunk = files.take(c.getId(), clock.instant());
+        if (chunk == null) {
+            throw ApiException.notFound("File chunk");
+        }
+        return chunk;
+    }
+
+    /** FILE_WRITE: the phone hands a chunk over before creating the command; same checks as creating a command. */
+    public void acceptUploadChunk(UUID userId, UUID deviceId, UUID chunkId, long declaredLength, InputStream body)
+            throws IOException {
+        devices.owned(userId, deviceId);
+        if (!presence.userMay(userId, deviceId, CommandType.FILE_WRITE.permission())) {
+            audit.record(AuditEvent.COMMAND_PERMISSION_DENIED, userId, deviceId, Map.of("type", "FILE_WRITE"));
+            throw new ApiException(ErrorCode.PERMISSION_DENIED, "FILES permission required");
+        }
+        if (!ws.registry().isDeviceOnline(deviceId)) {
+            throw new ApiException(ErrorCode.DEVICE_OFFLINE, "The PC is offline");
+        }
+        if (ws.registry().isPaused(deviceId)) {
+            throw new ApiException(ErrorCode.DEVICE_PAUSED, "Remote access is paused on the PC");
+        }
+        byte[] chunk = readChunk(declaredLength, body, 1);
+        if (!uploads.put(UploadChunkStore.key(userId, deviceId, chunkId), chunk, clock.instant())) {
+            throw ApiException.rateLimited(10);
+        }
+    }
+
+    /** FILE_READ: the owner takes the chunk once. */
+    public byte[] takeReadChunk(UUID userId, UUID deviceId, UUID commandId) {
+        devices.owned(userId, deviceId);
+        CommandRequest c = requests.findByIdAndUserIdAndDeviceId(commandId, userId, deviceId)
+                .filter(r -> r.getType() == CommandType.FILE_READ)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        byte[] chunk = files.take(c.getId(), clock.instant());
+        if (chunk == null) {
+            throw ApiException.notFound("File chunk");
+        }
+        return chunk;
+    }
+
+    private static byte[] readChunk(long declaredLength, InputStream body, int min) throws IOException {
+        if (declaredLength > FileChunkStore.MAX_BYTES) {
+            throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 4 MiB");
+        }
+        byte[] data = body.readNBytes(FileChunkStore.MAX_BYTES + 1);
+        if (data.length > FileChunkStore.MAX_BYTES) {
+            throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 4 MiB");
+        }
+        if (data.length < min) {
+            throw ApiException.validation("body", "Empty chunk");
+        }
+        return data;
+    }
+
     // ---------- validation ----------
 
     static CommandType parseType(String raw) {
@@ -287,6 +386,9 @@ public class CommandService {
             case MEDIA_SET_VOLUME -> Set.of("level");
             case SCREENSHOT -> Set.of("monitorIndex");
             case CLIPBOARD_SET -> Set.of("text");
+            case FILE_LIST -> Set.of("root", "path");
+            case FILE_READ -> Set.of("root", "path", "offset", "length");
+            case FILE_WRITE -> Set.of("uploadId", "name", "offset", "chunkId", "last");
             default -> Set.of();
         };
         for (String key : in.keySet()) {
@@ -319,13 +421,79 @@ public class CommandService {
                 }
                 out.put("text", t);
             }
+            case FILE_LIST -> {
+                out.put("root", root(in));
+                out.put("path", path(in, true));
+            }
+            case FILE_READ -> {
+                out.put("root", root(in));
+                out.put("path", path(in, false));
+                out.put("offset", longIn(in, "offset", 0, Long.MAX_VALUE));
+                out.put("length", intIn(in, "length", 1, FileChunkStore.MAX_BYTES));
+            }
+            case FILE_WRITE -> {
+                out.put("uploadId", uuidParam(in, "uploadId"));
+                out.put("name", fileName(in));
+                out.put("offset", longIn(in, "offset", 0, Long.MAX_VALUE));
+                out.put("chunkId", uuidParam(in, "chunkId"));
+                if (!(in.get("last") instanceof Boolean last)) {
+                    throw ApiException.validation("params.last", "Must be true or false");
+                }
+                out.put("last", last);
+            }
             default -> {
             }
         }
         return out;
     }
 
+    static final Set<String> FILE_ROOTS = Set.of("DESKTOP", "DOCUMENTS", "DOWNLOADS", "PICTURES", "MUSIC", "VIDEOS");
+    private static final java.util.regex.Pattern BAD_NAME_CHARS = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]");
+    private static final java.util.regex.Pattern RESERVED_NAME =
+            java.util.regex.Pattern.compile("(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?$");
+
+    private static String root(Map<String, Object> in) {
+        if (!(in.get("root") instanceof String r) || !FILE_ROOTS.contains(r)) {
+            throw ApiException.validation("params.root", "Must be one of " + FILE_ROOTS);
+        }
+        return r;
+    }
+
+    /** A path relative to a root: no "..", no drive or stream colon, no leading separator, no control characters. */
+    static String path(Map<String, Object> in, boolean allowEmpty) {
+        if (!(in.get("path") instanceof String p) || p.length() > 1024 || (!allowEmpty && p.isEmpty())
+                || p.startsWith("/") || p.startsWith("\\") || p.contains(":") || p.chars().anyMatch(Character::isISOControl)
+                || java.util.Arrays.stream(p.split("[/\\\\]")).anyMatch(s -> s.equals("..") || s.equals("."))) {
+            throw ApiException.validation("params.path", "A relative path inside the root, at most 1024 characters");
+        }
+        return p;
+    }
+
+    static String fileName(Map<String, Object> in) {
+        if (!(in.get("name") instanceof String n) || n.isBlank() || n.length() > 200 || BAD_NAME_CHARS.matcher(n).find()
+                || RESERVED_NAME.matcher(n).matches() || n.equals(".") || n.equals("..") || n.endsWith(".") || n.endsWith(" ")) {
+            throw ApiException.validation("params.name", "A file name, 1..200 characters, no \\ / : * ? \" < > |");
+        }
+        return n;
+    }
+
+    private static String uuidParam(Map<String, Object> in, String key) {
+        if (!(in.get(key) instanceof String s) || uuid(s) == null) {
+            throw ApiException.validation("params." + key, "Must be a UUID");
+        }
+        return s;
+    }
+
+    private static long longIn(Map<String, Object> in, String key, long min, long max) {
+        Object v = in.get(key);
+        if (!(v instanceof Integer || v instanceof Long) || ((Number) v).longValue() < min || ((Number) v).longValue() > max) {
+            throw ApiException.validation("params." + key, "Must be an integer " + min + ".." + max);
+        }
+        return ((Number) v).longValue();
+    }
+
     private static int intIn(Map<String, Object> in, String key, int min, int max) {
+
         if (!(in.get(key) instanceof Integer i) || i < min || i > max) {
             throw ApiException.validation("params." + key, "Must be an integer " + min + ".." + max);
         }

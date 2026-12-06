@@ -14,6 +14,7 @@ public enum CommandType
     Screenshot,
     MonitorList,
     ClipboardSet, ClipboardGet,
+    FileList, FileRead, FileWrite,
 }
 
 public enum CommandStatus { Pending, Received, Running, Succeeded, Failed, Expired, Cancelled }
@@ -42,6 +43,7 @@ public static class CommandPermissions
         CommandType.Screenshot => Permission.Screenshot,
         CommandType.MonitorList => Permission.Monitor,
         CommandType.ClipboardSet or CommandType.ClipboardGet => Permission.Clipboard,
+        CommandType.FileList or CommandType.FileRead or CommandType.FileWrite => Permission.Files,
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 }
