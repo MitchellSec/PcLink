@@ -113,6 +113,14 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.7.1 dashboard shows every real reading, aligned. Cause of "GPU Indisponível": the DXGI → long
+  memory conversion went through uint and threw with > 4 GB shared memory, so all adapters fell back to WMI (no LUID,
+  no usage) — fixed (`GpuAdapters`). Without elevation the agent now reads NVIDIA temperature/clock through NVML and the
+  CPU temperature from the ACPI thermal zone (`cpu.temperatureSource: "ACPI"`, shown as "Zona térmica da placa");
+  `TemperatureSourceTests` (3), 200 Windows tests green. Android: equal-height tile grid built from what the PC reports
+  (one tile per GPU and disk, GPU temperature only when a sensor exists, network tile) — `DashboardFormatTest` (2).
+  Emulator-verified against the dev PC (installer 0.7.1): CPU 73 °C (ACPI), Intel UHD 630 19 %, GTX 1050 2 % / 46 °C,
+  disks C: and D:, network. The Intel iGPU has no sensor of its own, so it gets no temperature tile.
 * ✅ 2026-12-05 v0.7.0 "Controlar" (mouse + keyboard over the RELAY live screen). Protocol: `session.input` (additive,
   user → server → PC). Backend `LiveViewService.relayInput` (only the session's user, ACCEPTED/ACTIVE, ≤ 60/s) —
   `LiveViewTest.phoneInputIsRelayedOnlyForItsOpenSession`; agent `LiveViewHost.OnInput` re-checks session, pause and

@@ -84,11 +84,13 @@
     <string name="dash_gpu">GPU</string>
     <string name="dash_gpu_temp">GPU temp</string>
     <string name="dash_cpu_temp">CPU temp</string>
+    <string name="dash_temp_acpi">Board thermal zone</string>
+    <string name="dash_net">Network</string>
     <string name="dash_disk">Disk %1$s</string>
     <string name="dash_cpu_history">CPU · last 60 s</string>
     <string name="dash_free">%1$s free</string>
     <string name="dash_uptime">Up %1$s</string>
-    <string name="dash_coming">Remote desktop and files are coming in the next versions.</string>
+    <string name="dash_coming">Files and clipboard are coming in the next versions.</string>
     <string name="power_title">Power</string>
     <string name="power_allow_body">Let this phone lock, sleep, restart or shut down this PC. You can turn it off again at any time.</string>
     <string name="power_allow">Allow power control</string>

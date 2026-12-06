@@ -85,11 +85,13 @@
     <string name="dash_gpu">GPU</string>
     <string name="dash_gpu_temp">Temp. GPU</string>
     <string name="dash_cpu_temp">Temp. CPU</string>
+    <string name="dash_temp_acpi">Zona térmica da placa</string>
+    <string name="dash_net">Rede</string>
     <string name="dash_disk">Disco %1$s</string>
     <string name="dash_cpu_history">CPU · últimos 60 s</string>
     <string name="dash_free">%1$s livres</string>
     <string name="dash_uptime">Ligado há %1$s</string>
-    <string name="dash_coming">Área de trabalho remota e arquivos chegam nas próximas versões.</string>
+    <string name="dash_coming">Arquivos e área de transferência chegam nas próximas versões.</string>
     <string name="power_title">Energia</string>
     <string name="power_allow_body">Permita que este celular bloqueie, suspenda, reinicie ou desligue este PC. Você pode desativar quando quiser.</string>
     <string name="power_allow">Permitir controle de energia</string>

@@ -22,7 +22,9 @@ internal static class GpuAdapters
                     if ((d.Flags & AdapterFlags.Software) != 0) continue;
                     string key = LuidKey((uint)d.Luid.HighPart, d.Luid.LowPart);
                     if (list.Any(a => a.LuidKey == key)) continue; // same adapter seen through several outputs
-                    long dedicated = (long)d.DedicatedVideoMemory, shared = (long)d.SharedSystemMemory;
+                    // Via nuint: the implicit PointerUSize → long conversion goes through uint and overflowed with > 4 GB shared memory,
+                    // which threw, dropped every adapter to the WMI fallback (no LUID) and left GPU usage null.
+                    long dedicated = (long)(nuint)d.DedicatedVideoMemory, shared = (long)(nuint)d.SharedSystemMemory;
                     list.Add(new GpuAdapter(d.Description.Trim(), VendorName(d.VendorId), d.VendorId, key, dedicated, shared,
                         Classify(d.VendorId, d.Description, dedicated)));
                 }

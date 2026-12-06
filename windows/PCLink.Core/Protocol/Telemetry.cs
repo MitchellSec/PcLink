@@ -24,6 +24,8 @@ public sealed class CpuInfo
     public double? UsagePercent { get; set; }
     public List<double>? PerCore { get; set; }
     public double? TemperatureC { get; set; }
+    /// <summary>Where TemperatureC came from: "SENSOR" (CPU die sensor, elevated) or "ACPI" (board thermal zone). Null with no reading.</summary>
+    public string? TemperatureSource { get; set; }
 }
 
 public sealed class GpuInfo

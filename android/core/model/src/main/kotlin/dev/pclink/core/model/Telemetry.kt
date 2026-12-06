@@ -25,6 +25,8 @@ data class CpuInfo(
     val usagePercent: Double? = null,
     val perCore: List<Double?> = emptyList(),
     val temperatureC: Double? = null,
+    /** "SENSOR" (CPU die) or "ACPI" (board thermal zone); null with no reading. */
+    val temperatureSource: String? = null,
 )
 
 @Serializable

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -287,26 +288,7 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -
             Spacer(Modifier.height(Spacing.s))
             Notice(stringResource(R.string.dash_paused))
         }
-        val gpu = t?.gpus?.maxByOrNull { it.usagePercent ?: -1.0 }
-        val mem = t?.memory
-        val memPct = mem?.usagePercent ?: mem?.let { m -> if (m.totalBytes != null && m.usedBytes != null && m.totalBytes!! > 0) m.usedBytes!! * 100.0 / m.totalBytes!! else null }
-        TileRow {
-            MetricTile(stringResource(R.string.dash_cpu), t?.cpu?.usagePercent?.toFloat(), ::pct, Modifier.weight(1f),
-                caption = t?.cpu?.clockMhz?.let { String.format(Locale.getDefault(), "%.1f GHz", it / 1000) })
-            MetricTile(stringResource(R.string.dash_ram), memPct?.toFloat(), ::pct, Modifier.weight(1f),
-                caption = mem?.let { m -> if (m.usedBytes != null && m.totalBytes != null) "${gb(m.usedBytes!!)} / ${gb(m.totalBytes!!)}" else null })
-        }
-        TileRow {
-            MetricTile(stringResource(R.string.dash_gpu), gpu?.usagePercent?.toFloat(), ::pct, Modifier.weight(1f), caption = gpu?.name)
-            MetricTile(stringResource(R.string.dash_gpu_temp), t?.gpus?.mapNotNull { it.temperatureC }?.maxOrNull()?.toFloat(), ::temp, Modifier.weight(1f))
-        }
-        TileRow {
-            MetricTile(stringResource(R.string.dash_cpu_temp), t?.cpu?.temperatureC?.toFloat(), ::temp, Modifier.weight(1f))
-            val disk = t?.disks?.firstOrNull()
-            val used = disk?.let { if (it.totalBytes != null && it.freeBytes != null && it.totalBytes!! > 0) (it.totalBytes!! - it.freeBytes!!) * 100.0 / it.totalBytes!! else null }
-            MetricTile(stringResource(R.string.dash_disk, disk?.name?.trimEnd('\\') ?: ""), used?.toFloat(), ::pct, Modifier.weight(1f),
-                caption = disk?.freeBytes?.let { stringResource(R.string.dash_free, gb(it)) })
-        }
+        TileGrid(dashTiles(t))
         PcCard {
             Overline(stringResource(R.string.dash_cpu_history))
             Spacer(Modifier.height(Spacing.s))
@@ -325,6 +307,72 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -
 @Composable
 private fun TileRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s), content = content)
+
+private data class DashTile(val label: String, val value: Float?, val format: (Float) -> String, val caption: String? = null)
+
+/**
+ * Tiles for what the PC really reports: one per GPU and per disk, temperatures only when a sensor gives one. While no
+ * sample has arrived the four basic tiles show as unavailable.
+ */
+@Composable
+private fun dashTiles(t: dev.pclink.core.model.TelemetrySample?): List<DashTile> {
+    val tiles = mutableListOf<DashTile>()
+    val cpu = t?.cpu
+    tiles += DashTile(stringResource(R.string.dash_cpu), cpu?.usagePercent?.toFloat(), ::pct,
+        cpu?.clockMhz?.let { String.format(Locale.getDefault(), "%.1f GHz", it / 1000) })
+    val mem = t?.memory
+    val memPct = mem?.usagePercent ?: mem?.let { m -> if (m.totalBytes != null && m.usedBytes != null && m.totalBytes!! > 0) m.usedBytes!! * 100.0 / m.totalBytes!! else null }
+    tiles += DashTile(stringResource(R.string.dash_ram), memPct?.toFloat(), ::pct,
+        mem?.let { m -> if (m.usedBytes != null && m.totalBytes != null) "${gb(m.usedBytes!!)} / ${gb(m.totalBytes!!)}" else null })
+    if (t == null || cpu?.temperatureC != null) {
+        tiles += DashTile(stringResource(R.string.dash_cpu_temp), cpu?.temperatureC?.toFloat(), ::temp,
+            if (cpu?.temperatureSource == "ACPI") stringResource(R.string.dash_temp_acpi) else null)
+    }
+    t?.gpus.orEmpty().forEach { g ->
+        val name = shortGpuName(g.name)
+        tiles += DashTile(stringResource(R.string.dash_gpu), g.usagePercent?.toFloat(), ::pct, name)
+        g.temperatureC?.let { tiles += DashTile(stringResource(R.string.dash_gpu_temp), it.toFloat(), ::temp, name) }
+    }
+    val disks = t?.disks.orEmpty().ifEmpty { if (t == null) listOf(dev.pclink.core.model.DiskInfo()) else emptyList() }
+    disks.forEach { disk ->
+        val used = disk.totalBytes?.let { total -> disk.freeBytes?.let { free -> if (total > 0) (total - free) * 100.0 / total else null } }
+        tiles += DashTile(stringResource(R.string.dash_disk, disk.name?.trimEnd('\\') ?: ""), used?.toFloat(), ::pct,
+            disk.freeBytes?.let { stringResource(R.string.dash_free, gb(it)) })
+    }
+    val nets = t?.network.orEmpty().filter { it.rxBytesPerSec != null || it.txBytesPerSec != null }
+    if (nets.isNotEmpty()) {
+        val rx = nets.sumOf { it.rxBytesPerSec ?: 0L }
+        val tx = nets.sumOf { it.txBytesPerSec ?: 0L }
+        tiles += DashTile(stringResource(R.string.dash_net), (rx + tx).toFloat(), ::speed, "↓ ${speed(rx.toFloat())} · ↑ ${speed(tx.toFloat())}")
+    }
+    return tiles
+}
+
+/** Two tiles per row, every tile in a row as tall as the tallest one; an odd last tile takes the whole row. */
+@Composable
+private fun TileGrid(tiles: List<DashTile>) {
+    tiles.chunked(2).forEach { row ->
+        Row(
+            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            row.forEach { tile ->
+                MetricTile(tile.label, tile.value, tile.format, Modifier.weight(1f).fillMaxHeight(), caption = tile.caption)
+            }
+        }
+    }
+}
+
+/** "Intel(R) UHD Graphics 630" → "Intel UHD Graphics 630"; null for a blank name. */
+internal fun shortGpuName(name: String?): String? =
+    name?.replace("(R)", "")?.replace("(TM)", "")?.replace(Regex("\\s+"), " ")?.trim()?.ifEmpty { null }
+
+/** Bytes per second as "820 B/s", "12 KB/s", "3.4 MB/s". */
+internal fun speed(bytesPerSec: Float): String = when {
+    bytesPerSec >= 1_048_576f -> String.format(Locale.getDefault(), "%.1f MB/s", bytesPerSec / 1_048_576f)
+    bytesPerSec >= 1024f -> "${(bytesPerSec / 1024f).roundToInt()} KB/s"
+    else -> "${bytesPerSec.roundToInt()} B/s"
+}
 
 private fun pct(v: Float) = "${v.roundToInt()}%"
 private fun temp(v: Float) = "${v.roundToInt()}°C"

@@ -232,7 +232,7 @@ Signaling relay rule: the server only forwards `signal.*` when the sender is one
 ```json
 {
   "deviceId":"uuid","ts":"...",
-  "cpu":{"name":"Intel Core i5-1135G7","vendor":"GenuineIntel","cores":4,"threads":8,"clockMhz":2400,"usagePercent":12.5,"perCore":[10.1,14.2],"temperatureC":null},
+  "cpu":{"name":"Intel Core i5-1135G7","vendor":"GenuineIntel","cores":4,"threads":8,"clockMhz":2400,"usagePercent":12.5,"perCore":[10.1,14.2],"temperatureC":64.1,"temperatureSource":"ACPI"|"SENSOR"|null},
   "gpus":[{"name":"Intel Iris Xe","vendor":"Intel","kind":"INTEGRATED","usagePercent":3.0,"dedicatedMemoryBytes":134217728,"sharedMemoryBytes":8589934592,"dedicatedUsedBytes":null,"temperatureC":null,"clockMhz":null}],
   "memory":{"totalBytes":17179869184,"usedBytes":9000000000,"availableBytes":8179869184,"usagePercent":52.4,"speedMhz":3200,"modules":[{"capacityBytes":8589934592,"speedMhz":3200,"manufacturer":"Samsung"}]},
   "disks":[{"name":"C:","label":"Windows","mediaType":"SSD","totalBytes":512000000000,"freeBytes":200000000000,"readBytesPerSec":1024,"writeBytesPerSec":2048,"temperatureC":null,"health":"OK"|"WARNING"|"UNKNOWN"}],
@@ -242,6 +242,10 @@ Signaling relay rule: the server only forwards `signal.*` when the sender is one
 ```
 Any value the hardware does not expose is `null` — clients render "Unavailable"/"Indisponível". **Never
 fabricate values.**
+`cpu.temperatureSource` (0.7.1, additive): `SENSOR` = the CPU die sensor (needs an elevated agent); `ACPI` = the
+motherboard ACPI thermal zone, readable without elevation (a real live reading near the CPU, not the die itself; clients
+label it). NVIDIA GPU temperature and clock come from NVML without elevation. Integrated GPUs share the CPU die and have
+no sensor of their own: their `temperatureC` stays `null`.
 
 ## 3. Data channel messages (WebRTC, JSON on `control`)
 `{"t":"<type>", ...}`

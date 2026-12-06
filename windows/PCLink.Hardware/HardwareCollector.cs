@@ -30,6 +30,7 @@ public sealed class HardwareCollector : IDisposable
     private readonly StaticInfo _static;
     private readonly List<GpuAdapter> _gpus;
     private readonly SensorReader _sensors;
+    private readonly NvmlReader _nvml;
     private readonly Dictionary<string, (long Rx, long Tx, long Ticks)> _netPrev = new();
     private Dictionary<string, (string? MediaType, DiskHealth Health, string? Model)> _diskMeta = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _diskMetaAt = DateTime.MinValue;
@@ -55,6 +56,7 @@ public sealed class HardwareCollector : IDisposable
         }
         catch (Exception) { _pdh = null; }
         _sensors = new SensorReader(options.EnableSensors);
+        _nvml = new NvmlReader();
         SampleNetwork(); // prime byte counters
     }
 
@@ -88,6 +90,8 @@ public sealed class HardwareCollector : IDisposable
             Name = _static.CpuName, Vendor = _static.CpuVendor, Cores = _static.Cores, Threads = _static.Threads,
             TemperatureC = sensors?.CpuTemp,
         };
+        cpu.TemperatureSource = cpu.TemperatureC is null ? null : "SENSOR";
+        if (cpu.TemperatureC is null && ThermalZones.Read() is { } zone) { cpu.TemperatureC = zone; cpu.TemperatureSource = "ACPI"; }
         if (!pdhOk || _pdh is null) return cpu;
         cpu.UsagePercent = Round(Clamp(_pdh.Value(_cpuUtilityAvailable ? CpuTotal : @"\Processor(_Total)\% Processor Time")));
         // Current clock = base clock * % Processor Performance (same source as Task Manager's "Speed").
@@ -117,6 +121,7 @@ public sealed class HardwareCollector : IDisposable
     {
         Dictionary<string, double>? engines = pdhOk ? _pdh!.Array(GpuEngine) : null;
         Dictionary<string, double>? dedicated = pdhOk ? _pdh!.Array(GpuDedicatedUsage) : null;
+        var nvml = _nvml.Read();
         var result = new List<GpuInfo>();
         foreach (var a in _gpus)
         {
@@ -151,6 +156,11 @@ public sealed class HardwareCollector : IDisposable
             {
                 var match = sensors.Gpus.FirstOrDefault(g => NamesMatch(g.Name, a.Name));
                 if (match.Name is not null) { info.TemperatureC = match.Temp; info.ClockMhz = match.ClockMhz; }
+            }
+            if (info.TemperatureC is null && nvml.FirstOrDefault(g => NamesMatch(g.Name, a.Name)) is { Name: not null } nv)
+            {
+                info.TemperatureC = nv.Temp;
+                info.ClockMhz ??= nv.ClockMhz;
             }
             result.Add(info);
         }
@@ -307,5 +317,6 @@ public sealed class HardwareCollector : IDisposable
     {
         _pdh?.Dispose();
         _sensors.Dispose();
+        _nvml.Dispose();
     }
 }
