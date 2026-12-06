@@ -232,7 +232,7 @@ function renderPhoneScreen(ps) {
   $('phone-title').textContent = active ? ps.phoneName : t.phoneIdleTitle;
   $('phone-lead').textContent = active ? (ps.seq > 0 ? t.phoneLiveLead : t.phoneWaiting) : t.phoneIdleLead;
   $('screen-card').hidden = !active;
-  if (!active && phoneUrl) { URL.revokeObjectURL(phoneUrl); phoneUrl = null; $('phone-img').removeAttribute('src'); }
+  if (!active && phoneUrl) { URL.revokeObjectURL(phoneUrl); phoneUrl = null; $('phone-img').removeAttribute('src'); $('phone-img').hidden = true; }
   if (active && !phoneLoop) pullPhone();
 }
 
@@ -249,6 +249,7 @@ async function pullPhone() {
       const url = URL.createObjectURL(blob);
       const img = $('phone-img');
       img.src = url;
+      img.hidden = false;
       if (phoneUrl) URL.revokeObjectURL(phoneUrl);
       phoneUrl = url;
       $('phone-lead').textContent = t.phoneLiveLead;
