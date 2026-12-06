@@ -113,6 +113,10 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.2 "CPU e GPU lado a lado" (Android only). The PC page pairs CPU % with GPU % and CPU temperature
+  with GPU temperature; the GPU beside the CPU is the first with a temperature sensor (`mainGpuIndex`, unit-tested),
+  other GPUs follow RAM. Checked on the emulator against the dev PC: CPU 50 % | GTX 1050 2 %, Temp. CPU 71 °C |
+  Temp. GPU 43 °C, RAM | Intel UHD 630, Disco C: | Disco D:, Rede. Android 51 unit tests green.
 * ✅ 2026-12-06 v0.9.1 "Som do PC" (RELAY). The phone asks `audio: ["PCM16"]`; the PC accepts with `audio: "PCM16"`
   when it can capture its default playback device (WASAPI loopback, raw COM; never the microphone) and PUTs ~40 ms
   chunks of 16-bit PCM (`/agent/sessions/{id}/audio`, at most 2 channels, silence not sent); the server keeps ~1 s and
@@ -424,5 +428,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
     try Nítida / Rápida, check the picture after rotating and coming back to the app.
 12. ✅ 0.9.1 published (PC sound on the phone). Real phone: play a video on the PC, check the sound follows the picture
     on Wi-Fi and Tailscale, try "Sem som"; the PC needs installer 0.9.1.
-13. Next: 0.9.2 (direct WebRTC path with TURN for other networks, Opus audio).
+13. ✅ 0.9.2 published (CPU and GPU side by side on the PC page).
+14. Next: 0.9.3 (direct WebRTC path with TURN for other networks, Opus audio).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

@@ -311,27 +311,45 @@ private fun TileRow(content: @Composable androidx.compose.foundation.layout.RowS
 private data class DashTile(val label: String, val value: Float?, val format: (Float) -> String, val caption: String? = null)
 
 /**
- * Tiles for what the PC really reports: one per GPU and per disk, temperatures only when a sensor gives one. While no
- * sample has arrived the four basic tiles show as unavailable.
+ * The GPU shown beside the CPU: the first one with a temperature sensor (usually the dedicated card), else the first;
+ * -1 when there is none. Pure, so it is unit-tested.
+ */
+internal fun mainGpuIndex(gpus: List<dev.pclink.core.model.GpuInfo>): Int =
+    gpus.indexOfFirst { it.temperatureC != null }.takeIf { it >= 0 } ?: if (gpus.isEmpty()) -1 else 0
+
+/**
+ * Rows of tiles for what the PC really reports: CPU % beside GPU %, CPU temperature beside GPU temperature (only when a
+ * sensor gives one), then RAM, other GPUs, disks and network two by two. While no sample has arrived the basic tiles
+ * show as unavailable.
  */
 @Composable
-private fun dashTiles(t: dev.pclink.core.model.TelemetrySample?): List<DashTile> {
+private fun dashTiles(t: dev.pclink.core.model.TelemetrySample?): List<List<DashTile>> {
+    val rows = mutableListOf<List<DashTile>>()
     val tiles = mutableListOf<DashTile>()
     val cpu = t?.cpu
-    tiles += DashTile(stringResource(R.string.dash_cpu), cpu?.usagePercent?.toFloat(), ::pct,
-        cpu?.clockMhz?.let { String.format(Locale.getDefault(), "%.1f GHz", it / 1000) })
+    val gpus = t?.gpus.orEmpty()
+    val main = mainGpuIndex(gpus)
+    val gpuLabel = stringResource(R.string.dash_gpu)
+    val gpuTempLabel = stringResource(R.string.dash_gpu_temp)
+    fun gpuPct(i: Int) = DashTile(gpuLabel, gpus[i].usagePercent?.toFloat(), ::pct, shortGpuName(gpus[i].name))
+    fun gpuTemp(i: Int) = gpus[i].temperatureC?.let { DashTile(gpuTempLabel, it.toFloat(), ::temp, shortGpuName(gpus[i].name)) }
+    rows += listOfNotNull(
+        DashTile(stringResource(R.string.dash_cpu), cpu?.usagePercent?.toFloat(), ::pct,
+            cpu?.clockMhz?.let { String.format(Locale.getDefault(), "%.1f GHz", it / 1000) }),
+        if (main >= 0) gpuPct(main) else null,
+    )
+    rows += listOfNotNull(
+        if (t == null || cpu?.temperatureC != null) DashTile(stringResource(R.string.dash_cpu_temp), cpu?.temperatureC?.toFloat(), ::temp,
+            if (cpu?.temperatureSource == "ACPI") stringResource(R.string.dash_temp_acpi) else null) else null,
+        if (main >= 0) gpuTemp(main) else null,
+    )
     val mem = t?.memory
     val memPct = mem?.usagePercent ?: mem?.let { m -> if (m.totalBytes != null && m.usedBytes != null && m.totalBytes!! > 0) m.usedBytes!! * 100.0 / m.totalBytes!! else null }
     tiles += DashTile(stringResource(R.string.dash_ram), memPct?.toFloat(), ::pct,
         mem?.let { m -> if (m.usedBytes != null && m.totalBytes != null) "${gb(m.usedBytes!!)} / ${gb(m.totalBytes!!)}" else null })
-    if (t == null || cpu?.temperatureC != null) {
-        tiles += DashTile(stringResource(R.string.dash_cpu_temp), cpu?.temperatureC?.toFloat(), ::temp,
-            if (cpu?.temperatureSource == "ACPI") stringResource(R.string.dash_temp_acpi) else null)
-    }
-    t?.gpus.orEmpty().forEach { g ->
-        val name = shortGpuName(g.name)
-        tiles += DashTile(stringResource(R.string.dash_gpu), g.usagePercent?.toFloat(), ::pct, name)
-        g.temperatureC?.let { tiles += DashTile(stringResource(R.string.dash_gpu_temp), it.toFloat(), ::temp, name) }
+    gpus.indices.filter { it != main }.forEach { i ->
+        tiles += gpuPct(i)
+        gpuTemp(i)?.let { tiles += it }
     }
     val disks = t?.disks.orEmpty().ifEmpty { if (t == null) listOf(dev.pclink.core.model.DiskInfo()) else emptyList() }
     disks.forEach { disk ->
@@ -345,13 +363,13 @@ private fun dashTiles(t: dev.pclink.core.model.TelemetrySample?): List<DashTile>
         val tx = nets.sumOf { it.txBytesPerSec ?: 0L }
         tiles += DashTile(stringResource(R.string.dash_net), (rx + tx).toFloat(), ::speed, "↓ ${speed(rx.toFloat())} · ↑ ${speed(tx.toFloat())}")
     }
-    return tiles
+    return (rows + tiles.chunked(2)).filter { it.isNotEmpty() }
 }
 
-/** Two tiles per row, every tile in a row as tall as the tallest one; an odd last tile takes the whole row. */
+/** One or two tiles per row, every tile in a row as tall as the tallest one; a single tile takes the whole row. */
 @Composable
-private fun TileGrid(tiles: List<DashTile>) {
-    tiles.chunked(2).forEach { row ->
+private fun TileGrid(rows: List<List<DashTile>>) {
+    rows.forEach { row ->
         Row(
             Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
