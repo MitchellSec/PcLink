@@ -335,4 +335,9 @@
     <string name="phone_share_err_ended">The PC stopped showing the phone.</string>
     <string name="phone_share_err_network">The connection dropped. Try again.</string>
     <string name="phone_share_err_failed">Could not show the phone on the PC.</string>
+    <!-- VPN switch on the PC list (0.11.1) -->
+    <string name="vpn_hide_title">Hide the VPN switch?</string>
+    <string name="vpn_hide_body">The VPN switch will no longer show on the PC list, and this will not be asked again. To bring it back, go to Profile and turn on \"VPN switch on the PC list\".</string>
+    <string name="vpn_hide_confirm">Hide</string>
+    <string name="vpn_on_list">VPN switch on the PC list</string>
 </resources>

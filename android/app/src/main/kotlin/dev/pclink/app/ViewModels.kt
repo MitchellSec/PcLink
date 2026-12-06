@@ -152,7 +152,10 @@ data class DevicesUiState(
 )
 
 @HiltViewModel
-class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository, private val vpnSwitch: VpnSwitchStore) : ViewModel() {
+    /** The VPN switch on the list (0.11.1): hidden after the person confirmed, until Perfil turns it back on. */
+    val vpnSwitchShown: StateFlow<Boolean> = vpnSwitch.shown
+    fun hideVpnSwitch() = vpnSwitch.set(false)
     private val _state = MutableStateFlow(DevicesUiState())
     val state: StateFlow<DevicesUiState> = _state.asStateFlow()
     /** A VPN (Tailscale's) is up on this phone: the switch next to "Atualizar" (0.9.10). */
@@ -389,7 +392,10 @@ data class ProfileUiState(
 
 /** Profile (0.9.9): this phone, the PC's Tailscale (state and account) and the phone's Tailscale VPN. */
 @HiltViewModel
-class ProfileViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+class ProfileViewModel @Inject constructor(private val repo: PcLinkRepository, private val vpnSwitch: VpnSwitchStore) : ViewModel() {
+    /** Whether the VPN switch shows on the PC list (0.11.1). */
+    val vpnSwitchShown: StateFlow<Boolean> = vpnSwitch.shown
+    fun setVpnSwitchShown(shown: Boolean) = vpnSwitch.set(shown)
     private val _state = MutableStateFlow(ProfileUiState(server = repo.savedServer, pcs = repo.cachedDevices()))
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
     /** A VPN is up on this phone (Tailscale's, when it is the one installed). */

@@ -208,10 +208,28 @@ fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onProfile: () ->
     }
     val vpn by vm.vpn.collectAsStateWithLifecycle()
     val toggle = rememberVpnToggle(vm.vpn, onSettled = vm::refresh)
+    // 0.11.1: touching "VPN" offers to hide the switch; once confirmed it stays hidden (Perfil brings it back).
+    val vpnShown by vm.vpnSwitchShown.collectAsStateWithLifecycle()
+    var askHideVpn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (askHideVpn) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askHideVpn = false },
+            title = { Text(stringResource(R.string.vpn_hide_title)) },
+            text = { Text(stringResource(R.string.vpn_hide_body)) },
+            confirmButton = {
+                TextButton(onClick = { askHideVpn = false; vm.hideVpnSwitch() }) { Text(stringResource(R.string.vpn_hide_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askHideVpn = false }) { Text(stringResource(R.string.quick_cancel)) }
+            },
+        )
+    }
     PcScreen {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (tailscale) {
-                Text(stringResource(R.string.devices_vpn), style = PcLinkTheme.typography.label, color = PcLinkTheme.colors.text)
+            if (tailscale && vpnShown) {
+                Text(stringResource(R.string.devices_vpn), style = PcLinkTheme.typography.label, color = PcLinkTheme.colors.text,
+                    modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button,
+                        onClickLabel = stringResource(R.string.vpn_hide_confirm)) { askHideVpn = true }.padding(Spacing.xs))
                 androidx.compose.foundation.layout.Spacer(Modifier.padding(start = Spacing.xs))
                 VpnSwitch(toggle, vpn)
                 androidx.compose.foundation.layout.Spacer(Modifier.padding(start = Spacing.xs))

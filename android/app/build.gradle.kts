@@ -45,8 +45,8 @@ android {
         applicationId = "dev.pclink.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 30
-        versionName = "0.11.0"
+        versionCode = 31
+        versionName = "0.11.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
         // In-app updates: the website publishes this manifest next to the APK (scripts/deploy-website.ps1).
@@ -121,4 +121,6 @@ dependencies {
     implementation(libs.work.runtime)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

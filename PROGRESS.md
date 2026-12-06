@@ -113,6 +113,11 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.11.1 (Android only): the VPN switch next to "Atualizar" on the PC list can be hidden. Touching "VPN"
+  asks once ("Esconder o botão VPN?"); after confirming it stays hidden on this phone without asking again, until
+  Perfil → "Botão VPN na lista de PCs" turns it back on. Test: `VpnSwitchStoreTest` (Robolectric; hidden survives a new
+  store, Perfil brings it back); all 16 app test classes green. Emulator: list and Perfil open normally; the switch
+  itself needs Tailscale on the phone, so the dialog was not seen on the emulator.
 * ✅ 2026-12-06 v0.11.0 "Celular no PC". The reverse of the live view: the phone shows its own screen on one of its
   PCs, view only (PROTOCOL.md, additive: Sessions → Phone screen on the PC; WS `phone.screen.started` / `.ended`).
   The phone captures only after Android's own screen-capture consent, inside a `mediaProjection` foreground service
@@ -603,5 +608,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
     save a PC folder, copy a picture each way.
 26. ✅ 0.11.0 (phone screen on the PC). Real phone + PC (installer 0.11.0): Mostrar o celular no PC, rotate, Parar
     on the PC page and on the phone.
-27. Next: 1.0.0 (security review, tests, CI on GitHub, signed installer, AAB, docs). Gamer mode cancelled (2026-12-06).
+27. ✅ 0.11.1 (hide the VPN switch). Real phone with Tailscale: touch "VPN" on the PC list → Esconder; reopen the
+    app (still hidden); Perfil → turn "Botão VPN na lista de PCs" back on.
+28. Next: 1.0.0 (security review, tests, CI on GitHub, signed installer, AAB, docs). Gamer mode cancelled (2026-12-06).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

@@ -91,6 +91,13 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
                     VpnSwitch(toggle, vpn)
                 }
                 if (toggle.openedByHand) Notice(stringResource(R.string.ts_vpn_by_hand))
+                // 0.11.1: the switch next to "Atualizar" on the PC list, hidden from there after a confirmation.
+                val onList by vm.vpnSwitchShown.collectAsStateWithLifecycle()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.vpn_on_list), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text,
+                        modifier = Modifier.weight(1f))
+                    androidx.compose.material3.Switch(checked = onList, onCheckedChange = vm::setVpnSwitchShown)
+                }
                 Text(stringResource(R.string.ts_same_account), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
                 Spacer(Modifier.height(Spacing.s))
                 PcButton(stringResource(R.string.ts_open), { TailscaleApp.open(context) }, Modifier.fillMaxWidth(), style = PcButtonStyle.OUTLINED)

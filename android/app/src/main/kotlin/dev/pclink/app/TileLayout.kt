@@ -52,3 +52,23 @@ class TileLayoutStore @Inject constructor(@ApplicationContext context: Context) 
         const val PREFIX = "tiles_"
     }
 }
+
+/**
+ * Whether the VPN switch shows next to "Atualizar" on the PC list (0.11.1). Hidden once the person confirms; it stays
+ * hidden without asking again until they turn it back on in Perfil. This phone only.
+ */
+@Singleton
+class VpnSwitchStore @Inject constructor(@ApplicationContext context: Context) {
+    private val prefs = context.getSharedPreferences("pclink_layout", Context.MODE_PRIVATE)
+    private val _shown = MutableStateFlow(prefs.getBoolean(KEY, true))
+    val shown: StateFlow<Boolean> = _shown.asStateFlow()
+
+    fun set(shown: Boolean) {
+        prefs.edit().putBoolean(KEY, shown).apply()
+        _shown.value = shown
+    }
+
+    private companion object {
+        const val KEY = "vpn_switch_on_list"
+    }
+}

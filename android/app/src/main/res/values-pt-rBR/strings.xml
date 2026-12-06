@@ -336,4 +336,9 @@
     <string name="phone_share_err_ended">O PC parou de mostrar o celular.</string>
     <string name="phone_share_err_network">A conexão caiu. Tente de novo.</string>
     <string name="phone_share_err_failed">Não deu para mostrar o celular no PC.</string>
+    <!-- Botão VPN na lista de PCs (0.11.1) -->
+    <string name="vpn_hide_title">Esconder o botão VPN?</string>
+    <string name="vpn_hide_body">O botão VPN não vai mais aparecer na lista de PCs, e isso não será perguntado de novo. Para ele voltar, vá em Perfil e ligue \"Botão VPN na lista de PCs\".</string>
+    <string name="vpn_hide_confirm">Esconder</string>
+    <string name="vpn_on_list">Botão VPN na lista de PCs</string>
 </resources>
