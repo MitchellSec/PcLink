@@ -51,3 +51,6 @@ artifacts/
 graphify-out/
 .impeccable/hook.cache.json
 windows/Installer/Staging/
+
+# Release bundles (scripts/release-bundle.ps1)
+release/

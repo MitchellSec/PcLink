@@ -18,3 +18,11 @@ export const ROADMAP_URL = GITHUB_URL ? `${GITHUB_URL}/blob/main/ROADMAP.md` : n
 export const SOURCE_ZIP_URL = '/dl/PcLink-source.zip';
 export const APK_URL = '/dl/PCLink-Android.apk';
 export const CHECKSUMS_URL = '/dl/SHA256SUMS.txt';
+
+/**
+ * The ready-to-install bundle of the current release (1.0.0): Windows installer + Android app + PDF manual +
+ * checksums, built by scripts/release-bundle.ps1 and attached to the GitHub release (too big for the site itself).
+ */
+export const RELEASE_VERSION = '1.0.0';
+export const BUNDLE_URL = GITHUB_URL ? `${GITHUB_URL}/releases/download/v${RELEASE_VERSION}/PCLink-${RELEASE_VERSION}.zip` : null;
+export const MANUAL_URL = `/dl/Manual-PC-Link-${RELEASE_VERSION}.pdf`;

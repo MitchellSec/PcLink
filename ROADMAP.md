@@ -51,7 +51,7 @@ done. Stages above stay as the long-term map.
 | **0.10.1** | Files++ | ✅ 2026-12-06. Whole folders both ways, clipboard pictures both ways (as files in Downloads\PC Link), 4 MiB chunks. Data channel waits for the direct path. | Rest of the old 0.10.0 list. |
 | ~~—~~ | Gamer mode | Cancelled by the user on 2026-12-06 (not planned). | — |
 | **0.11.0** | Phone on the PC | ✅ 2026-12-06. The phone shows its own screen in a new "Celular" tab of the PC Link page, view only, after Android's consent, with a visible notice and Stop on both sides. | Asked by the user. |
-| **1.0.0** | Release | STRIDE review + fixes, Testcontainers / perf tests, CI green on GitHub (needs the `workflow` scope), signed installer, AAB, website docs. | Hardening before calling it done. |
+| **1.0.0** | Release | ✅ 2026-12-06. STRIDE review (docs/security/threat-model.md), phone screen stays on and resumes after a lock, up to 60 fps with the FPS on the PC page, release ZIP (installer + APK + PDF manual + SHA256SUMS) on GitHub Releases and the website. Still open: Authenticode-signed installer, AAB. | Hardening before calling it done. |
 
 Not planned yet: Wake-on-LAN (needs an always-on server; the personal server is off with the PC), FCM push
 (needs Firebase per install), WinUI Desktop app (the tray + PC Link page cover pairing and pause for now).

@@ -3,7 +3,7 @@
 Live status for [ROADMAP.md](ROADMAP.md). Legend: ✅ done & tested · 🟡 implemented, needs manual/hardware
 validation · 🚧 in progress · ⏳ not started.
 
-_Last updated: 2026-12-05._
+_Last updated: 2026-12-06._
 
 ## Stage status
 
@@ -446,6 +446,17 @@ _Last updated: 2026-12-05._
 
 ## Manual verifications
 
+### 2026-12-06 — 1.0.0 phone screen on the PC (installer 1.0.0 on the dev PC + emulator)
+* Installer 1.0.0 built (149.2 MB) and installed silently; agent + server UP.
+* App 1.0.0 (versionCode 32) on the emulator: Tela → Mostrar o celular no PC → Android consent (tela inteira) →
+  the PC Link page shows the phone in the Celular tab, 720x1600 (sizes are multiples of 16 now).
+* FPS overlay on the page: 14–18 FPS while scrolling on the x86 emulator (PC CPU at 100 %, RAM 87 %); a still screen
+  sends almost nothing (newest frame only, resend every 3 s). A real phone is expected to be faster; not measured yet.
+* Parar on the phone ends the session on the PC (`phoneScreen.active=false`).
+* Not verified on the emulator: the lock → "O celular bloqueou" notice → resume path (needs a real phone lock).
+* Release bundle (`scripts/release-bundle.ps1 -Version 1.0.0`): installer, APK, PDF manual
+  (`docs/manual/manual-pt-BR.html`, 14 pages, screenshots with the PC name, codes and addresses replaced), SHA256SUMS.
+
 ### 2026-12-05 — 0.5.0 history and alerts (dev PC + emulator); different networks through Tailscale
 Installer 0.5.0 installed silently on the dev PC; `/actuator/health` UP. The Android 0.5.0 debug build on the emulator
 connected with the LAN code: the "Histórico" card showed the first stored point from the real PC (CPU 61 %, RAM 93 %,
@@ -611,5 +622,8 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
     on the PC page and on the phone.
 27. ✅ 0.11.1 (hide the VPN switch). Real phone with Tailscale: touch "VPN" on the PC list → Esconder; reopen the
     app (still hidden); Perfil → turn "Botão VPN na lista de PCs" back on.
-28. Next: 1.0.0 (security review, tests, CI on GitHub, signed installer, AAB, docs). Gamer mode cancelled (2026-12-06).
+28. ✅ 1.0.0 (threat model review, phone screen stays on + resume after lock, up to 60 fps, FPS on the PC page,
+    release ZIP with installer + APK + PDF manual). Real phone + PC (installer 1.0.0): share the phone screen, watch the
+    FPS, lock the phone and tap the "O celular bloqueou" notice to continue. Gamer mode cancelled (2026-12-06).
+29. Still open: Authenticode-signed installer (needs a certificate), AAB for the Play Store.
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

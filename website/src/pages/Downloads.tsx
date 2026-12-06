@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext';
-import { APK_URL, CHECKSUMS_URL, GITHUB_URL, SOURCE_ZIP_URL } from '../lib/config';
+import { APK_URL, BUNDLE_URL, CHECKSUMS_URL, GITHUB_URL, MANUAL_URL, SOURCE_ZIP_URL } from '../lib/config';
 
 /**
  * "Get PC Link": the source code (to build and run the personal server on your own PC) and the Android app,
@@ -22,6 +22,16 @@ export function Downloads() {
         </div>
       </header>
       <div className="stack" style={{ gap: 16, padding: '32px 0 56px', maxWidth: 860 }}>
+        <section className="card stack" aria-labelledby="bundle-title">
+          <h2 id="bundle-title" style={{ fontSize: 22 }}>{d.bundleTitle}</h2>
+          <p className="muted">{d.bundleBody}</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+            {BUNDLE_URL && <a className="btn btn-primary" href={BUNDLE_URL}>{d.bundleButton}</a>}
+            <a className="btn btn-outline" href={MANUAL_URL} target="_blank" rel="noreferrer">{d.manualButton}</a>
+          </div>
+          <p className="muted" style={{ fontSize: 14 }}>{d.bundleNote}</p>
+        </section>
+        <h2 style={{ fontSize: 22, marginTop: 16 }}>{d.buildTitle}</h2>
         <section className="card stack">
           <h2 style={{ fontSize: 22 }}>{d.prereqTitle}</h2>
           <ul className="dl-steps">

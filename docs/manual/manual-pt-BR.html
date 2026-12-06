@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PC Link 1.0.0 — Manual de instalação e uso</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm; }
+  :root { --ink:#16171a; --muted:#5c6068; --line:#e3e1dc; --accent:#c2410c; --soft:#f6f4ef; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1, h2, h3 { line-height: 1.15; margin: 0; }
+  h2 { font-size: 19pt; margin: 0 0 4mm; padding-top: 2mm; }
+  h3 { font-size: 12.5pt; margin: 6mm 0 2mm; }
+  p { margin: 0 0 3mm; }
+  ol, ul { margin: 0 0 3mm; padding-left: 6mm; }
+  li { margin-bottom: 1.5mm; }
+  .eyebrow { font-family: Consolas, monospace; font-size: 8.5pt; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 2mm; }
+  section { break-before: page; }
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; break-before: auto; }
+  .cover h1 { font-size: 44pt; letter-spacing: -.02em; margin-top: 40mm; }
+  .cover .lead { font-size: 15pt; color: var(--muted); max-width: 140mm; margin-top: 6mm; }
+  .cover .meta { font-family: Consolas, monospace; font-size: 9pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 4mm; }
+  .cover .bar { width: 22mm; height: 2.4mm; background: var(--accent); }
+  .note { background: var(--soft); border-left: 3px solid var(--accent); padding: 3mm 4mm; margin: 3mm 0 4mm; }
+  .warn { border-left-color: #b91c1c; }
+  code, .k { font-family: Consolas, monospace; font-size: 9.5pt; background: var(--soft); padding: 0 1.2mm; border-radius: 1mm; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 9.8pt; }
+  th, td { text-align: left; vertical-align: top; padding: 2mm 2.5mm; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; color: var(--muted); font-size: 8.8pt; text-transform: uppercase; letter-spacing: .06em; }
+  .shot { display: grid; grid-template-columns: 58mm 1fr; gap: 7mm; align-items: start; margin: 4mm 0 6mm; break-inside: avoid; }
+  .shot img { width: 58mm; border: 1px solid var(--line); border-radius: 3mm; }
+  .wide img { width: 100%; border: 1px solid var(--line); border-radius: 2mm; margin: 2mm 0 4mm; }
+  .toc li { margin-bottom: 2mm; }
+  .toc { columns: 1; font-size: 11pt; }
+  .small { font-size: 9pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div>
+    <div class="bar"></div>
+    <h1>PC Link</h1>
+    <p class="lead">Manual de instalação e uso. Do download até cada tela do app, passo a passo.</p>
+  </div>
+  <div class="meta">Versão 1.0.0 · dezembro de 2026 · Windows 10/11 (x64) + Android 8.0 ou mais novo</div>
+</div>
+
+<section>
+  <div class="eyebrow">Sumário</div>
+  <h2>O que tem neste manual</h2>
+  <ol class="toc">
+    <li>O que é o PC Link</li>
+    <li>O que vem no ZIP</li>
+    <li>Instalar no PC (Windows)</li>
+    <li>Instalar no celular (Android)</li>
+    <li>Conectar o celular ao PC</li>
+    <li>Fora de casa: Tailscale (opcional)</li>
+    <li>Tour do app no celular: cada tela e o que ela faz</li>
+    <li>A página do PC Link no computador</li>
+    <li>Segurança e privacidade</li>
+    <li>Problemas comuns</li>
+  </ol>
+
+  <h3>1. O que é o PC Link</h3>
+  <p>O PC Link deixa você acompanhar e controlar o seu PC com Windows pelo celular Android: ver CPU, GPU, memória,
+  temperaturas e discos ao vivo, ver e usar a tela do PC, trocar textos e imagens pela área de transferência, mexer em
+  arquivos, finalizar programas travados, bloquear, suspender, reiniciar ou desligar o PC. Também dá para mostrar a tela
+  do celular no PC.</p>
+  <p>O próprio PC roda o <b>servidor pessoal</b> do PC Link. Nada passa por servidores de terceiros: o celular fala
+  direto com o seu PC, na mesma rede Wi-Fi ou pelo Tailscale. Só a primeira conta criada no PC (a sua) consegue entrar.</p>
+  <div class="note">O PC sempre mostra quando alguém está vendo ou usando a tela: um ícone fica na bandeja do Windows
+  durante a sessão e cada ação sensível gera um aviso no PC.</div>
+
+  <h3>2. O que vem no ZIP</h3>
+  <table>
+    <tr><th>Arquivo</th><th>Para quê</th></tr>
+    <tr><td><code>PCLink-Setup-1.0.0.exe</code></td><td>Instalador do Windows. Já inclui tudo que o PC precisa: o agente, o
+      servidor e o Java. Não pede administrador.</td></tr>
+    <tr><td><code>PCLink-Android-1.0.0.apk</code></td><td>App do celular (Android 8.0 ou mais novo).</td></tr>
+    <tr><td><code>Manual-PC-Link-1.0.0.pdf</code></td><td>Este manual.</td></tr>
+    <tr><td><code>SHA256SUMS.txt</code></td><td>Somas de verificação para conferir que os arquivos não foram alterados.</td></tr>
+  </table>
+  <p>Opcional, só se você quiser usar fora de casa: o <b>Tailscale</b> (gratuito para uso pessoal), baixado em
+  <code>tailscale.com/download</code> no PC e pela Play Store no celular. Veja a seção 6.</p>
+  <p class="small">Conferir os arquivos (opcional), no PowerShell, dentro da pasta extraída:
+  <code>Get-FileHash .\PCLink-Setup-1.0.0.exe</code> e compare com a linha correspondente do SHA256SUMS.txt.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Passo a passo</div>
+  <h2>3. Instalar no PC (Windows)</h2>
+  <ol>
+    <li>Extraia o ZIP (botão direito → <b>Extrair tudo</b>).</li>
+    <li>Dê dois cliques em <code>PCLink-Setup-1.0.0.exe</code>.</li>
+    <li>Se aparecer <b>"O Windows protegeu o computador"</b> (SmartScreen), clique em <b>Mais informações</b> →
+      <b>Executar assim mesmo</b>. Isso acontece porque o instalador ainda não tem assinatura digital paga; as somas
+      SHA-256 do ZIP servem para conferir que ele é o original.</li>
+    <li>Siga o assistente. Deixe marcado <b>Iniciar o PC Link junto com o Windows</b> se quiser que ele abra sozinho,
+      em segundo plano, quando você entrar no Windows. Você pode desligar isso depois em Gerenciador de Tarefas →
+      Aplicativos de inicialização.</li>
+    <li>Se o Windows perguntar sobre o <b>Firewall</b>, permita em <b>redes privadas</b> (a sua casa). É assim que o
+      celular alcança o PC no Wi-Fi.</li>
+    <li>No fim, a <b>página do PC Link</b> abre no navegador e o ícone do PC Link aparece na bandeja (perto do relógio).
+      A página mostra o <b>código de conexão</b> que você vai digitar no celular.</li>
+  </ol>
+  <div class="note">O PC Link instala só para o seu usuário em <code>%LOCALAPPDATA%\Programs\PC Link</code>, sem serviço do
+  Windows. Para remover: Configurações → Aplicativos → PC Link → Desinstalar.</div>
+  <p>Para abrir a página de novo a qualquer momento, clique no ícone do PC Link na bandeja.</p>
+
+  <h2 style="margin-top:8mm">4. Instalar no celular (Android)</h2>
+  <ol>
+    <li>Copie <code>PCLink-Android-1.0.0.apk</code> para o celular (cabo USB, Google Drive, ou baixe direto no celular
+      pelo site do PC Link).</li>
+    <li>Toque no arquivo. O Android pede permissão para <b>instalar apps desta fonte</b> (o navegador ou o
+      gerenciador de arquivos): ative e volte.</li>
+    <li>Toque em <b>Instalar</b>. Se o Play Protect avisar, toque em <b>Mais detalhes → Instalar mesmo assim</b>.</li>
+    <li>Abra o <b>PC Link</b>. Na primeira vez ele pede para mostrar notificações: permita, para ver alertas do PC e o
+      aviso enquanto a tela do celular estiver no PC.</li>
+  </ol>
+  <p class="small">Atualizações: o app avisa quando há versão nova e baixa direto do site; o Android confirma antes de
+  instalar.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Primeira conexão</div>
+  <h2>5. Conectar o celular ao PC</h2>
+  <div class="wide"><img src="img/10-pc-conectar.jpg" alt="Página do PC Link, aba Conectar"></div>
+  <ol>
+    <li>Deixe o celular no <b>mesmo Wi-Fi</b> do PC.</li>
+    <li>No PC, abra a página do PC Link, aba <b>Conectar</b>. Ela mostra dois códigos de 15 caracteres:
+      <b>Mesma rede Wi-Fi</b> e <b>Qualquer rede · Tailscale</b>. Cada código vale por alguns minutos e só uma vez; um
+      novo aparece sozinho.</li>
+    <li>No celular, na tela <b>Digite o código do seu PC</b>, digite o código de <b>Mesma rede Wi-Fi</b> e toque em
+      <b>Conectar</b>.</li>
+    <li>Pronto: o PC aparece em <b>Meus PCs</b>. O primeiro celular conectado vira o dono do servidor daquele PC.
+      Só quem vê o código na tela do PC consegue conectar.</li>
+  </ol>
+  <p>A lista <b>Celulares conectados</b> na mesma aba mostra quais aparelhos já entraram e quem está vendo o PC agora.</p>
+  <div class="note">Outro PC: em <b>Meus PCs</b>, toque em <b>Parear um PC</b>, digite o código de pareamento de 8 caracteres
+  que aparece na página daquele PC e <b>confira a impressão digital</b> mostrada nos dois aparelhos antes de
+  confirmar. Se for diferente, não confirme.</div>
+
+  <h3>6. Fora de casa: Tailscale (opcional)</h3>
+  <p>No mesmo Wi-Fi não é preciso nada além do PC Link. Para usar no 4G/5G ou em outra rede:</p>
+  <ol>
+    <li>Instale o Tailscale no PC (<code>tailscale.com/download</code>) e no celular (Play Store).</li>
+    <li>Entre <b>com a mesma conta</b> nos dois.</li>
+    <li>No celular, ligue a VPN do Tailscale. O app PC Link tem esse botão em <b>Perfil</b> (e, se quiser, ao lado de
+      Atualizar na lista de PCs).</li>
+    <li>Na primeira conexão por fora, use o código <b>Qualquer rede · Tailscale</b>.</li>
+  </ol>
+  <p class="small">O Tailscale cria uma rede privada criptografada (WireGuard) só entre os seus aparelhos.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Tour do app</div>
+  <h2>7. Cada tela do app e o que ela faz</h2>
+
+  <div class="shot"><img src="img/01-meus-pcs.png" alt="">
+    <div><h3 style="margin-top:0">Meus PCs</h3>
+      <p>A lista dos seus PCs com o estado (<b>Online</b>/<b>Offline</b>) e o Windows de cada um. Toque num PC para abri-lo.</p>
+      <ul><li><b>Atualizar</b>: recarrega a lista.</li>
+        <li><b>Perfil</b>: versão do app, Tailscale e sair.</li>
+        <li><b>Parear um PC</b>: adiciona outro PC.</li></ul>
+      <p>Dentro de um PC há cinco abas embaixo: Resumo, Tela, Controles, Energia e Ajustes.</p></div></div>
+
+  <div class="shot"><img src="img/02-resumo.png" alt="">
+    <div><h3 style="margin-top:0">Resumo</h3>
+      <p>Monitoramento ao vivo, atualizado a cada 2 segundos: CPU, GPU, temperaturas, RAM, discos e rede.
+      Quando o Windows não informa um valor, o app mostra <b>Indisponível</b> em vez de inventar um número.</p>
+      <ul><li>Toque e segure um bloco e arraste para mudar a ordem.</li>
+        <li>Mais abaixo: gráfico dos últimos 60 s e histórico de 24 horas e 7 dias (média e pico).</li></ul></div></div>
+
+  <div class="shot"><img src="img/03-tela.png" alt="">
+    <div><h3 style="margin-top:0">Tela</h3>
+      <ul><li><b>Tela ao vivo → Ver tela</b>: mostra a tela do PC no celular e, se quiser, deixa usar mouse e teclado. Escolha
+        Tela 1 ou Tela 2 quando o PC tiver mais de um monitor. O PC mostra um aviso e a opção de parar perto do relógio.</li>
+        <li><b>Celular no PC → Mostrar o celular no PC</b>: mostra a tela deste celular no PC (veja a próxima página).</li>
+        <li><b>Captura de tela → Capturar tela</b>: tira uma foto da tela do PC. Toque na imagem para ampliar.</li>
+        <li><b>Mídia</b>: controla música e volume do PC.</li></ul>
+      <p class="small">Cada recurso começa desligado e é ativado por PC; o link <b>Desativar…</b> embaixo de cada um desliga de novo.</p></div></div>
+</section>
+
+<section>
+  <div class="shot"><img src="img/07-compartilhando.png" alt="">
+    <div><h3 style="margin-top:0">Mostrar o celular no PC</h3>
+      <ol><li>Na aba Tela, toque em <b>Mostrar o celular no PC</b>.</li>
+        <li>O Android pergunta o que compartilhar: escolha <b>Compartilhar a tela inteira</b> → <b>Compartilhar tela</b>.</li>
+        <li>No PC, a página do PC Link abre na aba <b>Celular</b> com a tela do celular ao vivo e o contador de FPS.</li></ol>
+      <p>Enquanto compartilha, a tela do celular <b>fica acesa sozinha</b> e uma notificação com <b>Parar</b> fica
+      visível. O PC só vê: não controla o celular.</p>
+      <p>Se você <b>bloquear o celular</b>, o próprio Android encerra o compartilhamento (regra do sistema). Aparece a
+      notificação <b>O celular bloqueou — toque para continuar</b>: toque nela, confirme no Android e a tela volta para o PC.</p>
+      <p>Para parar: <b>Parar</b> no celular, na notificação, ou no PC.</p></div></div>
+
+  <div class="shot"><img src="img/04-controles.png" alt="">
+    <div><h3 style="margin-top:0">Controles</h3>
+      <ul><li><b>Área de transferência</b>: escreva um texto e <b>Enviar ao PC</b>, <b>Colar do celular</b>, <b>Pegar o que está
+        copiado no PC</b>, e enviar ou buscar imagens. Imagens vão para <code>Downloads\PC Link</code> no PC; nada fica guardado no servidor.</li>
+        <li><b>Processos → Ver processos</b>: o que está rodando no PC, com uso de CPU e memória; finalize apps travados.</li>
+        <li><b>Arquivos</b>: navegue por Área de trabalho, Documentos, Downloads, Imagens, Músicas e Vídeos; salve
+        arquivos no celular ou envie para <code>Downloads\PC Link</code>. Nunca substitui um arquivo existente.</li></ul></div></div>
+</section>
+
+<section>
+  <div class="shot"><img src="img/05-energia.png" alt="">
+    <div><h3 style="margin-top:0">Energia</h3>
+      <p>Depois de <b>Permitir controle de energia</b>: <b>Bloquear</b>, <b>Suspender</b>, <b>Reiniciar</b> e <b>Desligar</b>.
+      O app sempre pede confirmação. Reiniciar e desligar mostram um aviso de 10 segundos no PC antes, e apps com trabalho
+      não salvo ainda podem pedir para salvar.</p>
+      <p class="small">Depois de desligado, o PC só liga de novo no próprio botão (ou por Wake-on-LAN, se configurado).</p></div></div>
+
+  <div class="shot"><img src="img/06-ajustes.png" alt="">
+    <div><h3 style="margin-top:0">Ajustes</h3>
+      <ul><li><b>Avisar sobre meus PCs</b>: alertas como notificação no celular (verificado a cada 15 minutos), por exemplo
+        PC offline ou temperatura alta.</li>
+        <li><b>Remover este PC</b>: tira o PC da sua lista e apaga o acesso deste celular a ele.</li></ul></div></div>
+
+  <div class="shot"><img src="img/11-perfil.png" alt="">
+    <div><h3 style="margin-top:0">Perfil</h3>
+      <ul><li><b>Este celular</b>: versão do app.</li>
+        <li><b>Tailscale</b>: estado no PC e no celular, botão para ligar a VPN, instalar ou abrir o Tailscale.</li>
+        <li><b>Botão VPN na lista de PCs</b>: mostra ou esconde o atalho da VPN na tela Meus PCs.</li>
+        <li><b>Sair</b>: desconecta este celular.</li></ul></div></div>
+</section>
+
+<section>
+  <div class="eyebrow">No computador</div>
+  <h2>8. A página do PC Link no computador</h2>
+  <p>A página abre no navegador do próprio PC (endereço local, só o PC acessa) e tem duas abas:</p>
+  <ul>
+    <li><b>Conectar</b>: códigos de conexão, celulares conectados e quem está vendo o PC agora (imagem na seção 5).</li>
+    <li><b>Celular</b>: a tela do celular quando ele estiver compartilhando, com o FPS no canto, <b>Tela cheia</b> e <b>Parar</b>.</li>
+  </ul>
+  <div class="wide"><img src="img/09-pc-celular.jpg" alt="Aba Celular com a tela do celular e o FPS"></div>
+  <p><b>Ícone na bandeja</b>: abre a página, pausa o acesso remoto e fecha o PC Link. Durante qualquer sessão (tela ao vivo,
+  arquivos, celular no PC) ele indica que há alguém conectado — esse indicador não pode ser escondido.</p>
+  <div class="note">O FPS depende do celular, da rede e do PC. Num celular atual no mesmo Wi-Fi, a imagem é enviada em até
+  60 quadros por segundo; quando a tela do celular está parada, quase nada é enviado.</div>
+</section>
+
+<section>
+  <div class="eyebrow">Confiança</div>
+  <h2>9. Segurança e privacidade</h2>
+  <ul>
+    <li>O servidor é o seu próprio PC. Nenhuma tela, arquivo ou texto fica guardado: as imagens passam pela memória e são descartadas.</li>
+    <li>Cada recurso (tela, área de transferência, arquivos, energia, mídia) começa desligado e é liberado por PC. O PC
+      confere a permissão de novo antes de fazer qualquer coisa.</li>
+    <li>Não existe execução de comandos arbitrários, nem acesso à tela de UAC/Ctrl+Alt+Del.</li>
+    <li>O PC sempre mostra quando alguém está conectado (bandeja + avisos). O celular mostra a notificação do Android
+      enquanto compartilha a tela.</li>
+    <li>Senha protegida com Argon2id; chaves do aparelho guardadas no Android Keystore e, no PC, protegidas pelo Windows (DPAPI).</li>
+    <li>Tudo que é feito fica no registro de auditoria do servidor (quem, o quê, quando).</li>
+  </ul>
+  <div class="note warn">Fora de casa, use o Tailscale. Evite abrir a porta do PC Link no roteador para a internet.</div>
+
+  <h2 style="margin-top:8mm">10. Problemas comuns</h2>
+  <table>
+    <tr><th>Problema</th><th>O que fazer</th></tr>
+    <tr><td>"Não consegui alcançar o PC"</td><td>Confira se o PC Link está aberto (ícone na bandeja), se o celular está no mesmo
+      Wi-Fi e se o Firewall do Windows permite o PC Link em redes privadas. Fora de casa, ligue o Tailscale nos dois.</td></tr>
+    <tr><td>Código inválido ou expirado</td><td>Use o código que está na página agora; cada um vale uma vez e por poucos minutos.</td></tr>
+    <tr><td>PC aparece Offline</td><td>O PC está desligado, suspenso ou o PC Link foi fechado. Abra o PC Link no PC.</td></tr>
+    <tr><td>SmartScreen bloqueou o instalador</td><td>Mais informações → Executar assim mesmo (seção 3).</td></tr>
+    <tr><td>Celular parou de aparecer no PC</td><td>O celular bloqueou: toque na notificação "O celular bloqueou" para continuar.</td></tr>
+    <tr><td>Imagem lenta</td><td>Fique mais perto do roteador ou use Wi-Fi de 5 GHz; feche apps pesados no celular.</td></tr>
+    <tr><td>Algum valor aparece "Indisponível"</td><td>O Windows ou o driver não informa esse sensor; o PC Link não inventa números.</td></tr>
+  </table>
+  <p class="small">Código-fonte, novidades e downloads: github.com/MitchellSec/PcLink · pclink-gamma.vercel.app</p>
+</section>
+
+</body>
+</html>

@@ -25,6 +25,10 @@ New-Item -ItemType Directory -Force $dl | Out-Null
 git -C $repo archive --format=zip --prefix=PcLink/ -o (Join-Path $dl 'PcLink-source.zip') HEAD
 if ($LASTEXITCODE -ne 0) { throw 'git archive failed.' }
 Copy-Item $apk (Join-Path $dl 'PCLink-Android.apk')
+# The PDF manual of the latest release bundle (scripts/release-bundle.ps1), when there is one.
+$manual = Get-ChildItem (Join-Path $repo 'release') -Recurse -Filter 'Manual-PC-Link-*.pdf' -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($manual) { Copy-Item $manual.FullName (Join-Path $dl $manual.Name) }
 Get-ChildItem $dl -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
 } | Set-Content (Join-Path $dl 'SHA256SUMS.txt') -Encoding ascii
