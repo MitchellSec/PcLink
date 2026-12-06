@@ -113,6 +113,16 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.7.0 "Controlar" (mouse + keyboard over the RELAY live screen). Protocol: `session.input` (additive,
+  user → server → PC). Backend `LiveViewService.relayInput` (only the session's user, ACCEPTED/ACTIVE, ≤ 60/s) —
+  `LiveViewTest.phoneInputIsRelayedOnlyForItsOpenSession`; agent `LiveViewHost.OnInput` re-checks session, pause and
+  REMOTE_CONTROL for that user, whitelists keys, injects with SendInput in physical pixels and releases held buttons on
+  stop — `RemoteInputTests` (4), 197 Windows tests green; Android control mode (tap / double tap / long press = right
+  click / drag, wheel, keyboard, special keys, Ctrl+C/V) — `LiveViewTest.touchesMapOntoThePcMonitor`. Manual e2e on the
+  dev PC (installer 0.7.0) with the API 36 emulator: "Ver tela" → "Controlar" → a tap on a blank sidebar spot put the PC
+  cursor at exactly the mapped point (142, 806); the PC notice now says the phone can use mouse and keyboard; the control
+  bar scrolls to show all keys; "Encerrar" ended it with the end notice. REMOTE_CONTROL turned off again afterwards.
+  Keyboard injection was not tried on the dev PC (it would type into the active window); covered by tests only.
 * ✅ 2026-12-05 v0.6.0 "Tela ao vivo" (view-only live screen). Protocol: Sessions → Live screen view (RELAY, additive,
   `SESSION_ENDED`). Backend `LiveViewService` (memory only, long-poll frames, back-pressure, reaper) — `LiveViewTest`;
   agent `LiveViewHost` + `SessionPolicy.DecideView` + tray item — `LiveViewHostTests` (6); Android `LiveScreen` —
@@ -148,6 +158,9 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
+* ✅ 2026-12-05 deployed 0.7.0 (versionCode 11, sha256 `15639117…caf597`, signer `d3132916…efc64`): manifest, served APK
+  hash and signer checked in production. One "TEAM_ACCESS_REQUIRED" refusal first; the retry 3 min later worked.
+  The dev PC runs installer 0.7.0.
 * ✅ 2026-12-05 deployed 0.6.0 (versionCode 10, sha256 `e78ab515…4dde09`, signer `d3132916…efc64`): manifest, served APK
   hash and signer checked in production. The first try hit Vercel "TEAM_ACCESS_REQUIRED" again; a retry minutes later worked.
   The dev PC runs installer 0.6.0.
@@ -330,5 +343,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 7. From another network: install Tailscale on the phone (same account), then use the PC Link page's Tailscale code.
 8. ✅ 0.6.0 published (view-only live screen). Real phone: allow "Tela ao vivo", watch, then stop it from the PC tray
    item; try it over Tailscale too.
-9. Next: 0.7.0 (WebRTC/H.264 + control).
+9. ✅ 0.7.0 published (mouse + keyboard control). Real phone: "Controlar", tap, drag, type with "Teclado".
+10. Next: 0.8.0 (WebRTC/H.264, audio, adaptive quality).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
