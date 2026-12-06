@@ -294,10 +294,23 @@ private fun QualityChoice(s: LiveUiState, vm: LiveViewModel, vertical: Boolean, 
                 .padding(horizontal = Spacing.s, vertical = Spacing.xs),
         )
     }
+    // Sound (0.9.1): shown once the PC sends it; white = on, like the chosen quality.
+    @Composable
+    fun sound() {
+        if (!s.audio) return
+        Text(
+            stringResource(if (s.sound) R.string.live_sound_on else R.string.live_sound_off), style = PcLinkTheme.typography.caption,
+            color = if (s.sound) Color.Black else Color.White,
+            modifier = Modifier.padding(start = Spacing.s, top = 2.dp, bottom = 2.dp, end = 2.dp)
+                .background(if (s.sound) Color.White else Color(0x33FFFFFF), RoundedCornerShape(50))
+                .clickable { vm.setSound(!s.sound) }
+                .padding(horizontal = Spacing.s, vertical = Spacing.xs),
+        )
+    }
     if (vertical) {
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { options.forEach { (v, l) -> chip(v, l) } }
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { options.forEach { (v, l) -> chip(v, l) }; sound() }
     } else {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) { options.forEach { (v, l) -> chip(v, l) } }
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) { options.forEach { (v, l) -> chip(v, l) }; sound() }
     }
 }
 

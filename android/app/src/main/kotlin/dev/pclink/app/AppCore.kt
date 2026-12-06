@@ -271,12 +271,32 @@ class PcLinkRepository @Inject constructor(
 
     // ---------- live screen view (0.6.0) ----------
 
-    /** [video]: ask the PC for H.264 (0.9.0); it may still answer with JPEG frames. */
-    suspend fun startLiveView(deviceId: String, monitorIndex: Int, video: Boolean = false): AppResult<RemoteSessionDto> =
+    /** [video]: ask the PC for H.264 (0.9.0); it may still answer with JPEG frames. [audio]: ask for its sound (0.9.1). */
+    suspend fun startLiveView(deviceId: String, monitorIndex: Int, video: Boolean = false, audio: Boolean = false): AppResult<RemoteSessionDto> =
         apiCall {
             api.createSession(CreateSessionRequest(deviceId, SessionKind.DESKTOP, ConnectionMethod.RELAY, monitorIndex,
-                video = if (video) listOf("H264") else null))
+                video = if (video) listOf("H264") else null, audio = if (audio) listOf("PCM16") else null))
         }
+
+    /** Waits (up to ~8 s on the server) for sound newer than [after]; Success(null) when nothing played. */
+    suspend fun nextAudio(sessionId: String, after: Long): AppResult<AudioBatch?> = withContext(Dispatchers.IO) {
+        try {
+            val r = api.sessionAudio(sessionId, after)
+            when {
+                r.code() == 204 -> AppResult.Success(null)
+                r.isSuccessful -> {
+                    val chunks = parseAudioRecords(r.body()?.use { it.bytes() } ?: ByteArray(0))
+                    val last = r.headers()["X-Audio-Seq"]?.toLongOrNull() ?: chunks.lastOrNull()?.seq ?: after
+                    AppResult.Success(AudioBatch(last, chunks))
+                }
+                else -> AppResult.Failure(dev.pclink.core.network.ErrorMapper.fromHttp(r.code(), r.errorBody()?.string()))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.Failure(dev.pclink.core.network.ErrorMapper.fromThrowable(e))
+        }
+    }
 
     /** Waits (up to ~8 s on the server) for H.264 units newer than [after]; Success(null) when none arrived. */
     suspend fun nextVideo(sessionId: String, after: Long): AppResult<VideoBatch?> = withContext(Dispatchers.IO) {

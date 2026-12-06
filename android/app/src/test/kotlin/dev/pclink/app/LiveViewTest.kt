@@ -95,4 +95,18 @@ class LiveViewTest {
         assertEquals(listOf<Byte>(0, 0, 1, 0x41), units[1].data.toList())
         assertEquals(emptyList<VideoUnit>(), parseVideoRecords(ByteArray(0)))
     }
+
+    @Test
+    fun audioRecordsAreSplitIntoChunks() {
+        fun record(seq: Int, rate: Int, channels: Int, pcm: ByteArray): ByteArray =
+            java.nio.ByteBuffer.allocate(13 + pcm.size).putInt(9 + pcm.size).putInt(seq).putInt(rate).put(channels.toByte()).put(pcm).array()
+        val body = record(3, 48_000, 2, ByteArray(8) { it.toByte() }) + record(4, 44_100, 1, byteArrayOf(1, 2)) +
+            record(5, 1, 2, ByteArray(4)) // an impossible rate ends the list
+        val chunks = parseAudioRecords(body)
+        assertEquals(listOf(3L, 4L), chunks.map { it.seq })
+        assertEquals(listOf(48_000, 44_100), chunks.map { it.rate })
+        assertEquals(listOf(2, 1), chunks.map { it.channels })
+        assertEquals(8, chunks[0].pcm.size)
+        assertEquals(emptyList<AudioChunk>(), parseAudioRecords(byteArrayOf(0, 0, 0, 40, 1)))
+    }
 }

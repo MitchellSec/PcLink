@@ -19,6 +19,8 @@ data class CreateSessionRequest(
     val monitorIndex: Int? = null,
     /** Codecs the phone can play, best first (0.9.0); null = JPEG frames only. */
     val video: List<String>? = null,
+    /** Sound formats the phone can play (0.9.1); null = no sound. */
+    val audio: List<String>? = null,
 )
 
 @Serializable

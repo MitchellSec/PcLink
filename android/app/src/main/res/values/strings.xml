@@ -224,4 +224,6 @@
     <string name="live_quality_auto">Auto</string>
     <string name="live_quality_sharp">Sharp</string>
     <string name="live_quality_fast">Fast</string>
+    <string name="live_sound_on">Sound on</string>
+    <string name="live_sound_off">Sound off</string>
 </resources>

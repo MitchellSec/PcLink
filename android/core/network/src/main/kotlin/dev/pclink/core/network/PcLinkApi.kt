@@ -80,6 +80,7 @@ interface PcLinkApi {
     @DELETE("sessions/{id}") suspend fun endSession(@Path("id") id: String): Response<Unit>
     @GET("sessions/{id}/frame") suspend fun sessionFrame(@Path("id") id: String, @Query("after") after: Long): Response<okhttp3.ResponseBody>
     @GET("sessions/{id}/video") suspend fun sessionVideo(@Path("id") id: String, @Query("after") after: Long): Response<okhttp3.ResponseBody>
+    @GET("sessions/{id}/audio") suspend fun sessionAudio(@Path("id") id: String, @Query("after") after: Long): Response<okhttp3.ResponseBody>
     @GET("turn/credentials") suspend fun turnCredentials(): Response<TurnCredentialsDto>
 
     // Commands

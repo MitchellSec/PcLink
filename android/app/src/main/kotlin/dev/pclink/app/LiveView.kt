@@ -103,6 +103,10 @@ data class LiveUiState(
     val video: Boolean = false,
     /** Size of the PC picture in video mode. */
     val videoSize: Pair<Int, Int>? = null,
+    /** The PC is sending its sound (0.9.1). */
+    val audio: Boolean = false,
+    /** The person's choice: hear the PC's sound or not; kept for this screen. */
+    val sound: Boolean = true,
 )
 
 /** View-only live screen of one PC monitor (0.6.0). Ends the session when the screen leaves. */
@@ -117,6 +121,7 @@ class LiveViewModel @Inject constructor(
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
     private var sessionId: String? = null
     private var loop: Job? = null
+    private var audioJob: Job? = null
 
     init {
         start()
@@ -132,14 +137,15 @@ class LiveViewModel @Inject constructor(
     fun start() {
         if (loop?.isActive == true) return
         val video = h264Supported()
-        _state.value = LiveUiState(quality = _state.value.quality, video = video)
+        _state.value = LiveUiState(quality = _state.value.quality, sound = _state.value.sound, video = video)
         loop = viewModelScope.launch {
-            when (val r = repo.startLiveView(deviceId, monitorIndex, video)) {
+            when (val r = repo.startLiveView(deviceId, monitorIndex, video, audio = true)) {
                 is AppResult.Failure -> return@launch finish(liveEndFor(r.error))
                 is AppResult.Success -> sessionId = r.value.id
             }
             _state.update { it.copy(phase = LivePhase.WAITING) }
             val id = sessionId ?: return@launch
+            audioJob = launch(Dispatchers.IO) { playAudio(id) } // cancelled by finish(), so "again" can start at once
             // H.264 first (0.9.0); the PC may answer with JPEG frames (older PC, no encoder) — then poll frames.
             if (video && !playVideo(id)) return@launch
             _state.update { it.copy(video = false) }
@@ -248,7 +254,49 @@ class LiveViewModel @Inject constructor(
         }
     }
 
-    fun setControl(on: Boolean) = _state.update { it.copy(control = on) }
+    /**
+     * Fetches and plays the PC's sound until the session ends or the PC has none (0.9.1). While muted nothing is
+     * fetched; unmuting starts again from the newest sound. Sound problems never end the session.
+     */
+    private suspend fun playAudio(id: String) {
+        val player = PcmPlayer()
+        var after = 0L
+        var failures = 0
+        try {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                if (!_state.value.sound) {
+                    player.release()
+                    state.first { it.sound || it.phase == LivePhase.ENDED }
+                    if (_state.value.phase == LivePhase.ENDED) return
+                    after = 0
+                }
+                when (val r = repo.nextAudio(id, after)) {
+                    is AppResult.Success -> {
+                        failures = 0
+                        val b = r.value ?: continue
+                        if (!_state.value.audio) _state.update { it.copy(audio = true) }
+                        if (_state.value.sound) b.chunks.forEach(player::play)
+                        after = b.lastSeq
+                    }
+                    is AppResult.Failure -> {
+                        val e = r.error
+                        if ((e == AppError.Network || e == AppError.Timeout) && ++failures < 4) {
+                            delay(1_000)
+                            continue
+                        }
+                        return // no sound for this session (older PC, no playback device) or it ended
+                    }
+                }
+            }
+        } finally {
+            player.release()
+        }
+    }
+
+    fun setSound(on: Boolean) = _state.update { it.copy(sound = on) }
+
+    fun setControl(on: Boolean) =
+ _state.update { it.copy(control = on) }
 
     /** AUTO, SHARP or FAST: remembered for this screen and sent to the PC (again on a new session). */
     fun setQuality(quality: String) {
@@ -313,7 +361,11 @@ class LiveViewModel @Inject constructor(
         if (_state.value.phase != LivePhase.ENDED) finish(LiveEnd.USER)
     }
 
-    private fun finish(end: LiveEnd) = _state.update { it.copy(phase = LivePhase.ENDED, end = end, fps = 0f) }
+    private fun finish(end: LiveEnd) {
+        audioJob?.cancel()
+        audioJob = null
+        _state.update { it.copy(phase = LivePhase.ENDED, end = end, fps = 0f) }
+    }
 
     private fun endOnServer() {
         val id = sessionId ?: return

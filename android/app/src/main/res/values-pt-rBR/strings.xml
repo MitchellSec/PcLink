@@ -225,4 +225,6 @@
     <string name="live_quality_auto">Auto</string>
     <string name="live_quality_sharp">Nítida</string>
     <string name="live_quality_fast">Rápida</string>
+    <string name="live_sound_on">Som ligado</string>
+    <string name="live_sound_off">Sem som</string>
 </resources>
