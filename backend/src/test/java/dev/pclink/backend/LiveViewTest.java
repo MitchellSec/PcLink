@@ -141,6 +141,114 @@ class LiveViewTest extends CommandTestSupport {
         agentWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
     }
 
+    static byte[] unit(int marker) {
+        return new byte[] {0, 0, 0, 1, 0x65, (byte) marker, 7, 7};
+    }
+
+    static CompletableFuture<Integer> async(java.util.concurrent.Callable<Integer> c) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return c.call();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    /** Records of a video answer: [length][seq][flags][width][height][data] → seq list, checking each record. */
+    static List<Integer> seqs(byte[] body) {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(body);
+        List<Integer> out = new java.util.ArrayList<>();
+        while (b.hasRemaining()) {
+            int len = b.getInt();
+            out.add(b.getInt());
+            b.get();
+            assertThat(b.getShort()).isEqualTo((short) 1920);
+            assertThat(b.getShort()).isEqualTo((short) 1080);
+            byte[] data = new byte[len - 9];
+            b.get(data);
+            assertThat(data[3]).isEqualTo((byte) 1);
+        }
+        return out;
+    }
+
+    @Test
+    void videoUnitsFlowWithBackPressureAndFallBackToJpeg() throws Exception {
+        String user = login("video-owner@example.com");
+        Paired pc = pair(user);
+        allow(user, pc, "MONITOR", "REMOTE_CONTROL");
+        Listener agentL = new Listener();
+        WebSocket agentWs = connect(pc.deviceToken(), agentL);
+        agentL.next("device.permissions");
+        Listener userL = new Listener();
+        WebSocket userWs = connect(user, userL);
+        userL.next("hello");
+
+        Map<String, Object> withVideo = new java.util.HashMap<>(req(pc));
+        withVideo.put("video", List.of("H264", "AV2"));
+        String sid = call("POST", "/sessions", withVideo, user).body().get("id").asString();
+        assertThat(agentL.next("session.request").get("payload").get("video").get(0).asString()).isEqualTo("H264");
+        // Before the accept the phone waits; it is answered once units arrive.
+        CompletableFuture<HttpResponse<byte[]>> first = CompletableFuture.supplyAsync(() -> {
+            try {
+                return bytes("GET", "/sessions/" + sid + "/video?after=0", null, null, user);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        agentWs.sendText(envelope("session.accept", Map.of("sessionId", sid, "video", "H264")), true).join();
+        assertThat(userL.next("session.accepted").get("payload").get("video").asString()).isEqualTo("H264");
+
+        String up = "/agent/sessions/" + sid + "/video?width=1920&height=1080";
+        String bin = "application/octet-stream";
+        assertThat(bytes("PUT", up, "nope".getBytes(), bin, pc.deviceToken()).statusCode()).isEqualTo(400);
+        assertThat(bytes("PUT", up + "&key=true", unit(1), bin, pc.deviceToken()).statusCode()).isEqualTo(204);
+        HttpResponse<byte[]> got = first.get();
+        assertThat(got.statusCode()).isEqualTo(200);
+        assertThat(seqs(got.body())).containsExactly(1);
+        assertThat(got.headers().firstValue("X-Video-Seq")).contains("1");
+
+        // Up to 8 units ahead of the phone go through at once; the 10th waits until the phone catches up.
+        for (int i = 2; i <= 9; i++) {
+            assertThat(bytes("PUT", up, unit(i), bin, pc.deviceToken()).statusCode()).isEqualTo(204);
+        }
+        CompletableFuture<Integer> tenth = async(() -> bytes("PUT", up, unit(10), bin, pc.deviceToken()).statusCode());
+        Thread.sleep(400);
+        assertThat(tenth).isNotDone();
+        HttpResponse<byte[]> batch = bytes("GET", "/sessions/" + sid + "/video?after=1", null, null, user);
+        assertThat(seqs(batch.body())).startsWith(2, 3, 4).doesNotContain(1);
+        assertThat(tenth.get()).isEqualTo(204);
+
+        // A phone that lost its decoder starts again from the newest key unit.
+        assertThat(bytes("PUT", up + "&key=true", unit(11), bin, pc.deviceToken()).statusCode()).isEqualTo(204);
+        assertThat(bytes("PUT", up, unit(12), bin, pc.deviceToken()).statusCode()).isEqualTo(204);
+        assertThat(seqs(bytes("GET", "/sessions/" + sid + "/video?after=0", null, null, user).body()))
+                .containsExactly(11, 12);
+        assertThat(seqs(bytes("GET", "/sessions/" + sid + "/video?after=11", null, null, user).body()))
+                .containsExactly(12);
+
+        // The PC's encoder failed and it sends JPEG frames: the phone is told to poll frames instead.
+        CompletableFuture<Integer> jpeg = async(() ->
+                bytes("PUT", "/agent/sessions/" + sid + "/frame?width=1280&height=720", JPEG, "image/jpeg",
+                        pc.deviceToken()).statusCode());
+        HttpResponse<byte[]> gone = bytes("GET", "/sessions/" + sid + "/video?after=12", null, null, user);
+        assertThat(gone.statusCode()).isEqualTo(409);
+        assertThat(new String(gone.body())).contains("VIDEO_UNAVAILABLE");
+        assertThat(bytes("GET", "/sessions/" + sid + "/frame?after=0", null, null, user).statusCode()).isEqualTo(200);
+        assertThat(jpeg.get()).isEqualTo(204);
+        assertThat(bytes("PUT", up, unit(13), bin, pc.deviceToken()).statusCode()).isEqualTo(409);
+
+        // A PC that answers without video (older agent) means JPEG from the start.
+        String s2 = call("POST", "/sessions", withVideo, user).body().get("id").asString();
+        agentL.next("session.request");
+        agentWs.sendText(envelope("session.accept", Map.of("sessionId", s2)), true).join();
+        assertThat(userL.next("session.accepted").get("payload").has("video")).isFalse();
+        assertThat(bytes("GET", "/sessions/" + s2 + "/video?after=0", null, null, user).statusCode()).isEqualTo(409);
+        call("DELETE", "/sessions/" + s2, null, user);
+        agentWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+        userWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+    }
+
     @Test
     void phoneInputIsRelayedOnlyForItsOpenSession() throws Exception {
         String user = login("control-owner@example.com");

@@ -23,8 +23,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * View-only live screen sessions (PROTOCOL.md: Live screen view, 0.6.0). The PC pushes JPEG frames over HTTPS and
- * the phone long-polls the newest one. Memory only: sessions and frames are never stored.
+ * Live screen sessions (PROTOCOL.md: Live screen view, 0.6.0). The PC pushes JPEG frames (or, since 0.9.0, H.264 access
+ * units) over HTTPS and the phone long-polls them. Memory only: sessions and frames are never stored.
  */
 @Service
 public class LiveViewService {
@@ -33,6 +33,11 @@ public class LiveViewService {
     static final Duration VIEWER_TIMEOUT = Duration.ofSeconds(20);
     static final long VIEWER_WAIT_MILLIS = 8_000;
     static final long FRAME_ACK_MILLIS = 3_000;
+    /** Video units the PC may be ahead of the phone (0.9.0): ~130 ms at 60 fps. */
+    static final int VIDEO_IN_FLIGHT = 8;
+    static final int MAX_VIDEO_BATCH = 4 * 1024 * 1024;
+    static final int MAX_VIDEO_BUFFER = 16 * 1024 * 1024;
+    public static final String H264 = "H264";
 
     public enum State { REQUESTED, ACCEPTED, ACTIVE, ENDED, REJECTED }
 
@@ -40,11 +45,22 @@ public class LiveViewService {
                              Integer monitorIndex, Instant createdAt, Instant endedAt, String endReason) {
     }
 
-    public record CreateSession(String deviceId, String kind, String connectionMethod, Integer monitorIndex) {
+    public record CreateSession(String deviceId, String kind, String connectionMethod, Integer monitorIndex, List<String> video) {
+        public CreateSession(String deviceId, String kind, String connectionMethod, Integer monitorIndex) {
+            this(deviceId, kind, connectionMethod, monitorIndex, null);
+        }
     }
 
     /** A frame handed to the phone. */
     public record Frame(long seq, byte[] jpeg, int width, int height) {
+    }
+
+    /** One H.264 access unit from the PC (0.9.0). */
+    record Unit(long seq, boolean key, int width, int height, byte[] data) {
+    }
+
+    /** Units handed to the phone: [length u32][seq u32][flags u8][width u16][height u16][data] each. */
+    public record VideoBatch(long lastSeq, byte[] body) {
     }
 
     static final class Live {
@@ -61,6 +77,13 @@ public class LiveViewService {
         Instant lastViewerPoll;
         long inputWindowStart;
         int inputInWindow;
+        boolean videoRequested;
+        /** The codec the PC sends (0.9.0), null = JPEG frames. Set on accept; a JPEG frame switches it off. */
+        String video;
+        final List<Unit> units = new ArrayList<>();
+        long unitBytes;
+        long lastUnit;
+        long videoDelivered;
 
         Live(UUID id, UUID userId, UUID deviceId, int monitorIndex, Instant now) {
             this.id = id;
@@ -125,6 +148,7 @@ public class LiveViewService {
             }
         }
         Live s = new Live(UUID.randomUUID(), userId, deviceId, monitor, clock.instant());
+        s.videoRequested = req.video() != null && req.video().contains(H264);
         sessions.put(s.id, s);
         audit.record(AuditEvent.REMOTE_SESSION_REQUESTED, userId, deviceId, Map.of("kind", "DESKTOP", "mode", "RELAY"));
         Map<String, Object> request = new LinkedHashMap<>();
@@ -135,6 +159,9 @@ public class LiveViewService {
         request.put("monitorIndex", monitor);
         request.put("permissions", devices.permissionsOf(deviceId, userId));
         request.put("iceServers", List.of());
+        if (s.videoRequested) {
+            request.put("video", List.of(H264));
+        }
         ws.toDevice(deviceId, "session.request", s.id, request);
         return s.dto();
     }
@@ -160,6 +187,11 @@ public class LiveViewService {
     // ---------- from the PC (WebSocket) ----------
 
     public void onAccept(UUID deviceId, UUID sessionId) {
+        onAccept(deviceId, sessionId, null);
+    }
+
+    /** {@code video}: the codec the PC will send (0.9.0); anything but one the phone asked for means JPEG frames. */
+    public void onAccept(UUID deviceId, UUID sessionId, String video) {
         Live s = ownedByDevice(deviceId, sessionId);
         if (s == null) {
             return;
@@ -169,8 +201,16 @@ public class LiveViewService {
                 return;
             }
             s.state = State.ACCEPTED;
+            s.video = s.videoRequested && H264.equals(video) ? H264 : null;
+            s.notifyAll();
         }
-        ws.toUser(s.userId, "session.accepted", s.id, deviceId, Map.of("sessionId", s.id.toString(), "iceServers", List.of()));
+        Map<String, Object> accepted = new LinkedHashMap<>();
+        accepted.put("sessionId", s.id.toString());
+        accepted.put("iceServers", List.of());
+        if (s.video != null) {
+            accepted.put("video", s.video);
+        }
+        ws.toUser(s.userId, "session.accepted", s.id, deviceId, accepted);
     }
 
     public void onReject(UUID deviceId, UUID sessionId, String reason) {
@@ -252,6 +292,12 @@ public class LiveViewService {
             if (!s.open() || s.state == State.REQUESTED) {
                 throw ended(s);
             }
+            if (s.video != null) {
+                // The PC fell back to JPEG (its encoder failed): the phone gets VIDEO_UNAVAILABLE and polls frames.
+                s.video = null;
+                s.units.clear();
+                s.unitBytes = 0;
+            }
             seq = (s.frame == null ? 0 : s.frame.seq()) + 1;
             s.frame = new Frame(seq, jpeg, width, height);
             s.state = State.ACTIVE;
@@ -301,6 +347,132 @@ public class LiveViewService {
         }
     }
 
+    // ---------- video (0.9.0) ----------
+
+    /**
+     * The PC uploads one H.264 access unit (Annex B). Returns once the phone has all but the last
+     * {@link #VIDEO_IN_FLIGHT} units, or after {@link #FRAME_ACK_MILLIS}. Units before the newest key unit are dropped.
+     */
+    public void putVideo(UUID deviceId, UUID sessionId, long declaredLength, InputStream body, boolean key, int width,
+                         int height) throws IOException, InterruptedException {
+        if (declaredLength > MAX_FRAME_BYTES) {
+            throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 2 MiB");
+        }
+        Live s = sessions.get(sessionId);
+        if (s == null || !s.deviceId.equals(deviceId)) {
+            throw ApiException.notFound("Session");
+        }
+        byte[] data = body.readNBytes(MAX_FRAME_BYTES + 1);
+        if (data.length > MAX_FRAME_BYTES) {
+            throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 2 MiB");
+        }
+        if (!startsWithStartCode(data)) {
+            throw ApiException.validation("body", "Not an Annex B H.264 access unit");
+        }
+        if (width < 1 || height < 1 || width > 8192 || height > 8192) {
+            throw ApiException.validation("width", "1..8192");
+        }
+        synchronized (s) {
+            if (!s.open() || s.state == State.REQUESTED) {
+                throw ended(s);
+            }
+            if (s.video == null) {
+                throw new ApiException(ErrorCode.VIDEO_UNAVAILABLE, "This session sends JPEG frames");
+            }
+            long seq = ++s.lastUnit;
+            if (key || s.unitBytes + data.length > MAX_VIDEO_BUFFER) {
+                s.units.clear();
+                s.unitBytes = 0;
+            }
+            s.units.add(new Unit(seq, key, width, height, data));
+            s.unitBytes += data.length;
+            s.state = State.ACTIVE;
+            s.notifyAll();
+            long deadline = System.currentTimeMillis() + FRAME_ACK_MILLIS;
+            while (s.open() && s.video != null && s.videoDelivered < seq - VIDEO_IN_FLIGHT) {
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) {
+                    break;
+                }
+                s.wait(left);
+            }
+            if (!s.open()) {
+                throw ended(s);
+            }
+        }
+    }
+
+    /** The phone waits for units newer than {@code after}; null when none arrived in time. */
+    public VideoBatch nextVideo(UUID userId, UUID sessionId, long after) throws InterruptedException {
+        return nextVideo(userId, sessionId, after, VIEWER_WAIT_MILLIS);
+    }
+
+    VideoBatch nextVideo(UUID userId, UUID sessionId, long after, long waitMillis) throws InterruptedException {
+        Live s = sessions.get(sessionId);
+        if (s == null || !s.userId.equals(userId)) {
+            throw ApiException.notFound("Session");
+        }
+        synchronized (s) {
+            long deadline = System.currentTimeMillis() + waitMillis;
+            while (true) {
+                s.lastViewerPoll = clock.instant();
+                if (!s.open()) {
+                    throw ended(s);
+                }
+                if (s.state != State.REQUESTED && s.video == null) {
+                    throw new ApiException(ErrorCode.VIDEO_UNAVAILABLE, "This session sends JPEG frames");
+                }
+                if (!s.units.isEmpty() && s.lastUnit > after) {
+                    VideoBatch batch = batch(s.units, after);
+                    s.videoDelivered = Math.max(s.videoDelivered, batch.lastSeq());
+                    s.notifyAll();
+                    return batch;
+                }
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) {
+                    return null;
+                }
+                s.wait(left);
+            }
+        }
+    }
+
+    /** The units after {@code after}, or from the newest key unit when the phone is not caught up with what is kept. */
+    static VideoBatch batch(List<Unit> units, long after) {
+        int start;
+        long first = units.get(0).seq();
+        if (after >= first - 1) {
+            start = (int) (after - first + 1);
+        } else {
+            start = 0;
+            for (int i = units.size() - 1; i >= 0; i--) {
+                if (units.get(i).key()) {
+                    start = i;
+                    break;
+                }
+            }
+        }
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        long last = after;
+        for (int i = start; i < units.size(); i++) {
+            Unit u = units.get(i);
+            if (out.size() > 0 && out.size() + u.data().length + 13 > MAX_VIDEO_BATCH) {
+                break;
+            }
+            java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(13);
+            h.putInt(9 + u.data().length).putInt((int) u.seq()).put((byte) (u.key() ? 1 : 0))
+                    .putShort((short) u.width()).putShort((short) u.height());
+            out.writeBytes(h.array());
+            out.writeBytes(u.data());
+            last = u.seq();
+        }
+        return new VideoBatch(last, out.toByteArray());
+    }
+
+    static boolean startsWithStartCode(byte[] d) {
+        return d.length > 4 && d[0] == 0 && d[1] == 0 && (d[2] == 1 || (d[2] == 0 && d[3] == 1));
+    }
+
     /** Ends sessions whose PC went away, paused, lost the permission, never accepted, or whose phone stopped polling. */
     @Scheduled(fixedDelay = 2000, initialDelay = 2000)
     public void reap() {
@@ -343,6 +515,8 @@ public class LiveViewService {
             s.endReason = reason;
             s.endedAt = clock.instant();
             s.frame = null;
+            s.units.clear();
+            s.unitBytes = 0;
             s.notifyAll();
         }
         audit.record(AuditEvent.REMOTE_SESSION_ENDED, s.userId, s.deviceId, Map.of("reason", reason));

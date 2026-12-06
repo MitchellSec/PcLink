@@ -11,7 +11,7 @@ Conventions
   `{"type":"https://pclink.dev/errors/<code>","title":"...","status":400,"code":"VALIDATION_FAILED","detail":"...","errors":{"field":"msg"}}`
   Stable `code` values: `VALIDATION_FAILED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED,
   INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, TOKEN_EXPIRED, TOKEN_REUSED, PAIRING_CODE_INVALID,
-  PAIRING_CODE_EXPIRED, PAIRING_LOCKED, DEVICE_OFFLINE, DEVICE_PAUSED (0.5.0), SESSION_ENDED (0.6.0), PERMISSION_DENIED, REPLAY_DETECTED, INTERNAL`.
+  PAIRING_CODE_EXPIRED, PAIRING_LOCKED, DEVICE_OFFLINE, DEVICE_PAUSED (0.5.0), SESSION_ENDED (0.6.0), VIDEO_UNAVAILABLE (0.9.0), PERMISSION_DENIED, REPLAY_DETECTED, INTERNAL`.
 * Clients send `X-Client: android/<version>` or `windows/<version>`.
 
 ## 1. REST
@@ -109,15 +109,17 @@ Retention: snapshots older than `pclink.retention.telemetry` (default 7 days) ar
 
 Live screen view (0.6.0, additive). The first `DESKTOP` sessions (view-only in 0.6.0, mouse and keyboard since 0.7.0) use
 `connectionMethod: RELAY`: JPEG frames go PC → personal server → phone over HTTPS, the same path as screenshots
-(the server runs on the PC, so this works on the LAN and over Tailscale). WebRTC/H.264 arrives with control (0.7.0);
-`WEBRTC`/`TAILSCALE` answer `400 VALIDATION_FAILED` until then. Sessions live in server memory only (not stored).
-* `POST /sessions` body for this mode: `{deviceId, kind: "DESKTOP", connectionMethod: "RELAY", monitorIndex?: 0..15}`.
+(the server runs on the PC, so this works on the LAN and over Tailscale). Since 0.9.0 the same session can carry H.264
+video instead of JPEG frames (see Video below). `WEBRTC`/`TAILSCALE` still answer `400 VALIDATION_FAILED`. Sessions live in server memory only (not stored).
+* `POST /sessions` body for this mode: `{deviceId, kind: "DESKTOP", connectionMethod: "RELAY", monitorIndex?: 0..15, video?: ["H264"]}`
+  (`video` since 0.9.0: the codecs the phone can play, best first).
   Owner only; needs `REMOTE_CONTROL`; the PC must be online (`409 DEVICE_OFFLINE`) and not paused
   (`409 DEVICE_PAUSED`). A new session for the same PC ends the previous one (`REPLACED`). Audited
   (`REMOTE_SESSION_REQUESTED` / `REMOTE_SESSION_ENDED`). The server sends `session.request` to the PC with
-  `{sessionId, userId, kind, connectionMethod, monitorIndex, permissions, iceServers: []}`.
-* The PC re-checks its own copy of the permissions and its pause state, then answers `session.accept` (state
-  `ACCEPTED`) or `session.reject` `{sessionId, reason}` (state `REJECTED`). While a session is open the PC shows a
+  `{sessionId, userId, kind, connectionMethod, monitorIndex, permissions, iceServers: [], video?}` (`video` copied from the request).
+  An older PC ignores `video` and sends JPEG frames.
+* The PC re-checks its own copy of the permissions and its pause state, then answers `session.accept` `{sessionId, video?}` (`video`: the codec it will
+  send, since 0.9.0; absent = JPEG frames) (state `ACCEPTED`) or `session.reject` `{sessionId, reason}` (state `REJECTED`). While a session is open the PC shows a
   visible notice and a tray item to stop it.
 * Frames: `PUT /agent/sessions/{id}/frame?width=&height=` (device token, `Content-Type: image/jpeg`, ≤ 2 MiB) → `204`
   once the phone has fetched the *previous* frame (since 0.8.0; before, this one) or after 3 s. Back-pressure with one
@@ -136,6 +138,25 @@ Live screen view (0.6.0, additive). The first `DESKTOP` sessions (view-only in 0
   and JPEG quality (800–1920 px) to how long each frame takes; `SHARP` = 1920 px, higher quality; `FAST` = 960 px,
   lower quality, more frames. The PC caps frames at ~30 per second (0.8.1; it captures with DXGI Desktop
   Duplication when it can, GDI otherwise).
+* Video (0.9.0, additive): when the phone asked for `video: ["H264"]` and the PC answered `session.accept` with
+  `video: "H264"`, the session carries H.264 instead of JPEG frames (the PC encodes on its GPU: Intel Quick Sync,
+  NVIDIA NVENC or AMD AMF through Media Foundation; up to 60 fps). Same session rules, same input and quality messages.
+  * The PC: `PUT /agent/sessions/{id}/video?key=true|false&width=&height=` (device token,
+    `Content-Type: application/octet-stream`, ≤ 2 MiB) with one H.264 access unit in Annex B form (start codes; key
+    units carry SPS and PPS) → `204` once the phone has fetched all but the last 8 units, or after 3 s (back-pressure:
+    a slow phone makes the PC encode fewer frames instead of queueing them). The server numbers units 1, 2, 3… and keeps
+    only the units since the newest key unit. `400` when the body does not start with a start code, `410`, `404`,
+    `413` as for frames. The first unit moves the session to `ACTIVE`.
+  * The phone: `GET /sessions/{id}/video?after={seq}` (owner) waits up to 8 s for units newer than `seq` →
+    `200 application/octet-stream`, header `X-Video-Seq` = the last unit included, body = records
+    `[length u32][seq u32][flags u8][width u16][height u16][access unit]` (big-endian; `length` counts everything after
+    itself; flags bit 0 = key unit), at most 4 MiB per answer. When `seq` is older than the kept units (or 0) the answer
+    starts at the newest key unit, so the phone can always decode it; a phone that loses its decoder asks again with
+    `after=0`. `204` when nothing arrived; `409 VIDEO_UNAVAILABLE` when the session sends JPEG frames (the PC answered
+    without `video`, or switched to JPEG because its encoder failed — the phone then polls `/frame`); `410`/`404` as for
+    frames. Before the PC accepts, the call waits.
+  * Quality for video: `AUTO` (default) 60 fps up to 1920 px, 10 Mbps, stepping down to 1600 / 1280 px when the phone
+    cannot keep up; `SHARP` 1920 px, 16 Mbps; `FAST` 1280 px, 5 Mbps. A size change starts with a key unit.
 * Control (0.7.0, additive): while a RELAY session is `ACCEPTED`/`ACTIVE`, its phone may send `session.input` on the
   WebSocket: `{sessionId, t, ...}` with the data-channel input fields of §3, restricted to: `mouse.move {x, y}`
   (normalized 0..1 on the session's monitor), `mouse.button {button: left|right|middle, down}`,
@@ -220,8 +241,8 @@ Envelope (both directions):
 | `telemetry.subscribe` / `telemetry.unsubscribe` | user → server | `{deviceId}` (requires owner + `MONITOR`; else `error` `PERMISSION_DENIED`) |
 | `telemetry.subscribe` / `telemetry.unsubscribe` | server → device | `{deviceId}` — sent when the first subscriber joins / the last one leaves (and on device connect if subscribers exist); the agent switches between the 2 s and 60 s sampling intervals |
 | `telemetry.sample` | device → server → subscribed users | `TelemetrySample` (the server overwrites `deviceId` with the authenticated device) |
-| `session.request` | server → device | `{sessionId, userId, kind, connectionMethod, permissions, iceServers, monitorIndex?}` (`monitorIndex` for RELAY live view, 0.6.0) |
-| `session.accept` / `session.reject` | device → server | `{sessionId, reason?}` |
+| `session.request` | server → device | `{sessionId, userId, kind, connectionMethod, permissions, iceServers, monitorIndex?, video?}` (`monitorIndex` for RELAY live view, 0.6.0; `video` 0.9.0) |
+| `session.accept` / `session.reject` | device → server | `{sessionId, reason?, video?}` (`video` on accept, 0.9.0) |
 | `session.accepted` | server → user | `{sessionId, iceServers}` |
 | `session.rejected` / `session.ended` | server → both | `{sessionId, reason}` |
 | `session.end` | either → server | `{sessionId, reason}` |

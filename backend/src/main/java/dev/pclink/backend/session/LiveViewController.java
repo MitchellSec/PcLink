@@ -4,6 +4,7 @@ import dev.pclink.backend.auth.AuthPrincipal;
 import dev.pclink.backend.session.LiveViewService.CreateSession;
 import dev.pclink.backend.session.LiveViewService.Frame;
 import dev.pclink.backend.session.LiveViewService.SessionDto;
+import dev.pclink.backend.session.LiveViewService.VideoBatch;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.List;
@@ -61,6 +62,27 @@ public class LiveViewController {
                 .header("X-Frame-Width", Integer.toString(f.width()))
                 .header("X-Frame-Height", Integer.toString(f.height()))
                 .body(f.jpeg());
+    }
+
+    @GetMapping("/api/v1/sessions/{id}/video")
+    public ResponseEntity<byte[]> video(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id,
+                                        @RequestParam(defaultValue = "0") long after) throws InterruptedException {
+        VideoBatch b = live.nextVideo(p.userId(), id, after);
+        if (b == null) {
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header("X-Video-Seq", Long.toString(b.lastSeq()))
+                .body(b.body());
+    }
+
+    @PutMapping(path = "/api/v1/agent/sessions/{id}/video", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void uploadVideo(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id,
+                            @RequestParam(defaultValue = "false") boolean key, @RequestParam int width,
+                            @RequestParam int height, HttpServletRequest request)
+            throws IOException, InterruptedException {
+        live.putVideo(p.deviceId(), id, request.getContentLengthLong(), request.getInputStream(), key, width, height);
     }
 
     @PutMapping(path = "/api/v1/agent/sessions/{id}/frame", consumes = MediaType.IMAGE_JPEG_VALUE)
