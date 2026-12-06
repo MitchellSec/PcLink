@@ -126,6 +126,8 @@ _Last updated: 2026-12-05._
   with the 5 MB file's SHA-256 identical; downloading it back gave the same SHA-256. The first try failed on the PC's
   own parameter check (`Unexpected parameter 'sha256'`), fixed before release. Not built yet from the 0.10.0 list:
   folders, clipboard images, transfers over a data channel.
+  Published: update.json 28 / 0.10.0 (also carries 0.9.12, whose own deploy Vercel blocked), APK sha256
+  `beecc6c9â¦34da0f91`, signer `d3132916â¦b58efc64`; installer 0.10.0 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.12 "Encerrar". Fix: the app closed on "Encerrar" in the live view (`IllegalStateException:
   Unbalanced enter/exit` from okio: closing the stream body read the rest of the response while the reader thread was
   still reading). The stream is now a Retrofit `Call` that is cancelled to stop (the socket closes, nothing is read),
