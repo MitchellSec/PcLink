@@ -134,7 +134,8 @@ Live screen view (0.6.0, additive). The first `DESKTOP` sessions (view-only in 0
 * Quality (0.8.0, additive): the phone may send `session.quality` `{sessionId, quality: AUTO|SHARP|FAST}` on the
   WebSocket, relayed to the PC like `session.input` (same owner, state and rate rules). `AUTO` (default) adapts size
   and JPEG quality (800–1920 px) to how long each frame takes; `SHARP` = 1920 px, higher quality; `FAST` = 960 px,
-  lower quality, more frames. The PC caps frames at ~20 per second.
+  lower quality, more frames. The PC caps frames at ~30 per second (0.8.1; it captures with DXGI Desktop
+  Duplication when it can, GDI otherwise).
 * Control (0.7.0, additive): while a RELAY session is `ACCEPTED`/`ACTIVE`, its phone may send `session.input` on the
   WebSocket: `{sessionId, t, ...}` with the data-channel input fields of §3, restricted to: `mouse.move {x, y}`
   (normalized 0..1 on the session's monitor), `mouse.button {button: left|right|middle, down}`,

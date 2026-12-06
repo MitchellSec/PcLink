@@ -38,6 +38,7 @@ public sealed class LiveViewHost : IDisposable
     private readonly ILiveFrameSink _sink;
     private readonly IUserNotifier _notifier;
     private readonly IRemoteInput _input;
+    private readonly IFrameSourceFactory _sources;
     private readonly HashSet<string> _buttonsDown = [];
     private readonly ILogger<LiveViewHost> _log;
     private readonly object _gate = new();
@@ -50,9 +51,10 @@ public sealed class LiveViewHost : IDisposable
     }
 
     public LiveViewHost(AgentConfigStore config, IQuickActions quick, ILiveFrameSink sink, IUserNotifier notifier, ILogger<LiveViewHost> log,
-        IRemoteInput? input = null)
+        IRemoteInput? input = null, IFrameSourceFactory? sources = null)
     {
         _input = input ?? new WindowsRemoteInput();
+        _sources = sources ?? new QuickFrameSourceFactory(quick);
         _config = config;
         _quick = quick;
         _sink = sink;
@@ -182,13 +184,25 @@ public sealed class LiveViewHost : IDisposable
         var clock = new Stopwatch();
         byte[]? last = null;
         string? lastMode = null;
+        IFrameSource? source = null;
+        int sent = 0;
+        var rate = Stopwatch.StartNew();
+        try
+        {
         while (!ct.IsCancellationRequested)
         {
             clock.Restart();
             var (maxSide, quality, minInterval) = run.Tuner.Current;
             try
             {
-                var frame = _quick.CaptureFrame(run.Monitor, maxSide, quality);
+                if (source is null)
+                {
+                    source = _sources.Open(run.Monitor);
+                    _log.LogInformation("Live view {Session} captures with {Source}", run.SessionId, source.GetType().Name);
+                }
+                // Null: the screen did not change (the source already waited for it), so nothing to send.
+                var frame = source.Next(maxSide, quality, UnchangedRecheck);
+                if (frame is null) continue;
                 // Same bytes as the last frame and same settings: the screen did not change, nothing to send.
                 if (last is not null && lastMode == run.Tuner.Mode && frame.Jpeg.AsSpan().SequenceEqual(last))
                 {
@@ -197,6 +211,14 @@ public sealed class LiveViewHost : IDisposable
                 }
                 await _sink.UploadAsync(run.SessionId, frame, ct).ConfigureAwait(false);
                 run.Tuner.Report(clock.Elapsed);
+                sent++;
+                if (rate.Elapsed >= TimeSpan.FromSeconds(10))
+                {
+                    _log.LogInformation("Live view {Session}: {Fps:F1} frames/s sent, {Width}x{Height}, {Kb} KB, mode {Mode}",
+                        run.SessionId, sent / rate.Elapsed.TotalSeconds, frame.Width, frame.Height, frame.Jpeg.Length / 1024, run.Tuner.Mode);
+                    sent = 0;
+                    rate.Restart();
+                }
                 last = frame.Jpeg;
                 lastMode = run.Tuner.Mode;
                 failures = 0;
@@ -234,6 +256,8 @@ public sealed class LiveViewHost : IDisposable
             var left = minInterval - clock.Elapsed;
             if (left > TimeSpan.Zero) await DelayQuietly(left, ct).ConfigureAwait(false);
         }
+        }
+        finally { source?.Dispose(); }
     }
 
     private static async Task DelayQuietly(TimeSpan delay, CancellationToken ct)

@@ -9,7 +9,8 @@ namespace PCLink.Agent.Services;
 internal sealed class FrameTuner
 {
     public const string Auto = "AUTO", Sharp = "SHARP", Fast = "FAST";
-    internal static readonly (int Side, long Quality)[] Steps = [(800, 40), (960, 45), (1280, 55), (1600, 62), (1920, 70)];
+    /// <summary>AUTO stops at 1600 px: bigger frames cost the phone more to decode than they add on its screen (1920 = SHARP).</summary>
+    internal static readonly (int Side, long Quality)[] Steps = [(800, 40), (960, 45), (1280, 55), (1440, 60), (1600, 64)];
     internal const int StartStep = 2;
     internal static readonly TimeSpan Quick = TimeSpan.FromMilliseconds(110);
     internal static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(260);
@@ -27,9 +28,9 @@ internal sealed class FrameTuner
 
     public (int MaxSide, long Quality, TimeSpan MinInterval) Current => _mode switch
     {
-        Sharp => (1920, 72, TimeSpan.FromMilliseconds(66)),
-        Fast => (960, 42, TimeSpan.FromMilliseconds(50)),
-        _ => (Steps[_step].Side, Steps[_step].Quality, TimeSpan.FromMilliseconds(50)),
+        Sharp => (1920, 72, TimeSpan.FromMilliseconds(40)),
+        Fast => (960, 42, TimeSpan.FromMilliseconds(33)),
+        _ => (Steps[_step].Side, Steps[_step].Quality, TimeSpan.FromMilliseconds(33)),
     };
 
     /// <summary>One uploaded frame took <paramref name="cycle"/> from capture until the server took it.</summary>

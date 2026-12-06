@@ -20,6 +20,8 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" />
+    <!-- Desktop Duplication capture for the live screen (FrameSources.cs); same version as Vortice.DXGI in PCLink.Hardware. -->
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PCLink.Core\PCLink.Core.csproj" />

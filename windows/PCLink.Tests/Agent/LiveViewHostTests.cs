@@ -281,15 +281,15 @@ public class FrameTunerTests
         t.Report(Fast); t.Report(Fast);
         Assert.Equal(FrameTuner.StartStep, t.Step);
         t.Report(Fast);
-        Assert.Equal(1600, t.Current.MaxSide);
+        Assert.Equal(1440, t.Current.MaxSide);
         t.Report(Slow); t.Report(Middle); t.Report(Slow); // a middle frame breaks the run
-        Assert.Equal(1600, t.Current.MaxSide);
+        Assert.Equal(1440, t.Current.MaxSide);
         t.Report(Slow);
         Assert.Equal(1280, t.Current.MaxSide);
         for (int i = 0; i < 20; i++) t.Report(Slow);
         Assert.Equal(800, t.Current.MaxSide); // never below the first step
         for (int i = 0; i < 30; i++) t.Report(Fast);
-        Assert.Equal(1920, t.Current.MaxSide); // nor above the last
+        Assert.Equal(1600, t.Current.MaxSide); // nor above the last (1920 is SHARP only)
     }
 
     [Fact]
@@ -303,6 +303,38 @@ public class FrameTunerTests
         t.Mode = "whatever";
         Assert.Equal(FrameTuner.Auto, t.Mode);
         Assert.Equal(1280, t.Current.MaxSide);
-        Assert.True(t.Current.MinInterval >= TimeSpan.FromMilliseconds(50)); // ≤ 20 fps
+        Assert.True(t.Current.MinInterval >= TimeSpan.FromMilliseconds(33)); // ≤ 30 fps
+    }
+}
+
+public class BoxScalerTests
+{
+    [Fact]
+    public unsafe void DownscaleAveragesEachBlockOfPixels()
+    {
+        // 4x2 BGRX source → 2x1: each output pixel is the average of a 2x2 block.
+        uint[] src =
+        [
+            0x000000, 0x0000FF, 0x00FF00, 0x00FF00,
+            0x0000FF, 0x000000, 0x00FF00, 0x00FF00,
+        ];
+        var dst = new uint[2];
+        fixed (uint* s = src) fixed (uint* d = dst)
+            BoxScaler.Scale((byte*)s, 4, 2, 16, (byte*)d, 2, 1, 8);
+        Assert.Equal(0x00007Fu, dst[0]); // two blue-255 pixels and two black ones → 127
+        Assert.Equal(0x00FF00u, dst[1]);
+    }
+
+    [Fact]
+    public unsafe void SameSizeCopiesAndOddRatiosStayInsideTheSource()
+    {
+        uint[] src = [0x112233, 0x445566, 0x778899];
+        var same = new uint[3];
+        fixed (uint* s = src) fixed (uint* d = same) BoxScaler.Scale((byte*)s, 3, 1, 12, (byte*)d, 3, 1, 12);
+        Assert.Equal(src, same);
+        var two = new uint[2];
+        fixed (uint* s = src) fixed (uint* d = two) BoxScaler.Scale((byte*)s, 3, 1, 12, (byte*)d, 2, 1, 8);
+        Assert.Equal(0x112233u, two[0]);
+        Assert.Equal(0x5D6E7Fu, two[1]); // average of the last two (truncated)
     }
 }
