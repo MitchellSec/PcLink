@@ -117,6 +117,7 @@ _Last updated: 2026-12-05._
   "Atualizar" (shown when Tailscale is on the phone; same behaviour as in Perfil, then the list refreshes). Real phone
   (0.9.9): on 4.5G with the Tailscale VPN on, the app reached the PC at 100.75.29.34 and Perfil said so. Layout checked
   on the emulator with the switch forced visible (no Tailscale there).
+  Published: update.json 25 / 0.9.10, APK sha256 `fe818b6c…f196e10ace`, signer `d3132916…b58efc64`.
 * ✅ 2026-12-06 v0.9.9 "Perfil e Tailscale". The PC reports more in `device.state` (additive, PROTOCOL.md): lock
   screen (WTS session flags), its LAN IPv4 addresses and its Tailscale (`tailscale status --json`: state, IP, account,
   tailnet); the server keeps them per live connection and shows them in `DeviceDto` (`locked`, `addresses`,
