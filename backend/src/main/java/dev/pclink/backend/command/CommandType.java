@@ -17,7 +17,9 @@ public enum CommandType {
     MEDIA_SET_VOLUME(Permission.MEDIA, true),
     MEDIA_INFO(Permission.MEDIA, true),
     SCREENSHOT(Permission.SCREENSHOT, true),
-    MONITOR_LIST(Permission.MONITOR, true);
+    MONITOR_LIST(Permission.MONITOR, true),
+    CLIPBOARD_SET(Permission.CLIPBOARD, true),
+    CLIPBOARD_GET(Permission.CLIPBOARD, true);
 
     private final Permission permission;
     /** Implemented end to end by this server version; the others answer 400 until their stage ships. */

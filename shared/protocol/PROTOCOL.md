@@ -194,7 +194,7 @@ paused answers `409 DEVICE_PAUSED` (0.5.0; the agent also refuses with error `DE
 `403 PERMISSION_DENIED`; reused nonce → `409 REPLAY_DETECTED`; unknown params or out-of-range values → `400`. Types not
 implemented by the server yet answer `400 VALIDATION_FAILED` (`type`); implemented today: `POWER_SHUTDOWN`,
 `POWER_RESTART`, `POWER_SLEEP`, `POWER_LOCK` (0.3.0) and, since 0.4.0, `PROCESS_LIST`, `PROCESS_KILL`, `MEDIA_KEY`,
-`MEDIA_SET_VOLUME`, `MEDIA_INFO`, `SCREENSHOT`, `MONITOR_LIST`. Cancel only moves `PENDING`/`RECEIVED` to `CANCELLED` (`409` while
+`MEDIA_SET_VOLUME`, `MEDIA_INFO`, `SCREENSHOT`, `MONITOR_LIST`, since 0.9.4 `CLIPBOARD_SET`, `CLIPBOARD_GET`. Cancel only moves `PENDING`/`RECEIVED` to `CANCELLED` (`409` while
 `RUNNING`; a finished command is returned unchanged). `PENDING`/`RECEIVED` past `expiresAt` become `EXPIRED` and the
 app gets `command.update`.
 
@@ -212,6 +212,8 @@ app gets `command.update`.
 | `MEDIA_INFO` | MEDIA | `{}` | `{title?, artist?, app?, playing, volume, muted, outputDevices: [..]}` |
 | `SCREENSHOT` | SCREENSHOT | `{monitorIndex}` | `{mime: "image/jpeg", dataBase64, width, height}` (≤ 4 MiB, not stored by the backend; relayed then dropped) |
 | `MONITOR_LIST` | MONITOR | `{}` | `{monitors: [{index, name, width, height, primary}]}` |
+| `CLIPBOARD_SET` | CLIPBOARD | `{text}` (1..10000 characters) — stored as `{length}` only | `{}` |
+| `CLIPBOARD_GET` | CLIPBOARD | `{}` | `{length, truncated}` (`length: 0` = the PC has no text copied); the text itself goes through the clipboard text path |
 
 Screenshot image path (2026-12-05, additive; replaces the "chunked into the command result" note): the image never
 travels over the WebSocket (64 KiB limit) and is never written to the database.
@@ -224,7 +226,20 @@ travels over the WebSocket (64 KiB limit) and is never written to the database.
 4. The app downloads it once: `GET /devices/{id}/commands/{commandId}/screenshot` (owner) → `200 image/jpeg`.
    The server keeps it in memory only, deletes it on that download or after 2 min (`404` afterwards).
 
-### Notifications & preferences 🔒
+Clipboard (2026-12-06, additive, 0.9.4): text only. The backend never stores clipboard text (SECURITY.md: data
+minimization): `CLIPBOARD_SET` keeps `{length}` as the command's params and hands the text to the PC only in
+`command.execute`; `CLIPBOARD_GET` text travels like a screenshot and is held in memory only.
+1. `CLIPBOARD_SET`: the PC puts the text on its clipboard and shows a Windows notice ("your phone copied text to this
+   PC"). Error `CLIPBOARD_UNAVAILABLE` when another app holds the clipboard.
+2. `CLIPBOARD_GET`: the PC reads the clipboard's text (at most 262144 characters; `truncated: true` when cut), shows a
+   Windows notice ("your phone read this PC's clipboard"), uploads it — `PUT /agent/commands/{commandId}/clipboard`
+   (device token, `Content-Type: text/plain; charset=utf-8`, ≤ 1 MiB) → `204` (same `404` / `409` / `413` rules as the
+   screenshot) — and reports `SUCCEEDED` with `{length, truncated}`. No text on the clipboard: no upload, `length: 0`.
+3. The app takes it once: `GET /devices/{id}/commands/{commandId}/clipboard` (owner) → `200 text/plain;
+   charset=utf-8`; deleted on that download or after 2 min (`404` afterwards).
+
+### Notifications & preferences
+ 🔒
 | `PUT /push-tokens` | `{token, platform: ANDROID}` → `204` |
 | `DELETE /push-tokens/{token}` | → `204` |
 | `GET /notification-preferences` / `PUT` | `{enabled, categories: {CONNECTION, DEVICE_STATUS, HARDWARE_ALERT, TRANSFER, UPDATE: bool}, cpuTempThreshold, storageFreePercentThreshold, cpuUsageThreshold, cooldownMinutes}` |

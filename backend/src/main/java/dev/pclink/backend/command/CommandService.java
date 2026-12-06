@@ -46,9 +46,14 @@ public class CommandService {
     private final WsNotifier ws;
     private final Clock clock;
     private final ScreenshotStore screenshots;
+    private final ClipboardStore clipboard;
+    /** Longest text a phone may put on the PC's clipboard (it travels inside {@code command.execute}). */
+    static final int MAX_CLIPBOARD_SET_CHARS = 10_000;
 
     public CommandService(CommandRequestRepository requests, CommandResultRepository results, DeviceService devices,
-                          DevicePresence presence, AuditService audit, WsNotifier ws, Clock clock, ScreenshotStore screenshots) {
+                          DevicePresence presence, AuditService audit, WsNotifier ws, Clock clock, ScreenshotStore screenshots,
+                          ClipboardStore clipboard) {
+        this.clipboard = clipboard;
         this.requests = requests;
         this.results = results;
         this.devices = devices;
@@ -79,11 +84,15 @@ public class CommandService {
             throw new ApiException(ErrorCode.DEVICE_PAUSED, "Remote access is paused on the PC");
         }
         Instant now = clock.instant();
-        CommandRequest c = requests.save(new CommandRequest(userId, deviceId, type, Json.write(params), req.nonce(),
+        // Clipboard text is never stored (SECURITY.md): the command keeps its length, the PC gets the text once.
+        Map<String, Object> stored = type == CommandType.CLIPBOARD_SET
+                ? Map.of("length", ((String) params.get("text")).length()) : params;
+        CommandRequest c = requests.save(new CommandRequest(userId, deviceId, type, Json.write(stored), req.nonce(),
                 now, now.plus(TTL)));
         audit.record(AuditEvent.COMMAND_REQUESTED, userId, deviceId, Map.of("type", type.name()));
         CommandDtos.CommandDto dto = toDto(c, null);
         Map<String, Object> execute = executePayload(dto, userId);
+        execute.put("params", params);
         DeviceService.afterCommit(() -> ws.toDevice(deviceId, "command.execute", null, execute));
         return dto;
     }
@@ -129,7 +138,13 @@ public class CommandService {
         String error = null;
         if (status.terminal()) {
             JsonNode r = payload.get("result");
-            if (r != null && !r.isNull()) {
+            if (c.getType() == CommandType.CLIPBOARD_GET && r != null && !r.isNull()) {
+                // Only the length is kept: the text itself went through the clipboard path, in memory.
+                Map<String, Object> safe = new LinkedHashMap<>();
+                safe.put("length", Math.max(0, r.path("length").asInt(0)));
+                safe.put("truncated", r.path("truncated").asBoolean(false));
+                result = Json.write(safe);
+            } else if (r != null && !r.isNull()) {
                 result = Json.write(r);
                 if (result.length() > MAX_RESULT_CHARS) {
                     result = null;
@@ -154,6 +169,7 @@ public class CommandService {
     public void expire() {
         Instant now = clock.instant();
         screenshots.purge(now);
+        clipboard.purge(now);
         List<CommandRequest> stale = requests.findByStatusInAndExpiresAtBefore(
                 List.of(CommandStatus.PENDING, CommandStatus.RECEIVED), now);
         for (CommandRequest c : stale) {
@@ -205,6 +221,41 @@ public class CommandService {
         return jpeg;
     }
 
+    // ---------- clipboard (0.9.4) ----------
+
+    public void acceptClipboard(UUID deviceId, UUID commandId, long declaredLength, InputStream body) throws IOException {
+        if (declaredLength > ClipboardStore.MAX_BYTES) {
+            throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 1 MiB");
+        }
+        CommandRequest c = requests.findById(commandId)
+                .filter(r -> r.getExecutorDeviceId().equals(deviceId) && r.getType() == CommandType.CLIPBOARD_GET)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        if (c.getStatus().terminal()) {
+            throw new ApiException(ErrorCode.CONFLICT, "The command already finished");
+        }
+        byte[] text = body.readNBytes(ClipboardStore.MAX_BYTES + 1);
+        if (text.length > ClipboardStore.MAX_BYTES) {
+            throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 1 MiB");
+        }
+        if (!clipboard.put(commandId, text, clock.instant())) {
+            throw ApiException.rateLimited(10);
+        }
+    }
+
+    /** The owner takes the text once; afterwards (or after 2 min) it is gone. */
+    public byte[] takeClipboard(UUID userId, UUID deviceId, UUID commandId) {
+        devices.owned(userId, deviceId);
+        CommandRequest c = requests.findByIdAndUserIdAndDeviceId(commandId, userId, deviceId)
+                .filter(r -> r.getType() == CommandType.CLIPBOARD_GET)
+                .orElseThrow(() -> ApiException.notFound("Command"));
+        byte[] text = clipboard.take(c.getId(), clock.instant());
+        if (text == null) {
+            throw ApiException.notFound("Clipboard");
+        }
+        audit.record(AuditEvent.CLIPBOARD_DOWNLOADED, userId, deviceId, Map.of("bytes", text.length));
+        return text;
+    }
+
     // ---------- validation ----------
 
     static CommandType parseType(String raw) {
@@ -235,6 +286,7 @@ public class CommandService {
             case MEDIA_KEY -> Set.of("key");
             case MEDIA_SET_VOLUME -> Set.of("level");
             case SCREENSHOT -> Set.of("monitorIndex");
+            case CLIPBOARD_SET -> Set.of("text");
             default -> Set.of();
         };
         for (String key : in.keySet()) {
@@ -261,6 +313,12 @@ public class CommandService {
             }
             case MEDIA_SET_VOLUME -> out.put("level", intIn(in, "level", 0, 100));
             case SCREENSHOT -> out.put("monitorIndex", intIn(in, "monitorIndex", 0, 31));
+            case CLIPBOARD_SET -> {
+                if (!(in.get("text") instanceof String t) || t.isEmpty() || t.length() > MAX_CLIPBOARD_SET_CHARS) {
+                    throw ApiException.validation("params.text", "Required, 1.." + MAX_CLIPBOARD_SET_CHARS + " characters");
+                }
+                out.put("text", t);
+            }
             default -> {
             }
         }
