@@ -129,6 +129,8 @@ _Last updated: 2026-12-05._
   stopped it and the phone said "O PC parou de mostrar o celular."; Parar on the phone cleared the tab; a still screen
   kept the session alive past 25 s.
   Not done: the PC controlling the phone (would need an accessibility service; not planned); sound.
+  Published: update.json 30 / 0.11.0, APK sha256 `8a5bc4d5â¦e345f09d`, signer `d3132916â¦b58efc64`; installer 0.11.0
+  installed on the dev PC.
 * ✅ 2026-12-06 v0.10.1 "Arquivos++" (pastas e imagens). PROTOCOL.md, additive: `FILE_WRITE` takes an optional `dir`
   (1..8 safe folder names inside Downloads\PC Link; the agent creates them, never through a junction, never
   overwriting); a phone folder is sent file by file with its relative `dir`, and a PC folder is downloaded by walking
