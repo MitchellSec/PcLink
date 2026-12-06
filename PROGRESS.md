@@ -127,6 +127,8 @@ _Last updated: 2026-12-05._
   phone with the same SHA-256; a 3.5 MB file from the phone arrived in Downloads\PC Link with the same SHA-256;
   agent log "Running FileList/FileRead/FileWrite" and "Saved a file from the owner's phone (3500000 bytes)". A first
   build showed "DownloadsPC Link" (unescaped backslash in strings.xml); fixed. Test files removed afterwards.
+  Published: update.json 20 / 0.9.5, APK sha256 `cc5cccbd…a3b57d8f`, signer `d3132916…b58efc64`, source zip current;
+  installer 0.9.5 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.4 "Área de transferência". New commands `CLIPBOARD_SET` (text 1..10000 chars, phone → PC) and
   `CLIPBOARD_GET` (PC → phone, up to 262144 chars), Clipboard permission checked by the backend and again by the agent,
   a notice on the PC every time. The text never reaches the database: SET params are stored as `{length}` and the text
