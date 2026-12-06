@@ -128,6 +128,8 @@ _Last updated: 2026-12-05._
   manual start (health UP); emulator Perfil showed the dev PC as "Ligado · 100.75.29.34" with its account; Atualizar
   works with no crash. Not checked: a real network change, the lock notice on a real lock, the VPN switch (no Tailscale
   on the emulator).
+  Published: update.json 24 / 0.9.9, APK sha256 `3b27b44b…1dfd3ad9e8`, signer `d3132916…b58efc64`, source zip current;
+  installer 0.9.9 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.8 "Ajustes". Alert choices (CPU temperature, free disk) now share the row in equal widths, one
   line each: "95°C" was squeezed on the phone (checked on the emulator at font scale 1.0 and 1.3). Shutdown from the
   phone: on the dev PC it reached "Desligando" and never finished (1074 from the agent at 04:18:30, the session ended
