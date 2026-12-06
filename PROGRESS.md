@@ -129,7 +129,7 @@ _Last updated: 2026-12-05._
   byte for byte; a phone photo went onto the PC clipboard (1920x1080). The first try of "Buscar imagem do PC" said
   "no picture": the server dropped `imageFile` from the result, fixed and covered by a test before release.
   Not done: transfers over a WebRTC data channel (needs the direct path).
-  Published: update.json 29 / 0.10.1, APK sha256 `5576d9f3â¦507add3c`, signer `d3132916â¦b58efc64`; installer 0.10.1
+  Published: update.json 29 / 0.10.1, APK sha256 `5576d9f3…507add3c`, signer `d3132916…b58efc64`; installer 0.10.1
   installed on the dev PC.
 * ✅ 2026-12-06 v0.10.0 "Arquivos+". File transfers check and resume (PROTOCOL.md, additive): `FILE_READ` results carry
   the chunk's `sha256` and the app compares it; `FILE_WRITE` takes an optional `sha256` that the agent checks before
@@ -145,7 +145,7 @@ _Last updated: 2026-12-05._
   own parameter check (`Unexpected parameter 'sha256'`), fixed before release. Not built yet from the 0.10.0 list:
   folders, clipboard images, transfers over a data channel.
   Published: update.json 28 / 0.10.0 (also carries 0.9.12, whose own deploy Vercel blocked), APK sha256
-  `beecc6c9â¦34da0f91`, signer `d3132916â¦b58efc64`; installer 0.10.0 installed on the dev PC.
+  `beecc6c9…34da0f91`, signer `d3132916…b58efc64`; installer 0.10.0 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.12 "Encerrar". Fix: the app closed on "Encerrar" in the live view (`IllegalStateException:
   Unbalanced enter/exit` from okio: closing the stream body read the rest of the response while the reader thread was
   still reading). The stream is now a Retrofit `Call` that is cancelled to stop (the socket closes, nothing is read),
@@ -191,7 +191,7 @@ _Last updated: 2026-12-05._
   `ShutdownFlagsTests`; Windows 250 green. Not tested by really shutting the dev PC down from the phone yet.
   Unlocking a locked PC from the phone was asked for and not built: it needs the Windows password typed on the secure
   desktop, which the non-negotiable rules exclude (no Secure Desktop bypass).
-  Published: update.json 23 / 0.9.8, APK sha256 `ece919e0â¦d39a2e03`, signer `d3132916â¦b58efc64`, source zip current;
+  Published: update.json 23 / 0.9.8, APK sha256 `ece919e0…d39a2e03`, signer `d3132916…b58efc64`, source zip current;
   installer 0.9.8 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.7 "Abas". Fix: the app closed when the phone turned to landscape during a live view (0.9.6
   closed the stream's response on the main thread when the picture surface changed: NetworkOnMainThreadException);
@@ -200,7 +200,7 @@ _Last updated: 2026-12-05._
   keeps its scroll position. The stale "files and clipboard are coming" note is gone. Emulator: five rotations during a
   live view with no crash (before: crash on the first one), every tab in portrait and landscape, back from the live view
   lands on Tela; Android 71 green.
-  Published: update.json 22 / 0.9.7, APK sha256 `3142bb02â¦289336d3`, signer `d3132916â¦b58efc64`, source zip current.
+  Published: update.json 22 / 0.9.7, APK sha256 `3142bb02…289336d3`, signer `d3132916…b58efc64`, source zip current.
 * ✅ 2026-12-06 v0.9.6 "Streaming contínuo". The phone reads one long response,
   `GET /api/v1/sessions/{id}/stream`, that carries H.264 units and sound as the PC sends them (records
   `[length][type][payload]`: hello, video, audio, keep-alive every 2 s, end), so there is no request per unit; the server
@@ -212,7 +212,7 @@ _Last updated: 2026-12-05._
   with the real encoder, AAC/PCM choice in `LiveViewHostTests`), Android 71 green (`LiveStreamTest`: records, ADTS,
   AudioSpecificConfig). Emulator against the dev PC (installer 0.9.6): H.264 at ~23 fps through the stream, the AAC
   decoder opened at 48000 Hz stereo and AudioTrack played it; ending the session stopped the PC's capture.
-  Published: update.json 21 / 0.9.6, APK sha256 `c0fde0c4â¦b0e30e2f` (2.1 MB), signer `d3132916â¦b58efc64`, source zip
+  Published: update.json 21 / 0.9.6, APK sha256 `c0fde0c4…b0e30e2f` (2.1 MB), signer `d3132916…b58efc64`, source zip
   current; installer 0.9.6 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.5 "Arquivos". New commands `FILE_LIST`, `FILE_READ`, `FILE_WRITE` (FILES permission, checked by the
   backend and again by the agent). Chunks of 2 MiB (protocol: ≤ 4 MiB) travel through in-memory hand-offs
