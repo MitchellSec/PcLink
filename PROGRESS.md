@@ -118,6 +118,7 @@ _Last updated: 2026-12-05._
   Perfil → "Botão VPN na lista de PCs" turns it back on. Test: `VpnSwitchStoreTest` (Robolectric; hidden survives a new
   store, Perfil brings it back); all 16 app test classes green. Emulator: list and Perfil open normally; the switch
   itself needs Tailscale on the phone, so the dialog was not seen on the emulator.
+  Published: update.json 31 / 0.11.1, APK sha256 `dddc05b7…4343e307`, signer `d3132916…b58efc64`.
 * ✅ 2026-12-06 v0.11.0 "Celular no PC". The reverse of the live view: the phone shows its own screen on one of its
   PCs, view only (PROTOCOL.md, additive: Sessions → Phone screen on the PC; WS `phone.screen.started` / `.ended`).
   The phone captures only after Android's own screen-capture consent, inside a `mediaProjection` foreground service
