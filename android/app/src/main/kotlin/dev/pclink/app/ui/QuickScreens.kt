@@ -70,6 +70,7 @@ fun QuickControlsSection(onProcesses: () -> Unit, onLiveView: (Int) -> Unit, vm:
     LiveViewCard(d, s, vm, onLiveView)
     MediaCard(d, s, vm)
     ScreenshotCard(d, s, vm)
+    ClipboardCard(d, s, vm)
     PcCard {
         Overline(stringResource(R.string.quick_proc_title))
         Spacer(Modifier.height(Spacing.s))
@@ -79,8 +80,56 @@ fun QuickControlsSection(onProcesses: () -> Unit, onLiveView: (Int) -> Unit, vm:
     }
 }
 
+/** Clipboard (0.9.4): text from this phone to the PC and back; the PC shows a notice each time. */
 @Composable
-private fun AllowBlock(body: String, allow: String, onAllow: () -> Unit) {
+private fun ClipboardCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewModel) {
+    PcCard {
+        Overline(stringResource(R.string.quick_clip_title))
+        Spacer(Modifier.height(Spacing.s))
+        if (Permission.CLIPBOARD !in d.permissions) {
+            AllowBlock(stringResource(R.string.quick_clip_allow_body), stringResource(R.string.quick_clip_allow)) {
+                vm.setAllowed(Permission.CLIPBOARD, true)
+            }
+            return@PcCard
+        }
+        val phone = androidx.compose.ui.platform.LocalClipboardManager.current
+        PcField(s.clipText, vm::onClipText, stringResource(R.string.quick_clip_field), Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            PcButton(stringResource(R.string.quick_clip_paste_phone), { phone.getText()?.text?.let(vm::onClipText) }, Modifier.weight(1f),
+                style = PcButtonStyle.TEXT)
+            PcButton(stringResource(R.string.quick_clip_send), vm::sendClipboard, Modifier.weight(1f), style = PcButtonStyle.TONAL,
+                enabled = d.online && s.clipText.isNotEmpty() && s.clipBusy == null,
+                loading = s.clipBusy == dev.pclink.core.model.CommandType.CLIPBOARD_SET)
+        }
+        if (s.clipSent) Text(stringResource(R.string.quick_clip_sent), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        Spacer(Modifier.height(Spacing.s))
+        PcButton(stringResource(R.string.quick_clip_fetch), vm::fetchClipboard, Modifier.fillMaxWidth(), style = PcButtonStyle.OUTLINED,
+            enabled = d.online && s.clipBusy == null, loading = s.clipBusy == dev.pclink.core.model.CommandType.CLIPBOARD_GET)
+        s.clipFromPc?.let { text ->
+            Spacer(Modifier.height(Spacing.xs))
+            if (text.isEmpty()) {
+                Text(stringResource(R.string.quick_clip_empty), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+            } else {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(text, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text, maxLines = 8,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().background(PcLinkTheme.colors.primarySoft, PcLinkShapes.small).padding(Spacing.s))
+                }
+                Text(stringResource(if (s.clipTruncated) R.string.quick_clip_copied_cut else R.string.quick_clip_copied),
+                    style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+            }
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        Text(stringResource(R.string.quick_clip_note), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        ErrorNote(s.clipError)
+        PcButton(stringResource(R.string.quick_clip_disallow), { vm.setAllowed(Permission.CLIPBOARD, false) }, Modifier.fillMaxWidth(),
+            style = PcButtonStyle.TEXT)
+    }
+}
+
+@Composable
+private fun AllowBlock(
+body: String, allow: String, onAllow: () -> Unit) {
     Text(body, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
     Spacer(Modifier.height(Spacing.s))
     PcButton(allow, onAllow, Modifier.fillMaxWidth(), style = PcButtonStyle.TONAL)
@@ -101,6 +150,7 @@ private fun quickErrorText(e: QuickError): String = stringResource(
         QuickError.TIMEOUT -> R.string.quick_err_timeout
         QuickError.PROTECTED -> R.string.quick_err_protected
         QuickError.LOCKED -> R.string.quick_err_locked
+        QuickError.BUSY -> R.string.quick_err_busy
         QuickError.NOT_FOUND -> R.string.quick_err_not_found
         QuickError.FAILED -> R.string.quick_err_failed
     },

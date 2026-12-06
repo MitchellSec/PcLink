@@ -28,6 +28,7 @@ class QuickControlsTest {
         assertEquals(QuickError.LOCKED, quickError(cmd(CommandStatus.FAILED, "SCREEN_UNAVAILABLE: locked")))
         assertEquals(QuickError.DENIED, quickError(cmd(CommandStatus.FAILED, "PERMISSION_DENIED: Permission SCREENSHOT not granted.")))
         assertEquals(QuickError.NOT_FOUND, quickError(cmd(CommandStatus.FAILED, "NOT_FOUND: Process not found.")))
+        assertEquals(QuickError.BUSY, quickError(cmd(CommandStatus.FAILED, "CLIPBOARD_UNAVAILABLE: Another app is using the clipboard.")))
         assertEquals(QuickError.FAILED, quickError(cmd(CommandStatus.FAILED, "something else")))
         assertEquals(QuickError.OFFLINE, quickError(AppResult.Failure(AppError.Api(ErrorCode.DEVICE_OFFLINE, 409))))
         assertEquals(QuickError.DENIED, quickError(AppResult.Failure(AppError.Api(ErrorCode.PERMISSION_DENIED, 403))))

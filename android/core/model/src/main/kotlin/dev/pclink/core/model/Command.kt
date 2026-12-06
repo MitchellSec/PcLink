@@ -20,6 +20,8 @@ enum class CommandType(val permission: Permission) {
     MEDIA_INFO(Permission.MEDIA),
     SCREENSHOT(Permission.SCREENSHOT),
     MONITOR_LIST(Permission.MONITOR),
+    CLIPBOARD_SET(Permission.CLIPBOARD),
+    CLIPBOARD_GET(Permission.CLIPBOARD),
 }
 
 @Serializable
@@ -78,6 +80,9 @@ data class MediaInfoResult(
 data class ScreenshotResult(val mime: String, val dataBase64: String, val width: Int, val height: Int)
 
 /** SCREENSHOT result since 0.4.0; the JPEG itself is downloaded from `GET /devices/{id}/commands/{cid}/screenshot`. */
+@Serializable
+data class ClipboardInfo(val length: Int = 0, val truncated: Boolean = false)
+
 @Serializable
 data class ScreenshotInfo(val mime: String = "image/jpeg", val width: Int = 0, val height: Int = 0)
 

@@ -164,6 +164,20 @@
     <string name="quick_err_protected">Este processo é protegido e não pode ser finalizado.</string>
     <string name="quick_err_locked">A tela do PC está bloqueada ou mostrando um aviso de segurança.</string>
     <string name="quick_err_not_found">Não encontrado (talvez já tenha fechado).</string>
+    <string name="quick_err_busy">Outro programa do PC está usando a área de transferência. Tente de novo.</string>
+    <string name="quick_clip_title">Área de transferência</string>
+    <string name="quick_clip_allow_body">Envie textos para o PC e pegue o que foi copiado nele. O PC mostra um aviso a cada vez.</string>
+    <string name="quick_clip_allow">Permitir área de transferência</string>
+    <string name="quick_clip_disallow">Desativar área de transferência</string>
+    <string name="quick_clip_field">Texto para o PC</string>
+    <string name="quick_clip_paste_phone">Colar do celular</string>
+    <string name="quick_clip_send">Enviar ao PC</string>
+    <string name="quick_clip_sent">Copiado no PC: cole lá com Ctrl+V.</string>
+    <string name="quick_clip_fetch">Pegar o que está copiado no PC</string>
+    <string name="quick_clip_empty">O PC não tem texto copiado.</string>
+    <string name="quick_clip_copied">Copiado também neste celular.</string>
+    <string name="quick_clip_copied_cut">Copiado também neste celular (só o começo: o texto era muito longo).</string>
+    <string name="quick_clip_note">Só texto. Nada fica guardado no servidor.</string>
     <string name="quick_err_failed">Não funcionou. Tente de novo.</string>
     <!-- 0.5.0 monitoramento confiável -->
     <string name="dash_paused">O acesso remoto está pausado neste PC. O monitoramento continua; os comandos voltam quando a pessoa no PC retomar.</string>

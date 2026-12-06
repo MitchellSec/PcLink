@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.pclink.core.model.AppError
 import dev.pclink.core.model.AppResult
+import dev.pclink.core.model.ClipboardInfo
 import dev.pclink.core.model.CommandDto
 import dev.pclink.core.model.CommandStatus
 import dev.pclink.core.model.CommandType
@@ -37,7 +38,10 @@ import kotlinx.serialization.json.buildJsonObject
 import javax.inject.Inject
 
 /** Why a quick control did not work, shown under the control. */
-enum class QuickError { OFFLINE, PAUSED, DENIED, TIMEOUT, PROTECTED, LOCKED, NOT_FOUND, FAILED }
+enum class QuickError { OFFLINE, PAUSED, DENIED, TIMEOUT, PROTECTED, LOCKED, NOT_FOUND, BUSY, FAILED }
+
+/** Longest text the phone sends to the PC's clipboard (the server's limit). */
+const val CLIPBOARD_MAX_CHARS = 10_000
 
 /** Maps a command's outcome to what the screen shows (null = it worked). Pure, so it is unit-tested. */
 internal fun quickError(r: AppResult<CommandDto>): QuickError? = when (r) {
@@ -50,6 +54,7 @@ internal fun quickError(r: AppResult<CommandDto>): QuickError? = when (r) {
                 "DEVICE_PAUSED" in error -> QuickError.PAUSED
                 "PROCESS_PROTECTED" in error -> QuickError.PROTECTED
                 "SCREEN_UNAVAILABLE" in error -> QuickError.LOCKED
+                "CLIPBOARD_UNAVAILABLE" in error -> QuickError.BUSY
                 "PERMISSION_DENIED" in error -> QuickError.DENIED
                 "NOT_FOUND" in error -> QuickError.NOT_FOUND
                 else -> QuickError.FAILED
@@ -100,6 +105,14 @@ data class QuickUiState(
     val shotSaved: Boolean? = null,
     val shotBusy: Boolean = false,
     val shotError: QuickError? = null,
+    /** Clipboard (0.9.4): the text to send, what is in flight, and the last outcome. */
+    val clipText: String = "",
+    val clipBusy: CommandType? = null,
+    val clipSent: Boolean = false,
+    /** Text taken from the PC (also copied on this phone); "" = the PC had none. */
+    val clipFromPc: String? = null,
+    val clipTruncated: Boolean = false,
+    val clipError: QuickError? = null,
 )
 
 /** Media and screenshot cards on the PC screen (0.4.0). */
@@ -134,6 +147,7 @@ class QuickControlsViewModel @Inject constructor(
                 if (allowed && d.online && permission == Permission.MEDIA) refreshMedia()
                 if (allowed && d.online && (permission == Permission.SCREENSHOT || permission == Permission.REMOTE_CONTROL)) loadMonitors()
                 if (!allowed && permission == Permission.SCREENSHOT) _state.update { it.copy(shot = null) }
+                if (!allowed && permission == Permission.CLIPBOARD) _state.update { it.copy(clipFromPc = null, clipSent = false) }
             }
         }
     }
@@ -188,7 +202,50 @@ class QuickControlsViewModel @Inject constructor(
         }
     }
 
+    fun onClipText(text: String) = _state.update { it.copy(clipText = text.take(CLIPBOARD_MAX_CHARS), clipSent = false, clipError = null) }
+
+    /** Puts the typed text on the PC's clipboard (the PC shows a notice). */
+    fun sendClipboard() {
+        val text = _state.value.clipText
+        if (text.isEmpty() || _state.value.clipBusy != null) return
+        _state.update { it.copy(clipBusy = CommandType.CLIPBOARD_SET, clipSent = false, clipError = null) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.CLIPBOARD_SET, params("text" to text))
+            val err = quickError(r)
+            _state.update { it.copy(clipBusy = null, clipSent = err == null, clipError = err) }
+        }
+    }
+
+    /** Takes the PC's clipboard text and copies it on this phone too (the PC shows a notice). */
+    fun fetchClipboard() {
+        if (_state.value.clipBusy != null) return
+        _state.update { it.copy(clipBusy = CommandType.CLIPBOARD_GET, clipError = null, clipSent = false) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.CLIPBOARD_GET)
+            val err = quickError(r)
+            val cmd = (r as? AppResult.Success)?.value
+            val info = cmd?.decode(ClipboardInfo.serializer())
+            if (err != null || cmd == null || info == null) {
+                _state.update { it.copy(clipBusy = null, clipError = err ?: QuickError.FAILED) }
+                return@launch
+            }
+            val text = if (info.length == 0) "" else (repo.clipboard(deviceId, cmd.id) as? AppResult.Success)?.value
+            if (text == null) {
+                _state.update { it.copy(clipBusy = null, clipError = QuickError.FAILED) }
+                return@launch
+            }
+            if (text.isNotEmpty()) copyOnPhone(text)
+            _state.update { it.copy(clipBusy = null, clipFromPc = text, clipTruncated = info.truncated) }
+        }
+    }
+
+    private fun copyOnPhone(text: String) {
+        val cm = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("PC Link", text))
+    }
+
     fun screenshot() {
+
         if (_state.value.shotBusy) return
         _state.update { it.copy(shotBusy = true, shotError = null) }
         viewModelScope.launch {

@@ -269,6 +269,13 @@ class PcLinkRepository @Inject constructor(
             is AppResult.Failure -> r
         }
 
+    /** Takes a finished CLIPBOARD_GET command's text (the server hands it out once, then drops it). */
+    suspend fun clipboard(deviceId: String, commandId: String): AppResult<String> =
+        when (val r = apiCall { api.clipboard(deviceId, commandId) }) {
+            is AppResult.Success -> withContext(Dispatchers.IO) { r.value.use { AppResult.Success(it.bytes().toString(Charsets.UTF_8)) } }
+            is AppResult.Failure -> r
+        }
+
     // ---------- live screen view (0.6.0) ----------
 
     /** [video]: ask the PC for H.264 (0.9.0); it may still answer with JPEG frames. [audio]: ask for its sound (0.9.1). */

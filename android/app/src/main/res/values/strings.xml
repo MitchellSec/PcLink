@@ -163,6 +163,20 @@
     <string name="quick_err_protected">This process is protected and cannot be ended.</string>
     <string name="quick_err_locked">The PC\'s screen is locked or showing a security prompt.</string>
     <string name="quick_err_not_found">Not found (it may have closed already).</string>
+    <string name="quick_err_busy">Another app on the PC is using the clipboard. Try again.</string>
+    <string name="quick_clip_title">Clipboard</string>
+    <string name="quick_clip_allow_body">Send text to the PC and get what was copied on it. The PC shows a notice each time.</string>
+    <string name="quick_clip_allow">Allow clipboard</string>
+    <string name="quick_clip_disallow">Turn off clipboard</string>
+    <string name="quick_clip_field">Text for the PC</string>
+    <string name="quick_clip_paste_phone">Paste from phone</string>
+    <string name="quick_clip_send">Send to PC</string>
+    <string name="quick_clip_sent">Copied on the PC: paste it there with Ctrl+V.</string>
+    <string name="quick_clip_fetch">Get the PC\'s clipboard</string>
+    <string name="quick_clip_empty">The PC has no text copied.</string>
+    <string name="quick_clip_copied">Copied on this phone too.</string>
+    <string name="quick_clip_copied_cut">Copied on this phone too (only the beginning: the text was very long).</string>
+    <string name="quick_clip_note">Text only. Nothing is kept on the server.</string>
     <string name="quick_err_failed">It did not work. Try again.</string>
     <!-- 0.5.0 reliable monitoring -->
     <string name="dash_paused">Remote access is paused on this PC. Monitoring keeps working; commands return when the person at the PC resumes it.</string>
