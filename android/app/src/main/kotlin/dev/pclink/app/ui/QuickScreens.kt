@@ -64,7 +64,7 @@ import kotlin.math.roundToInt
 
 /** Media, screenshot and processes on the PC screen (0.4.0). */
 @Composable
-fun QuickControlsSection(onProcesses: () -> Unit, onLiveView: (Int) -> Unit, vm: QuickControlsViewModel = hiltViewModel()) {
+fun QuickControlsSection(onProcesses: () -> Unit, onFiles: () -> Unit, onLiveView: (Int) -> Unit, vm: QuickControlsViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     val d = s.device ?: return
     LiveViewCard(d, s, vm, onLiveView)
@@ -77,6 +77,13 @@ fun QuickControlsSection(onProcesses: () -> Unit, onLiveView: (Int) -> Unit, vm:
         Text(stringResource(R.string.quick_proc_body), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
         Spacer(Modifier.height(Spacing.s))
         PcButton(stringResource(R.string.quick_proc_open), onProcesses, Modifier.fillMaxWidth(), style = PcButtonStyle.OUTLINED)
+    }
+    PcCard {
+        Overline(stringResource(R.string.files_title))
+        Spacer(Modifier.height(Spacing.s))
+        Text(stringResource(R.string.files_card_body), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+        Spacer(Modifier.height(Spacing.s))
+        PcButton(stringResource(R.string.files_open), onFiles, Modifier.fillMaxWidth(), style = PcButtonStyle.OUTLINED)
     }
 }
 
@@ -128,7 +135,7 @@ private fun ClipboardCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewMo
 }
 
 @Composable
-private fun AllowBlock(
+internal fun AllowBlock(
 body: String, allow: String, onAllow: () -> Unit) {
     Text(body, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
     Spacer(Modifier.height(Spacing.s))
@@ -136,7 +143,7 @@ body: String, allow: String, onAllow: () -> Unit) {
 }
 
 @Composable
-private fun ErrorNote(e: QuickError?) {
+internal fun ErrorNote(e: QuickError?) {
     if (e == null) return
     Text(quickErrorText(e), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.error)
 }
@@ -153,6 +160,10 @@ private fun quickErrorText(e: QuickError): String = stringResource(
         QuickError.BUSY -> R.string.quick_err_busy
         QuickError.NOT_FOUND -> R.string.quick_err_not_found
         QuickError.FAILED -> R.string.quick_err_failed
+        QuickError.FILE_CHANGED -> R.string.files_err_changed
+        QuickError.FILE_LOCKED -> R.string.files_err_locked
+        QuickError.DISK_FULL -> R.string.files_err_disk_full
+        QuickError.EMPTY_FILE -> R.string.files_err_empty
     },
 )
 

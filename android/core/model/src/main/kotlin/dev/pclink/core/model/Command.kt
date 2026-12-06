@@ -22,6 +22,9 @@ enum class CommandType(val permission: Permission) {
     MONITOR_LIST(Permission.MONITOR),
     CLIPBOARD_SET(Permission.CLIPBOARD),
     CLIPBOARD_GET(Permission.CLIPBOARD),
+    FILE_LIST(Permission.FILES),
+    FILE_READ(Permission.FILES),
+    FILE_WRITE(Permission.FILES),
 }
 
 @Serializable
@@ -83,8 +86,26 @@ data class ScreenshotResult(val mime: String, val dataBase64: String, val width:
 @Serializable
 data class ClipboardInfo(val length: Int = 0, val truncated: Boolean = false)
 
+/** The PC user's folders the phone may browse (PROTOCOL.md: Files, 0.9.5). */
 @Serializable
-data class ScreenshotInfo(val mime: String = "image/jpeg", val width: Int = 0, val height: Int = 0)
+enum class FileRoot { DESKTOP, DOCUMENTS, DOWNLOADS, PICTURES, MUSIC, VIDEOS }
+
+@Serializable
+data class FileEntry(val name: String, val dir: Boolean = false, val size: Long? = null, val modified: String? = null)
+
+@Serializable
+data class FileListResult(val entries: List<FileEntry> = emptyList(), val truncated: Boolean = false)
+
+/** FILE_READ result; the chunk itself is taken from `GET /devices/{id}/commands/{cid}/file`. */
+@Serializable
+data class FileReadInfo(val size: Long = 0, val length: Int = 0, val modified: String? = null, val eof: Boolean = false)
+
+@Serializable
+data class FileWriteInfo(val written: Long = 0, val savedAs: String? = null)
+
+@Serializable
+data class ScreenshotInfo(
+val mime: String = "image/jpeg", val width: Int = 0, val height: Int = 0)
 
 @Serializable
 data class MonitorInfo(val index: Int, val name: String? = null, val width: Int = 0, val height: Int = 0, val primary: Boolean = false)

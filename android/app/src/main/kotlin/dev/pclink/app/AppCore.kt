@@ -44,7 +44,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -275,6 +277,18 @@ class PcLinkRepository @Inject constructor(
             is AppResult.Success -> withContext(Dispatchers.IO) { r.value.use { AppResult.Success(it.bytes().toString(Charsets.UTF_8)) } }
             is AppResult.Failure -> r
         }
+
+    /** Takes a finished FILE_READ command's chunk (0.9.5; the server hands it out once, then drops it). */
+    suspend fun fileChunk(deviceId: String, commandId: String): AppResult<ByteArray> =
+        when (val r = apiCall { api.fileChunk(deviceId, commandId) }) {
+            is AppResult.Success -> withContext(Dispatchers.IO) { r.value.use { AppResult.Success(it.bytes()) } }
+            is AppResult.Failure -> r
+        }
+
+    /** Hands a FILE_WRITE chunk to the server before the command that names it (0.9.5). */
+    suspend fun putFileChunk(deviceId: String, chunkId: String, bytes: ByteArray): AppResult<Unit> = apiCall {
+        api.putFileChunk(deviceId, chunkId, bytes.toRequestBody("application/octet-stream".toMediaType()))
+    }
 
     // ---------- live screen view (0.6.0) ----------
 

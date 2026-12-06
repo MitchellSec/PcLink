@@ -28,6 +28,7 @@ import dev.pclink.app.ui.DashboardScreen
 import dev.pclink.app.ui.DevicesScreen
 import dev.pclink.app.ui.LiveScreen
 import dev.pclink.app.ui.PairScreen
+import dev.pclink.app.ui.FilesScreen
 import dev.pclink.app.ui.ProcessesScreen
 import dev.pclink.app.ui.ServerScreen
 import dev.pclink.core.designsystem.theme.PcLinkTheme
@@ -60,6 +61,8 @@ private object Routes {
     const val PAIR = "pair"
     const val DASHBOARD = "device/{id}"
     const val PROCESSES = "device/{id}/processes"
+    const val FILES = "device/{id}/files"
+    fun files(id: String) = "device/$id/files"
     const val LIVE = "device/{id}/live/{monitor}"
     fun live(id: String, monitor: Int) = "device/$id/live/$monitor"
     fun dashboard(id: String) = "device/$id"
@@ -109,9 +112,10 @@ private fun AppNavHost(nav: NavHostController, start: String) {
         }
         composable(Routes.LIVE) { LiveScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.PROCESSES) { ProcessesScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.FILES) { FilesScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.DASHBOARD) {
             val id = it.arguments?.getString("id").orEmpty()
-            DashboardScreen(onBack = { nav.popBackStack() }, onRemoved = { nav.reset(Routes.DEVICES) }, onProcesses = { nav.navigate(Routes.processes(id)) },
+            DashboardScreen(onBack = { nav.popBackStack() }, onRemoved = { nav.reset(Routes.DEVICES) }, onProcesses = { nav.navigate(Routes.processes(id)) }, onFiles = { nav.navigate(Routes.files(id)) },
                 onLiveView = { m -> nav.navigate(Routes.live(id, m)) })
         }
     }

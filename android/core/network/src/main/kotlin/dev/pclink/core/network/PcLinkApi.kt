@@ -87,6 +87,8 @@ interface PcLinkApi {
     @POST("devices/{id}/commands") suspend fun createCommand(@Path("id") deviceId: String, @Body body: CreateCommandRequest): Response<CommandDto>
     @GET("devices/{id}/commands/{commandId}") suspend fun command(@Path("id") deviceId: String, @Path("commandId") commandId: String): Response<CommandDto>
     @GET("devices/{id}/commands/{commandId}/clipboard") suspend fun clipboard(@Path("id") deviceId: String, @Path("commandId") commandId: String): Response<okhttp3.ResponseBody>
+    @GET("devices/{id}/commands/{commandId}/file") suspend fun fileChunk(@Path("id") deviceId: String, @Path("commandId") commandId: String): Response<okhttp3.ResponseBody>
+    @PUT("devices/{id}/file-chunks/{chunkId}") suspend fun putFileChunk(@Path("id") deviceId: String, @Path("chunkId") chunkId: String, @Body body: okhttp3.RequestBody): Response<Unit>
     @GET("devices/{id}/commands/{commandId}/screenshot") suspend fun screenshot(@Path("id") deviceId: String, @Path("commandId") commandId: String): Response<okhttp3.ResponseBody>
     @POST("devices/{id}/commands/{commandId}/cancel") suspend fun cancelCommand(@Path("id") deviceId: String, @Path("commandId") commandId: String): Response<CommandDto>
 
