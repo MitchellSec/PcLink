@@ -113,6 +113,22 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.11.0 "Celular no PC". The reverse of the live view: the phone shows its own screen on one of its
+  PCs, view only (PROTOCOL.md, additive: Sessions → Phone screen on the PC; WS `phone.screen.started` / `.ended`).
+  The phone captures only after Android's own screen-capture consent, inside a `mediaProjection` foreground service
+  with a visible notification and a Stop action; JPEG frames (short side ≤ 720, quality 60, ≤ ~12 fps, the same
+  picture again every 3 s when nothing changes) go to the server, which keeps only the newest one in memory with one
+  frame in flight and never stores them. The PC long-polls them and shows them in a new "Celular" tab of the PC Link
+  page (opens by itself if the page is not open, Windows notice on start and end, Full screen and Stop buttons; the
+  page's only POST is `phone/stop`, behind the token and the loopback Host check; CSP allows `blob:` images only).
+  Either side can stop it; the server also ends it when the PC goes offline or pauses, after 15 s without frames or
+  20 s without the PC fetching. Tests: backend `PhoneScreenTest` (owner only, sizes, back-pressure, stop both ways,
+  replace), Windows 281 green (receiver, page routes; a test no longer opens a real page window), Android
+  `PhoneScreenTest` (capture size, error mapping). Checked on the emulator with installer 0.11.0: the phone screen
+  appeared in the Celular tab and followed scrolling; rotating to landscape switched to 1600x720; Parar on the PC page
+  stopped it and the phone said "O PC parou de mostrar o celular."; Parar on the phone cleared the tab; a still screen
+  kept the session alive past 25 s.
+  Not done: the PC controlling the phone (would need an accessibility service; not planned); sound.
 * ✅ 2026-12-06 v0.10.1 "Arquivos++" (pastas e imagens). PROTOCOL.md, additive: `FILE_WRITE` takes an optional `dir`
   (1..8 safe folder names inside Downloads\PC Link; the agent creates them, never through a junction, never
   overwriting); a phone folder is sent file by file with its relative `dir`, and a PC folder is downloaded by walking
@@ -583,5 +599,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
     turn Wi-Fi off and on in the middle of a big file.
 25. ✅ 0.10.1 (folders both ways, clipboard pictures, 4 MiB chunks). Real phone + PC (installer 0.10.1): send a folder,
     save a PC folder, copy a picture each way.
-26. Next: 1.0.0 (security review, tests, CI on GitHub, signed installer, AAB, docs). Gamer mode cancelled (2026-12-06).
+26. ✅ 0.11.0 (phone screen on the PC). Real phone + PC (installer 0.11.0): Mostrar o celular no PC, rotate, Parar
+    on the PC page and on the phone.
+27. Next: 1.0.0 (security review, tests, CI on GitHub, signed installer, AAB, docs). Gamer mode cancelled (2026-12-06).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
