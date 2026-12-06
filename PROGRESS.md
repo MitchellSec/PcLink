@@ -120,6 +120,7 @@ _Last updated: 2026-12-05._
   keeps its scroll position. The stale "files and clipboard are coming" note is gone. Emulator: five rotations during a
   live view with no crash (before: crash on the first one), every tab in portrait and landscape, back from the live view
   lands on Tela; Android 71 green.
+  Published: update.json 22 / 0.9.7, APK sha256 `3142bb02â¦289336d3`, signer `d3132916â¦b58efc64`, source zip current.
 * ✅ 2026-12-06 v0.9.6 "Streaming contínuo". The phone reads one long response,
   `GET /api/v1/sessions/{id}/stream`, that carries H.264 units and sound as the PC sends them (records
   `[length][type][payload]`: hello, video, audio, keep-alive every 2 s, end), so there is no request per unit; the server
