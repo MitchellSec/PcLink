@@ -54,7 +54,7 @@ _Last updated: 2026-12-05._
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 240 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 244 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -113,6 +113,17 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.6 "Streaming contínuo". The phone reads one long response,
+  `GET /api/v1/sessions/{id}/stream`, that carries H.264 units and sound as the PC sends them (records
+  `[length][type][payload]`: hello, video, audio, keep-alive every 2 s, end), so there is no request per unit; the server
+  still keeps nothing on disk and the same back-pressure applies. Sound is AAC (~128 kbit/s ADTS from the Windows Media
+  Foundation encoder, 44.1/48 kHz, 1–2 channels) instead of ~1.5 Mbit/s PCM when the phone offers it; PCs without
+  the encoder (Windows N) send PCM16 as before. The phone decodes AAC with MediaCodec; an older server (404) gets the
+  polled requests, JPEG sessions poll frames beside the stream. WebRTC stays for later (it only adds reach once there
+  is a cloud server). Tests: backend `LiveStreamTest` (+ LiveAudio/LiveView), Windows 244 green (`AacEncoderTests`
+  with the real encoder, AAC/PCM choice in `LiveViewHostTests`), Android 71 green (`LiveStreamTest`: records, ADTS,
+  AudioSpecificConfig). Emulator against the dev PC (installer 0.9.6): H.264 at ~23 fps through the stream, the AAC
+  decoder opened at 48000 Hz stereo and AudioTrack played it; ending the session stopped the PC's capture.
 * ✅ 2026-12-06 v0.9.5 "Arquivos". New commands `FILE_LIST`, `FILE_READ`, `FILE_WRITE` (FILES permission, checked by the
   backend and again by the agent). Chunks of 2 MiB (protocol: ≤ 4 MiB) travel through in-memory hand-offs
   (`FileChunkStore`, `UploadChunkStore`, 4 entries each, 2 min, taken once); the phone hands a chunk over first
@@ -467,5 +478,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 14. ✅ 0.9.3 published (movable tiles on the PC page). Real phone: hold and drag a tile, close the app, check the order.
 15. ✅ 0.9.4 published (clipboard text both ways). Real phone: send a text, copy something on the PC and fetch it.
 16. ✅ 0.9.5 published (PC files on the phone). Real phone: browse, save a photo, send a file to the PC.
-17. Next: 0.9.6 (direct WebRTC path with TURN for other networks, Opus audio).
+17. ✅ 0.9.6 published (one stream for video and sound, AAC). Real phone: compare smoothness and sound with 0.9.5
+    on Wi-Fi and Tailscale; the PC needs installer 0.9.6.
+18. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

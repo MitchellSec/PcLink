@@ -45,8 +45,8 @@ android {
         applicationId = "dev.pclink.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20
-        versionName = "0.9.5"
+        versionCode = 21
+        versionName = "0.9.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
         // In-app updates: the website publishes this manifest next to the APK (scripts/deploy-website.ps1).
