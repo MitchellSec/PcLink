@@ -202,7 +202,7 @@ public class WsHandler extends TextWebSocketHandler {
                     return;
                 }
                 switch (type) {
-                    case "session.accept" -> live.onAccept(p.id(), sessionId, text(payload, "video"));
+                    case "session.accept" -> live.onAccept(p.id(), sessionId, text(payload, "video"), text(payload, "audio"));
                     case "session.reject" -> live.onReject(p.id(), sessionId, text(payload, "reason"));
                     default -> live.onEnd(p.id(), sessionId);
                 }

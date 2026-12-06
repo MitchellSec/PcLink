@@ -262,6 +262,7 @@ class LiveViewTest extends CommandTestSupport {
         userWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
     }
 
+
     @Test
     void phoneInputIsRelayedOnlyForItsOpenSession() throws Exception {
         String user = login("control-owner@example.com");

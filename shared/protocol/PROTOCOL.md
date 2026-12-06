@@ -11,7 +11,7 @@ Conventions
   `{"type":"https://pclink.dev/errors/<code>","title":"...","status":400,"code":"VALIDATION_FAILED","detail":"...","errors":{"field":"msg"}}`
   Stable `code` values: `VALIDATION_FAILED, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED,
   INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, TOKEN_EXPIRED, TOKEN_REUSED, PAIRING_CODE_INVALID,
-  PAIRING_CODE_EXPIRED, PAIRING_LOCKED, DEVICE_OFFLINE, DEVICE_PAUSED (0.5.0), SESSION_ENDED (0.6.0), VIDEO_UNAVAILABLE (0.9.0), PERMISSION_DENIED, REPLAY_DETECTED, INTERNAL`.
+  PAIRING_CODE_EXPIRED, PAIRING_LOCKED, DEVICE_OFFLINE, DEVICE_PAUSED (0.5.0), SESSION_ENDED (0.6.0), VIDEO_UNAVAILABLE (0.9.0), AUDIO_UNAVAILABLE (0.9.1), PERMISSION_DENIED, REPLAY_DETECTED, INTERNAL`.
 * Clients send `X-Client: android/<version>` or `windows/<version>`.
 
 ## 1. REST
@@ -112,7 +112,7 @@ Live screen view (0.6.0, additive). The first `DESKTOP` sessions (view-only in 0
 (the server runs on the PC, so this works on the LAN and over Tailscale). Since 0.9.0 the same session can carry H.264
 video instead of JPEG frames (see Video below). `WEBRTC`/`TAILSCALE` still answer `400 VALIDATION_FAILED`. Sessions live in server memory only (not stored).
 * `POST /sessions` body for this mode: `{deviceId, kind: "DESKTOP", connectionMethod: "RELAY", monitorIndex?: 0..15, video?: ["H264"]}`
-  (`video` since 0.9.0: the codecs the phone can play, best first).
+  (`video` since 0.9.0: the codecs the phone can play, best first); `audio?: ["PCM16"]` since 0.9.1.
   Owner only; needs `REMOTE_CONTROL`; the PC must be online (`409 DEVICE_OFFLINE`) and not paused
   (`409 DEVICE_PAUSED`). A new session for the same PC ends the previous one (`REPLACED`). Audited
   (`REMOTE_SESSION_REQUESTED` / `REMOTE_SESSION_ENDED`). The server sends `session.request` to the PC with
@@ -157,6 +157,20 @@ video instead of JPEG frames (see Video below). `WEBRTC`/`TAILSCALE` still answe
     frames. Before the PC accepts, the call waits.
   * Quality for video: `AUTO` (default) 60 fps up to 1920 px, 10 Mbps, stepping down to 1600 / 1280 px when the phone
     cannot keep up; `SHARP` 1920 px, 16 Mbps; `FAST` 1280 px, 5 Mbps. A size change starts with a key unit.
+* Audio (0.9.1, additive): the phone may add `audio: ["PCM16"]` to `POST /sessions`; the PC answers `session.accept`
+  with `audio: "PCM16"` when it can capture its sound output (WASAPI loopback of the default playback device), and
+  `session.accepted` carries it to the phone. Format: signed 16-bit little-endian PCM, interleaved, at the device's
+  rate (44100 or 48000 Hz typically), 1 or 2 channels (more are mixed down to 2). About 1.5 Mbit/s at 48 kHz stereo.
+  The PC sends nothing while nothing plays. The person at the PC is told the phone can hear the sound.
+  * The PC: `PUT /agent/sessions/{id}/audio?rate=&channels=` (device token, `application/octet-stream`, ≤ 256 KiB,
+    a whole number of frames) → `204` at once (audio never waits for the phone). The server numbers chunks and keeps
+    the last ~1 s. `400` when `rate` is not 8000..192000, `channels` not 1..2 or the length does not fit;
+    `409 AUDIO_UNAVAILABLE` when the session has no audio; `410`/`404` as for frames.
+  * The phone: `GET /sessions/{id}/audio?after={seq}` (owner) waits up to 8 s for newer chunks → `200
+    application/octet-stream`, header `X-Audio-Seq` = the last chunk included, body = records
+    `[length u32][seq u32][rate u32][channels u8][pcm]` (big-endian header, `length` counts everything after itself).
+    A phone that is behind (or asks with `after=0`) gets only the newest ~250 ms, so sound stays close to the picture.
+    `204` when nothing arrived; `409 AUDIO_UNAVAILABLE` when the session has no audio; `410`/`404` as for frames.
 * Control (0.7.0, additive): while a RELAY session is `ACCEPTED`/`ACTIVE`, its phone may send `session.input` on the
   WebSocket: `{sessionId, t, ...}` with the data-channel input fields of §3, restricted to: `mouse.move {x, y}`
   (normalized 0..1 on the session's monitor), `mouse.button {button: left|right|middle, down}`,
@@ -241,8 +255,8 @@ Envelope (both directions):
 | `telemetry.subscribe` / `telemetry.unsubscribe` | user → server | `{deviceId}` (requires owner + `MONITOR`; else `error` `PERMISSION_DENIED`) |
 | `telemetry.subscribe` / `telemetry.unsubscribe` | server → device | `{deviceId}` — sent when the first subscriber joins / the last one leaves (and on device connect if subscribers exist); the agent switches between the 2 s and 60 s sampling intervals |
 | `telemetry.sample` | device → server → subscribed users | `TelemetrySample` (the server overwrites `deviceId` with the authenticated device) |
-| `session.request` | server → device | `{sessionId, userId, kind, connectionMethod, permissions, iceServers, monitorIndex?, video?}` (`monitorIndex` for RELAY live view, 0.6.0; `video` 0.9.0) |
-| `session.accept` / `session.reject` | device → server | `{sessionId, reason?, video?}` (`video` on accept, 0.9.0) |
+| `session.request` | server → device | `{sessionId, userId, kind, connectionMethod, permissions, iceServers, monitorIndex?, video?, audio?}` (`monitorIndex` for RELAY live view, 0.6.0; `video` 0.9.0; `audio` 0.9.1) |
+| `session.accept` / `session.reject` | device → server | `{sessionId, reason?, video?, audio?}` (`video` on accept, 0.9.0; `audio` 0.9.1) |
 | `session.accepted` | server → user | `{sessionId, iceServers}` |
 | `session.rejected` / `session.ended` | server → both | `{sessionId, reason}` |
 | `session.end` | either → server | `{sessionId, reason}` |

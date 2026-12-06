@@ -5,6 +5,7 @@ import dev.pclink.backend.session.LiveViewService.CreateSession;
 import dev.pclink.backend.session.LiveViewService.Frame;
 import dev.pclink.backend.session.LiveViewService.SessionDto;
 import dev.pclink.backend.session.LiveViewService.VideoBatch;
+import dev.pclink.backend.session.LiveViewService.AudioBatch;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.List;
@@ -83,6 +84,25 @@ public class LiveViewController {
                             @RequestParam int height, HttpServletRequest request)
             throws IOException, InterruptedException {
         live.putVideo(p.deviceId(), id, request.getContentLengthLong(), request.getInputStream(), key, width, height);
+    }
+
+    @GetMapping("/api/v1/sessions/{id}/audio")
+    public ResponseEntity<byte[]> audio(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id,
+                                        @RequestParam(defaultValue = "0") long after) throws InterruptedException {
+        AudioBatch b = live.nextAudio(p.userId(), id, after);
+        if (b == null) {
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header("X-Audio-Seq", Long.toString(b.lastSeq()))
+                .body(b.body());
+    }
+
+    @PutMapping(path = "/api/v1/agent/sessions/{id}/audio", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void uploadAudio(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id, @RequestParam int rate,
+                            @RequestParam int channels, HttpServletRequest request) throws IOException {
+        live.putAudio(p.deviceId(), id, request.getContentLengthLong(), request.getInputStream(), rate, channels);
     }
 
     @PutMapping(path = "/api/v1/agent/sessions/{id}/frame", consumes = MediaType.IMAGE_JPEG_VALUE)
