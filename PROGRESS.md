@@ -208,7 +208,8 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
-* ✅ 2026-12-06 deployed 0.9.0 (see the deploy check below). The dev PC runs installer 0.9.0.
+* ✅ 2026-12-06 deployed 0.9.0 (versionCode 15, sha256 `e66b28d8…3224b712b`, signer `d3132916…efc64`): manifest, served APK
+  hash, signer and source zip checked in production (first try). The dev PC runs installer 0.9.0 (needed: agent + server).
 * ✅ 2026-12-05 deployed 0.8.1 source (APK unchanged: 0.8.0, versionCode 14). The dev PC runs installer 0.8.1.
 * ✅ 2026-12-05 deployed 0.8.0 (versionCode 14, sha256 `a0bfdf0b…7dca6e1e`, signer `d3132916…efc64`): manifest, served APK
   hash and signer checked in production. The dev PC runs installer 0.8.0 (it is needed: the agent changed).
