@@ -124,6 +124,8 @@ _Last updated: 2026-12-05._
   with the real encoder, AAC/PCM choice in `LiveViewHostTests`), Android 71 green (`LiveStreamTest`: records, ADTS,
   AudioSpecificConfig). Emulator against the dev PC (installer 0.9.6): H.264 at ~23 fps through the stream, the AAC
   decoder opened at 48000 Hz stereo and AudioTrack played it; ending the session stopped the PC's capture.
+  Published: update.json 21 / 0.9.6, APK sha256 `c0fde0c4â¦b0e30e2f` (2.1 MB), signer `d3132916â¦b58efc64`, source zip
+  current; installer 0.9.6 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.5 "Arquivos". New commands `FILE_LIST`, `FILE_READ`, `FILE_WRITE` (FILES permission, checked by the
   backend and again by the agent). Chunks of 2 MiB (protocol: ≤ 4 MiB) travel through in-memory hand-offs
   (`FileChunkStore`, `UploadChunkStore`, 4 entries each, 2 min, taken once); the phone hands a chunk over first
