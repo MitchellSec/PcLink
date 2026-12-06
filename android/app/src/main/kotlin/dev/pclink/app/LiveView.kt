@@ -239,7 +239,7 @@ class LiveViewModel @Inject constructor(
                 }
                 connected = true
                 // A blocking read only stops when its socket closes: close it when this coroutine is cancelled.
-                val closer = launch { try { kotlinx.coroutines.awaitCancellation() } finally { body.close() } }
+                val closer = launch(Dispatchers.IO) { try { kotlinx.coroutines.awaitCancellation() } finally { body.close() } }
                 val end: String? = try {
                     withContext(Dispatchers.IO) {
                         val input = java.io.DataInputStream(java.io.BufferedInputStream(body.byteStream(), 64 * 1024))
@@ -295,7 +295,8 @@ class LiveViewModel @Inject constructor(
                     null
                 } finally {
                     closer.cancel()
-                    body.close()
+                    // Closing reads what is left of the response: never on the main thread (it crashed on rotation in 0.9.6).
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { body.close() }
                 }
                 if (end != null) {
                     sessionId = null
