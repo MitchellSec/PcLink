@@ -62,14 +62,20 @@ import dev.pclink.core.model.ProcessInfo
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Media, screenshot and processes on the PC screen (0.4.0). */
+/** Which tab of the PC page (0.9.7) the cards are for. */
+enum class QuickPart { SCREEN, CONTROLS }
+
+/** Media, screenshot and processes on the PC screen (0.4.0); split between two tabs in 0.9.7. */
 @Composable
-fun QuickControlsSection(onProcesses: () -> Unit, onFiles: () -> Unit, onLiveView: (Int) -> Unit, vm: QuickControlsViewModel = hiltViewModel()) {
+fun QuickControlsSection(part: QuickPart, onProcesses: () -> Unit, onFiles: () -> Unit, onLiveView: (Int) -> Unit, vm: QuickControlsViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     val d = s.device ?: return
-    LiveViewCard(d, s, vm, onLiveView)
-    MediaCard(d, s, vm)
-    ScreenshotCard(d, s, vm)
+    if (part == QuickPart.SCREEN) {
+        LiveViewCard(d, s, vm, onLiveView)
+        ScreenshotCard(d, s, vm)
+        MediaCard(d, s, vm)
+        return
+    }
     ClipboardCard(d, s, vm)
     PcCard {
         Overline(stringResource(R.string.quick_proc_title))

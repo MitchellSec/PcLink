@@ -113,6 +113,13 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.7 "Abas". Fix: the app closed when the phone turned to landscape during a live view (0.9.6
+  closed the stream's response on the main thread when the picture surface changed: NetworkOnMainThreadException);
+  the stream is now always closed on an IO thread. The PC page has a bar at the bottom with five tabs (Resumo, Tela,
+  Controles, Energia, Ajustes) instead of one long scroll; the tab is kept across rotation and the live view, each tab
+  keeps its scroll position. The stale "files and clipboard are coming" note is gone. Emulator: five rotations during a
+  live view with no crash (before: crash on the first one), every tab in portrait and landscape, back from the live view
+  lands on Tela; Android 71 green.
 * ✅ 2026-12-06 v0.9.6 "Streaming contínuo". The phone reads one long response,
   `GET /api/v1/sessions/{id}/stream`, that carries H.264 units and sound as the PC sends them (records
   `[length][type][payload]`: hello, video, audio, keep-alive every 2 s, end), so there is no request per unit; the server
@@ -482,5 +489,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 16. ✅ 0.9.5 published (PC files on the phone). Real phone: browse, save a photo, send a file to the PC.
 17. ✅ 0.9.6 published (one stream for video and sound, AAC). Real phone: compare smoothness and sound with 0.9.5
     on Wi-Fi and Tailscale; the PC needs installer 0.9.6.
-18. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
+18. ✅ 0.9.7 published (landscape crash fixed, tabs on the PC page). Real phone: turn it during a live view, try each tab.
+19. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

@@ -94,7 +94,6 @@
     <string name="dash_tiles_reset">Restore tile order</string>
     <string name="dash_tiles_earlier">Move earlier</string>
     <string name="dash_tiles_later">Move later</string>
-    <string name="dash_coming">Files and clipboard are coming in the next versions.</string>
     <string name="power_title">Power</string>
     <string name="power_allow_body">Let this phone lock, sleep, restart or shut down this PC. You can turn it off again at any time.</string>
     <string name="power_allow">Allow power control</string>
@@ -118,6 +117,11 @@
     <string name="power_failed">The PC could not do it. Check PC Link on the PC.</string>
     <string name="power_sending">Sending to the PC…</string>
     <string name="dash_remove">Remove this PC</string>
+    <string name="dash_tab_summary">Summary</string>
+    <string name="dash_tab_screen">Screen</string>
+    <string name="dash_tab_controls">Controls</string>
+    <string name="dash_tab_power">Power</string>
+    <string name="dash_tab_settings">Settings</string>
     <string name="quick_media_title">Media</string>
     <string name="quick_media_allow_body">Let this phone control music and volume on the PC.</string>
     <string name="quick_media_allow">Allow media control</string>

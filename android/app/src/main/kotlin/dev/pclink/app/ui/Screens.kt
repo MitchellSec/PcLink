@@ -3,6 +3,24 @@ package dev.pclink.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -270,56 +288,128 @@ fun PairScreen(onClose: () -> Unit, onPaired: (String) -> Unit, vm: PairViewMode
 
 // ---------- Dashboard ----------
 
+/** The tabs of the PC page (0.9.7), in bar order. */
+enum class DashTab(val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    SUMMARY(R.string.dash_tab_summary, androidx.compose.material.icons.Icons.Outlined.Speed),
+    SCREEN(R.string.dash_tab_screen, androidx.compose.material.icons.Icons.Outlined.DesktopWindows),
+    CONTROLS(R.string.dash_tab_controls, androidx.compose.material.icons.Icons.Outlined.Tune),
+    POWER(R.string.dash_tab_power, androidx.compose.material.icons.Icons.Outlined.PowerSettingsNew),
+    SETTINGS(R.string.dash_tab_settings, androidx.compose.material.icons.Icons.Outlined.Settings),
+}
+
 @Composable
 fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -> Unit, onFiles: () -> Unit, onLiveView: (Int) -> Unit, vm: DashboardViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.removed) { if (s.removed) onRemoved() }
     val d = s.device
     val t = s.sample
-    PcScreen {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text(stringResource(dev.pclink.core.designsystem.R.string.ds_back), color = PcLinkTheme.colors.text) }
-            Spacer(Modifier.weight(1f))
-            if (d != null) ConnectionBadge(if (d.online) ConnectionStatus.ONLINE else ConnectionStatus.OFFLINE)
-        }
-        Spacer(Modifier.height(Spacing.l))
-        Overline(listOfNotNull(d?.osVersion, t?.cpu?.name).joinToString(" · ").ifEmpty { " " })
-        Text(d?.name ?: "", style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
-        Overline(
-            when {
-                d != null && !d.online -> stringResource(R.string.dash_offline)
-                t == null -> stringResource(R.string.dash_waiting)
-                else -> stringResource(R.string.dash_live)
-            },
-        )
-        if (d != null && d.online && d.paused) {
-            Spacer(Modifier.height(Spacing.s))
-            Notice(stringResource(R.string.dash_paused))
-        }
-        val order by vm.tileOrder.collectAsStateWithLifecycle()
-        val tiles = dashTiles(t)
-        val byKey = tiles.flatten().associateBy { it.key }
-        val rows = dev.pclink.app.arrangeTiles(tiles.map { r -> r.map { it.key } }, order).map { r -> r.mapNotNull(byKey::get) }
-        TileGrid(rows) { from, to -> vm.moveTile(rows.flatten().map { it.key }, from, to) }
-        if (order != null) {
-            TextButton(onClick = vm::resetTiles, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.dash_tiles_reset), color = PcLinkTheme.colors.textMuted)
+    // Kept across rotation and coming back from the live view.
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(DashTab.SUMMARY) }
+    Column(Modifier.fillMaxSize()) {
+        // One scroll position per tab, so switching tabs does not jump.
+        val scroll = DashTab.entries.associateWith { rememberScrollState() }
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .imePadding()
+                .verticalScroll(scroll.getValue(tab))
+                .padding(horizontal = Spacing.gutterPhone, vertical = Spacing.l),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack) { Text(stringResource(dev.pclink.core.designsystem.R.string.ds_back), color = PcLinkTheme.colors.text) }
+                Spacer(Modifier.weight(1f))
+                if (d != null) ConnectionBadge(if (d.online) ConnectionStatus.ONLINE else ConnectionStatus.OFFLINE)
             }
-        } else {
-            Text(stringResource(R.string.dash_tiles_hint), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+            if (tab == DashTab.SUMMARY) {
+                Overline(listOfNotNull(d?.osVersion, t?.cpu?.name).joinToString(" · ").ifEmpty { " " })
+                Text(d?.name ?: "", style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
+                Overline(
+                    when {
+                        d != null && !d.online -> stringResource(R.string.dash_offline)
+                        t == null -> stringResource(R.string.dash_waiting)
+                        else -> stringResource(R.string.dash_live)
+                    },
+                )
+            } else {
+                Overline(d?.name ?: " ")
+                Text(stringResource(tab.label), style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
+            }
+            if (d != null && d.online && d.paused) Notice(stringResource(R.string.dash_paused))
+            when (tab) {
+                DashTab.SUMMARY -> {
+                    val order by vm.tileOrder.collectAsStateWithLifecycle()
+                    val tiles = dashTiles(t)
+                    val byKey = tiles.flatten().associateBy { it.key }
+                    val rows = dev.pclink.app.arrangeTiles(tiles.map { r -> r.map { it.key } }, order).map { r -> r.mapNotNull(byKey::get) }
+                    TileGrid(rows) { from, to -> vm.moveTile(rows.flatten().map { it.key }, from, to) }
+                    if (order != null) {
+                        TextButton(onClick = vm::resetTiles, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Text(stringResource(R.string.dash_tiles_reset), color = PcLinkTheme.colors.textMuted)
+                        }
+                    } else {
+                        Text(stringResource(R.string.dash_tiles_hint), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+                    }
+                    PcCard {
+                        Overline(stringResource(R.string.dash_cpu_history))
+                        Spacer(Modifier.height(Spacing.s))
+                        Sparkline(s.cpuHistory, stringResource(R.string.dash_cpu), t?.cpu?.usagePercent?.let { pct(it.toFloat()) }, capacity = 30, height = 56.dp)
+                    }
+                    if (d != null && dev.pclink.core.model.Permission.MONITOR in d.permissions) HistoryCard()
+                }
+                DashTab.SCREEN -> if (d != null) QuickControlsSection(QuickPart.SCREEN, onProcesses, onFiles, onLiveView)
+                DashTab.CONTROLS -> if (d != null) QuickControlsSection(QuickPart.CONTROLS, onProcesses, onFiles, onLiveView)
+                DashTab.POWER -> if (d != null) PowerCard(d, s.powerBusy, s.powerOutcome, vm::power, vm::setPowerAllowed)
+                DashTab.SETTINGS -> {
+                    if (d != null) AlertsCard()
+                    PcButton(stringResource(R.string.dash_remove), vm::remove, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
+                }
+            }
         }
-        PcCard {
-            Overline(stringResource(R.string.dash_cpu_history))
-            Spacer(Modifier.height(Spacing.s))
-            Sparkline(s.cpuHistory, stringResource(R.string.dash_cpu), t?.cpu?.usagePercent?.let { pct(it.toFloat()) }, capacity = 30, height = 56.dp)
+        DashTabBar(tab) { tab = it }
+    }
+}
+
+/** The bar at the bottom of the PC page (0.9.7): one item per [DashTab]. */
+@Composable
+private fun DashTabBar(selected: DashTab, onSelect: (DashTab) -> Unit) {
+    val c = PcLinkTheme.colors
+    Column(Modifier.fillMaxWidth().background(c.surface)) {
+        androidx.compose.material3.HorizontalDivider(color = c.border)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .selectableGroup()
+                .padding(vertical = Spacing.xs),
+        ) {
+            DashTab.entries.forEach { item ->
+                val on = item == selected
+                val label = stringResource(item.label)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(item) }
+                        .padding(vertical = Spacing.xs),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (on) c.primarySoft else androidx.compose.ui.graphics.Color.Transparent)
+                            .padding(horizontal = 14.dp, vertical = 3.dp),
+                    ) {
+                        androidx.compose.material3.Icon(item.icon, contentDescription = null, tint = if (on) c.primary else c.textMuted)
+                    }
+                    Text(
+                        label, style = PcLinkTheme.typography.caption, color = if (on) c.primary else c.textMuted,
+                        maxLines = 1, softWrap = false,
+                    )
+                }
+            }
         }
-        if (d != null && dev.pclink.core.model.Permission.MONITOR in d.permissions) HistoryCard()
-        if (d != null) PowerCard(d, s.powerBusy, s.powerOutcome, vm::power, vm::setPowerAllowed)
-        if (d != null) QuickControlsSection(onProcesses, onFiles, onLiveView)
-        if (d != null) AlertsCard()
-        Text(stringResource(R.string.dash_coming), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
-        Spacer(Modifier.weight(1f))
-        PcButton(stringResource(R.string.dash_remove), vm::remove, Modifier.fillMaxWidth(), style = PcButtonStyle.TEXT)
     }
 }
 
