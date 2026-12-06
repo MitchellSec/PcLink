@@ -122,6 +122,7 @@ _Last updated: 2026-12-05._
   Emulator against the dev PC (installer 0.9.4): "Enviar ao PC" put "Teste do PC Link 0.9.4" on the PC clipboard;
   "Pegar o que está copiado no PC" showed "Copiado no PC: café ☕ ok" and "Copiado também neste celular."; agent log
   "Running ClipboardSet/ClipboardGet requested from the owner's phone".
+  Published: update.json 19 / 0.9.4, APK sha256 `61563bd6…c047bf6d`, signer `d3132916…b58efc64`, source zip current.
 * ✅ 2026-12-06 v0.9.3 "Blocos móveis" (Android only). On the PC page, touch and hold a tile, drag it onto another and
   they swap places (the others stay, so pairs like CPU | GPU are not broken). The order is kept per PC on this phone
   (`TileLayoutStore`, SharedPreferences); new tiles (a new disk) come last; "Restaurar ordem dos blocos" goes back to
