@@ -121,6 +121,33 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
         if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Frame upload failed ({(int)resp.StatusCode}).");
     }
 
+    /// <summary>The next frame of the phone's screen (0.11.0) newer than <paramref name="after"/>; null when none came in time.</summary>
+    public async Task<PhoneFrame?> NextPhoneFrameAsync(string deviceToken, string sessionId, long after, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get,
+            new Uri(ApiBase, $"agent/phone-screen/{Uri.EscapeDataString(sessionId)}/frame?after={after}"));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        req.Headers.Authorization = new("Bearer", deviceToken);
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (resp.StatusCode == HttpStatusCode.NoContent) return null;
+        if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Phone frame failed ({(int)resp.StatusCode}).");
+        static long Header(HttpResponseMessage r, string name) =>
+            r.Headers.TryGetValues(name, out var v) && long.TryParse(v.FirstOrDefault(), out long n) ? n : 0;
+        byte[] jpeg = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        return new PhoneFrame(Header(resp, "X-Frame-Seq"), (int)Header(resp, "X-Frame-Width"), (int)Header(resp, "X-Frame-Height"), jpeg);
+    }
+
+    /// <summary>The person stopped the phone's screen on the PC (0.11.0).</summary>
+    public async Task StopPhoneScreenAsync(string deviceToken, string sessionId, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, new Uri(ApiBase, $"agent/phone-screen/{Uri.EscapeDataString(sessionId)}"));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        req.Headers.Authorization = new("Bearer", deviceToken);
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode && resp.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.Gone))
+            throw new BackendException(resp.StatusCode, null, $"Phone screen stop failed ({(int)resp.StatusCode}).");
+    }
+
     /// <summary>One H.264 access unit of a live screen session (0.9.0); returns once the server takes it (back-pressure).</summary>
     public async Task UploadVideoAsync(string deviceToken, string sessionId, byte[] unit, bool key, int width, int height, CancellationToken ct)
     {

@@ -54,6 +54,8 @@ public static class WsTypes
     public const string SignalIce = "signal.ice";
     public const string CommandExecute = "command.execute";
     public const string CommandUpdate = "command.update";
+    public const string PhoneScreenStarted = "phone.screen.started";
+    public const string PhoneScreenEnded = "phone.screen.ended";
 }
 
 public sealed record HelloPayload(int ProtocolVersion, string Principal, DateTimeOffset? ServerTime);
@@ -77,6 +79,8 @@ public sealed record SessionEndPayload(string SessionId, string? Reason);
 /// <summary>Mouse / keyboard from the phone for a RELAY session (PROTOCOL.md: Live screen view → Control, 0.7.0).</summary>
 /// <summary><c>session.quality</c> (0.8.0): AUTO, SHARP or FAST for a RELAY live screen.</summary>
 public sealed record SessionQualityPayload(string SessionId, string Quality);
+/// <summary><c>phone.screen.started</c> (0.11.0): the owner's phone shows its screen on this PC.</summary>
+public sealed record PhoneScreenStartedPayload(string SessionId, string PhoneName);
 
 public sealed record SessionInputPayload(string SessionId, string T, double? X = null, double? Y = null, string? Button = null,
     bool? Down = null, bool? Double = null, int? Dy = null, string? Key = null, List<string>? Mods = null, string? Text = null);

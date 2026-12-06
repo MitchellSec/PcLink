@@ -25,7 +25,8 @@ public sealed class BackendConnection(
     CommandExecutor commands,
     ILogger<BackendConnection> log,
     LiveViewHost? live = null,
-    IPcFacts? facts = null) : BackgroundService
+    IPcFacts? facts = null,
+    PhoneScreenReceiver? phone = null) : BackgroundService
 {
     /// <summary>Sends an envelope while the WebSocket is open (null otherwise). Settable so tests can capture output.</summary>
     internal Func<WsEnvelope, Task>? Sender { get; set; }
@@ -256,6 +257,12 @@ public sealed class BackendConnection(
                 break;
             case WsTypes.SessionEnded:
                 if (env.PayloadAs<SessionEndPayload>() is { } ended) live?.OnEnded(ended.SessionId);
+                break;
+            case WsTypes.PhoneScreenStarted:
+                if (env.PayloadAs<PhoneScreenStartedPayload>() is { } shown) phone?.OnStarted(shown.SessionId, shown.PhoneName);
+                break;
+            case WsTypes.PhoneScreenEnded:
+                if (env.PayloadAs<SessionEndPayload>() is { } hidden) phone?.OnEnded(hidden.SessionId);
                 break;
             case WsTypes.DeviceLinkCodeUsed:
                 // A phone just connected with the code on screen: show a new one right away.

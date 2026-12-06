@@ -27,7 +27,12 @@
     <span class="badge" id="status"><span class="dot"></span><span id="status-text">…</span></span>
   </header>
 
-  <main>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-btn-connect" aria-controls="tab-connect" aria-selected="true" data-i18n="tabConnect"></button>
+    <button type="button" role="tab" id="tab-btn-phone" aria-controls="tab-phone" aria-selected="false"><span data-i18n="tabPhone"></span><span class="live-dot" id="phone-live" hidden></span></button>
+  </nav>
+
+  <main id="tab-connect" role="tabpanel" aria-labelledby="tab-btn-connect">
     <section class="intro">
       <span class="eyebrow" data-i18n="eyebrow"></span>
       <h1 id="title"></h1>
@@ -59,6 +64,22 @@
       <li><span class="mono">02</span><span data-i18n="step2"></span></li>
       <li><span class="mono">03</span><span data-i18n="step3"></span></li>
     </ol>
+  </main>
+
+  <main id="tab-phone" role="tabpanel" aria-labelledby="tab-btn-phone" hidden>
+    <section class="intro">
+      <span class="eyebrow" data-i18n="phoneEyebrow"></span>
+      <h1 id="phone-title"></h1>
+      <p class="lead" id="phone-lead"></p>
+    </section>
+    <section class="card screen-card" id="screen-card" hidden>
+      <div class="screen" id="screen"><img id="phone-img" alt=""></div>
+      <div class="screen-actions">
+        <button type="button" class="btn" id="phone-full" data-i18n="fullscreen"></button>
+        <button type="button" class="btn danger" id="phone-stop" data-i18n="stop"></button>
+      </div>
+    </section>
+    <p class="muted small" data-i18n="phonePrivacy"></p>
   </main>
 
   <footer class="foot">

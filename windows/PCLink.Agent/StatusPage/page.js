@@ -27,6 +27,16 @@ const T = {
     online: 'Online agora',
     seen: (t) => `Visto ${t}`,
     ago: { now: 'agora', min: (n) => `há ${n} min`, h: (n) => `há ${n} h`, d: (n) => `há ${n} d` },
+    tabConnect: 'Conectar',
+    tabPhone: 'Celular',
+    phoneEyebrow: 'Tela do celular',
+    phoneIdleTitle: 'Veja o celular aqui',
+    phoneIdleLead: 'No app PC Link, abra este PC e toque em Mostrar o celular no PC. A tela do celular aparece aqui. O PC só vê, não controla o celular.',
+    phoneLiveLead: 'A tela do celular aparece aqui enquanto ele compartilhar. O PC só vê, não controla o celular.',
+    phoneWaiting: 'Esperando a primeira imagem…',
+    fullscreen: 'Tela cheia',
+    stop: 'Parar',
+    phonePrivacy: 'A imagem passa pelo seu servidor PC Link e não é gravada em lugar nenhum.',
     status: { CONNECTED: 'Online', PAIRING: 'Aguardando o celular', CONNECTING: 'Conectando…', DISCONNECTED: 'Reconectando…', NOT_PAIRED: 'Aguardando o celular', ERROR: 'Servidor indisponível', OFF: 'Parado' },
   },
   en: {
@@ -54,6 +64,16 @@ const T = {
     online: 'Online now',
     seen: (t) => `Seen ${t}`,
     ago: { now: 'just now', min: (n) => `${n} min ago`, h: (n) => `${n} h ago`, d: (n) => `${n} d ago` },
+    tabConnect: 'Connect',
+    tabPhone: 'Phone',
+    phoneEyebrow: 'Phone screen',
+    phoneIdleTitle: 'See your phone here',
+    phoneIdleLead: 'In the PC Link app, open this PC and tap Show phone on PC. The phone’s screen shows up here. The PC only sees it; it does not control the phone.',
+    phoneLiveLead: 'The phone’s screen shows here while it shares. The PC only sees it; it does not control the phone.',
+    phoneWaiting: 'Waiting for the first picture…',
+    fullscreen: 'Full screen',
+    stop: 'Stop',
+    phonePrivacy: 'The picture goes through your PC Link server and is not recorded anywhere.',
     status: { CONNECTED: 'Online', PAIRING: 'Waiting for the phone', CONNECTING: 'Connecting…', DISCONNECTED: 'Reconnecting…', NOT_PAIRED: 'Waiting for the phone', ERROR: 'Server unavailable', OFF: 'Stopped' },
   },
 };
@@ -185,8 +205,69 @@ function render(state) {
   $('fp-card').hidden = !state.fingerprint;
   $('fingerprint').textContent = state.fingerprint ? state.fingerprint.replaceAll('-', ' ') : '';
   $('hostname').textContent = state.hostname;
+  renderPhoneScreen(state.phoneScreen);
   tick();
 }
+
+// ---------- Phone tab (0.11.0): the phone's screen, view only ----------
+let tab = 'connect';
+let phoneActive = false;
+let phoneSeq = 0;
+let phoneUrl = null;
+let phoneLoop = false;
+
+function showTab(name) {
+  tab = name;
+  for (const n of ['connect', 'phone']) {
+    $('tab-' + n).hidden = n !== name;
+    $('tab-btn-' + n).setAttribute('aria-selected', String(n === name));
+  }
+}
+
+function renderPhoneScreen(ps) {
+  const active = !!(ps && ps.active);
+  if (active && !phoneActive) { phoneSeq = 0; showTab('phone'); }
+  phoneActive = active;
+  $('phone-live').hidden = !active;
+  $('phone-title').textContent = active ? ps.phoneName : t.phoneIdleTitle;
+  $('phone-lead').textContent = active ? (ps.seq > 0 ? t.phoneLiveLead : t.phoneWaiting) : t.phoneIdleLead;
+  $('screen-card').hidden = !active;
+  if (!active && phoneUrl) { URL.revokeObjectURL(phoneUrl); phoneUrl = null; $('phone-img').removeAttribute('src'); }
+  if (active && !phoneLoop) pullPhone();
+}
+
+async function pullPhone() {
+  phoneLoop = true;
+  try {
+    while (phoneActive) {
+      let res;
+      try { res = await fetch('phone/frame?after=' + phoneSeq, { cache: 'no-store' }); } catch { await new Promise((r) => setTimeout(r, 1000)); continue; }
+      if (res.status !== 200) { if (res.status !== 204) await new Promise((r) => setTimeout(r, 1000)); continue; }
+      phoneSeq = Number(res.headers.get('X-Frame-Seq')) || phoneSeq + 1;
+      const blob = await res.blob();
+      if (!phoneActive) break;
+      const url = URL.createObjectURL(blob);
+      const img = $('phone-img');
+      img.src = url;
+      if (phoneUrl) URL.revokeObjectURL(phoneUrl);
+      phoneUrl = url;
+      $('phone-lead').textContent = t.phoneLiveLead;
+    }
+  } finally {
+    phoneLoop = false;
+  }
+}
+
+$('tab-btn-connect').addEventListener('click', () => showTab('connect'));
+$('tab-btn-phone').addEventListener('click', () => showTab('phone'));
+$('phone-stop').addEventListener('click', async () => {
+  try { await fetch('phone/stop', { method: 'POST', cache: 'no-store' }); } catch { /* the next poll shows the state */ }
+  poll();
+});
+$('phone-full').addEventListener('click', () => { $('screen').requestFullscreen?.().catch(() => {}); });
+$('screen').addEventListener('dblclick', () => {
+  if (document.fullscreenElement) document.exitFullscreen(); else $('screen').requestFullscreen?.().catch(() => {});
+});
 
 async function poll() {
   try {
@@ -195,6 +276,7 @@ async function poll() {
     render(await res.json());
   } catch {
     render(null);
+    renderPhoneScreen(null);
   }
 }
 
