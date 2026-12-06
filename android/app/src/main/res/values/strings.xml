@@ -304,4 +304,5 @@
     <string name="ts_same_account_unknown">Sign in on this phone with the same account used on the PC.</string>
     <string name="ts_reach_ok">This phone reaches the PC through Tailscale.</string>
     <string name="ts_reach_fail">This phone does not reach the PC through Tailscale yet. Check that the VPN is on and that the account is the same as on the PC.</string>
+    <string name="devices_vpn">VPN</string>
 </resources>

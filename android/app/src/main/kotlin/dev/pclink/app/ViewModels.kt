@@ -155,6 +155,8 @@ data class DevicesUiState(
 class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
     private val _state = MutableStateFlow(DevicesUiState())
     val state: StateFlow<DevicesUiState> = _state.asStateFlow()
+    /** A VPN (Tailscale's) is up on this phone: the switch next to "Atualizar" (0.9.10). */
+    val vpn: StateFlow<Boolean> = repo.network.vpn
 
     init {
         // The first load comes from DevicesScreen's resume effect, which also reloads on every return to the list.

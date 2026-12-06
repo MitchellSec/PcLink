@@ -305,4 +305,5 @@
     <string name="ts_same_account_unknown">Entre neste celular com a mesma conta usada no PC.</string>
     <string name="ts_reach_ok">Este celular alcança o PC pelo Tailscale.</string>
     <string name="ts_reach_fail">Este celular ainda não alcança o PC pelo Tailscale. Confira se a VPN está ligada e se a conta é a mesma do PC.</string>
+    <string name="devices_vpn">VPN</string>
 </resources>

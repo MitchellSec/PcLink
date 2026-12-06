@@ -45,16 +45,7 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
         installed = TailscaleApp.installed(context)
         onPauseOrDispose { }
     }
-    // The switch asks Tailscale; when the VPN has not followed after a few seconds, Tailscale is opened instead.
-    var wanted by remember { mutableStateOf<Boolean?>(null) }
-    var openedByHand by remember { mutableStateOf(false) }
-    LaunchedEffect(wanted) {
-        val w = wanted ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(3_000)
-        if (vm.vpn.value != w) { openedByHand = TailscaleApp.open(context) }
-        wanted = null
-        vm.load()
-    }
+    val toggle = rememberVpnToggle(vm.vpn, onSettled = vm::load)
 
     PcScreen {
         Row(Modifier.fillMaxWidth()) {
@@ -93,13 +84,9 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ts_vpn), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text,
                         modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = wanted ?: vpn,
-                        onCheckedChange = { on -> openedByHand = false; wanted = on; TailscaleApp.setVpn(context, on) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = PcLinkTheme.colors.primary),
-                    )
+                    VpnSwitch(toggle, vpn)
                 }
-                if (openedByHand) Notice(stringResource(R.string.ts_vpn_by_hand))
+                if (toggle.openedByHand) Notice(stringResource(R.string.ts_vpn_by_hand))
                 val account = s.pcs.firstNotNullOfOrNull { it.tailscale?.account }
                 Text(
                     if (account != null) stringResource(R.string.ts_same_account, account) else stringResource(R.string.ts_same_account_unknown),
@@ -135,4 +122,36 @@ private fun PcTailscale(d: DeviceDto) {
     Text(d.name, style = PcLinkTheme.typography.label, color = PcLinkTheme.colors.text)
     Text(status, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
     t?.account?.let { Text(stringResource(R.string.ts_account, it), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text) }
+}
+
+/** The "VPN do Tailscale" switch (0.9.9 Perfil, 0.9.10 also on the PC list): asks the Tailscale app, opens it when ignored. */
+class VpnToggle {
+    var wanted by mutableStateOf<Boolean?>(null)
+    var openedByHand by mutableStateOf(false)
+}
+
+@Composable
+fun rememberVpnToggle(vpn: kotlinx.coroutines.flow.StateFlow<Boolean>, onSettled: () -> Unit = {}): VpnToggle {
+    val context = LocalContext.current
+    val toggle = remember { VpnToggle() }
+    // When the VPN has not followed after a few seconds, Tailscale is opened to switch it there.
+    LaunchedEffect(toggle.wanted) {
+        val w = toggle.wanted ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(3_000)
+        if (vpn.value != w) toggle.openedByHand = TailscaleApp.open(context)
+        toggle.wanted = null
+        onSettled()
+    }
+    return toggle
+}
+
+@Composable
+fun VpnSwitch(toggle: VpnToggle, vpn: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Switch(
+        checked = toggle.wanted ?: vpn,
+        onCheckedChange = { on -> toggle.openedByHand = false; toggle.wanted = on; TailscaleApp.setVpn(context, on) },
+        modifier = modifier,
+        colors = SwitchDefaults.colors(checkedTrackColor = PcLinkTheme.colors.primary),
+    )
 }

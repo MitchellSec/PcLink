@@ -199,8 +199,23 @@ fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onProfile: () ->
             while (true) { kotlinx.coroutines.delay(10_000); vm.refresh() }
         }
     }
+    // 0.9.10: the Tailscale VPN switch sits next to "Atualizar" when Tailscale is on this phone.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var tailscale by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(dev.pclink.app.TailscaleApp.installed(context)) }
+    LifecycleResumeEffect(context) {
+        tailscale = dev.pclink.app.TailscaleApp.installed(context)
+        onPauseOrDispose { }
+    }
+    val vpn by vm.vpn.collectAsStateWithLifecycle()
+    val toggle = rememberVpnToggle(vm.vpn, onSettled = vm::refresh)
     PcScreen {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (tailscale) {
+                Text(stringResource(R.string.devices_vpn), style = PcLinkTheme.typography.label, color = PcLinkTheme.colors.text)
+                androidx.compose.foundation.layout.Spacer(Modifier.padding(start = Spacing.xs))
+                VpnSwitch(toggle, vpn)
+                androidx.compose.foundation.layout.Spacer(Modifier.padding(start = Spacing.xs))
+            }
             TextButton(onClick = vm::refresh) { Text(stringResource(R.string.devices_refresh), color = PcLinkTheme.colors.text) }
             TextButton(onClick = onProfile) { Text(stringResource(R.string.devices_profile), color = PcLinkTheme.colors.text) }
         }
@@ -209,6 +224,7 @@ fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onProfile: () ->
         Text(stringResource(R.string.devices_title), style = PcLinkTheme.typography.display, color = PcLinkTheme.colors.text)
         s.error?.let { Notice(errorText(it), error = true) }
         UpdateBanner()
+        if (toggle.openedByHand) Notice(stringResource(R.string.ts_vpn_by_hand))
         when (s.reach) {
             dev.pclink.app.Reach.PC_UNAVAILABLE -> Notice(stringResource(R.string.devices_pc_unavailable), error = false)
             dev.pclink.app.Reach.NO_NETWORK -> Notice(stringResource(R.string.devices_no_network), error = true)

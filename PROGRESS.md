@@ -113,6 +113,10 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.10 "VPN na tela inicial". The "VPN do Tailscale" switch is also at the top of the PC list, next to
+  "Atualizar" (shown when Tailscale is on the phone; same behaviour as in Perfil, then the list refreshes). Real phone
+  (0.9.9): on 4.5G with the Tailscale VPN on, the app reached the PC at 100.75.29.34 and Perfil said so. Layout checked
+  on the emulator with the switch forced visible (no Tailscale there).
 * ✅ 2026-12-06 v0.9.9 "Perfil e Tailscale". The PC reports more in `device.state` (additive, PROTOCOL.md): lock
   screen (WTS session flags), its LAN IPv4 addresses and its Tailscale (`tailscale status --json`: state, IP, account,
   tailnet); the server keeps them per live connection and shows them in `DeviceDto` (`locked`, `addresses`,
@@ -523,5 +527,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
     from Energia and check the PC really turns off.
 20. ✅ 0.9.9 (Perfil, Tailscale, Atualizar, PC bloqueado, start after install). Real phone + PC (installer 0.9.9): Perfil,
     VPN switch, leave home Wi-Fi with Tailscale on and tap Atualizar, lock the PC and open Tela.
-21. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
+21. ✅ 0.9.10 (VPN switch on the PC list). Real phone: switch it from the first screen.
+22. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
