@@ -15,7 +15,8 @@ public final class DeviceDtos {
                             String model, String agentVersion, String fingerprint, boolean online,
                             Instant lastSeenAt, Instant pairedAt, List<Permission> permissions,
                             boolean unattendedAccess, List<String> macAddresses, String tailscaleIp,
-                            boolean paused) {
+                            boolean paused, boolean locked, List<String> addresses,
+                            dev.pclink.backend.ws.DeviceFacts.Tailscale tailscale) {
     }
 
     public record RenameRequest(@NotBlank @Size(min = 1, max = 64) String name) {

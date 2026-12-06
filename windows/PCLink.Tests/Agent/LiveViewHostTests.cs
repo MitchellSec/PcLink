@@ -255,9 +255,11 @@ public sealed class LiveViewHostTests : IDisposable
         Assert.Contains(_notifier.Notices, n => n.Contains("sound") || n.Contains("som"));
         await Eventually(() => _sink.Chunks.Count >= 3 && _sink.Units.Count >= 3); // picture and sound side by side
         Assert.All(_sink.Chunks, c => Assert.Equal((48000, 2), (c.Rate, c.Channels)));
+        // Taken before the end: afterwards CurrentAudio / CurrentLoop are already Task.CompletedTask.
+        Task audioLoop = host.CurrentAudio, videoLoop = host.CurrentLoop;
         host.OnEnded("s1");
-        await host.CurrentAudio;
-        await host.CurrentLoop;
+        await audioLoop;
+        await videoLoop;
         int after = _sink.Chunks.Count;
         await Task.Delay(50);
         Assert.Equal(after, _sink.Chunks.Count); // nothing once the session ended

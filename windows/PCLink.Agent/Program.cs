@@ -62,6 +62,7 @@ builder.Services.AddSingleton<IVideoEncoderFactory, MediaFoundationVideoFactory>
 builder.Services.AddSingleton<IAudioSourceFactory, WasapiLoopbackFactory>();
 builder.Services.AddSingleton<IAudioEncoderFactory, MediaFoundationAacFactory>();
 builder.Services.AddSingleton<LiveViewHost>();
+builder.Services.AddSingleton<IPcFacts, WindowsPcFacts>();
 // Start order matters (hosted services start one after another): page and tray icon first so something is visible
 // right away, then the local server (waits until it answers), then the backend connection.
 builder.Services.AddSingleton<StatusPageServer>();

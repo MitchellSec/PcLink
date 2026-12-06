@@ -163,12 +163,17 @@ public class WsHandler extends TextWebSocketHandler {
                     return;
                 }
                 boolean paused = payload.path("paused").asBoolean();
-                if (registry.setPaused(p.id(), paused)) {
+                boolean pauseChanged = registry.setPaused(p.id(), paused);
+                if (pauseChanged) {
                     audit.record(paused ? AuditEvent.REMOTE_ACCESS_PAUSED : AuditEvent.REMOTE_ACCESS_RESUMED,
                             p.ownerId(), p.id(), null);
+                }
+                DeviceFacts facts = DeviceFacts.parse(payload);
+                boolean lockChanged = registry.setFacts(p.id(), facts);
+                if (pauseChanged || lockChanged) {
                     Instant seen = presence.markSeen(p.id()).orElse(null);
                     notifier.toUser(p.ownerId(), "device.status", null, p.id(),
-                            DeviceService.statusPayload(p.id(), true, seen, paused));
+                            DeviceService.statusPayload(p.id(), true, seen, paused, facts.locked()));
                 }
             }
             case "session.input" -> {

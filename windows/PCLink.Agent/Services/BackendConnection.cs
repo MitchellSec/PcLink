@@ -24,7 +24,8 @@ public sealed class BackendConnection(
     HardwareCollector hardware,
     CommandExecutor commands,
     ILogger<BackendConnection> log,
-    LiveViewHost? live = null) : BackgroundService
+    LiveViewHost? live = null,
+    IPcFacts? facts = null) : BackgroundService
 {
     /// <summary>Sends an envelope while the WebSocket is open (null otherwise). Settable so tests can capture output.</summary>
     internal Func<WsEnvelope, Task>? Sender { get; set; }
@@ -144,12 +145,13 @@ public sealed class BackendConnection(
             try { await ws.SendAsync(bytes, WebSocketMessageType.Text, true, linked.Token).ConfigureAwait(false); }
             finally { sendLock.Release(); }
         };
-        _sentPaused = null;
+        _sentState = null;
         config.Changed += SendStateIfChanged;
         await SendStateAsync().ConfigureAwait(false);
         Task telemetry = TelemetryLoopAsync(ws, sendLock, linked.Token);
         Task linkCodes = LinkCodeLoopAsync(linked.Token);
         Task phones = OwnerSessionsLoopAsync(linked.Token);
+        Task factsLoop = FactsLoopAsync(linked.Token);
         try
         {
             await ReceiveLoopAsync(ws, linked.Token).ConfigureAwait(false);
@@ -164,6 +166,7 @@ public sealed class BackendConnection(
             try { await telemetry.ConfigureAwait(false); } catch (OperationCanceledException) { }
             try { await linkCodes.ConfigureAwait(false); } catch (OperationCanceledException) { }
             try { await phones.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            try { await factsLoop.ConfigureAwait(false); } catch (OperationCanceledException) { }
         }
         return true;
     }
@@ -269,19 +272,59 @@ public sealed class BackendConnection(
     }
 
     /// <summary>Runs a command off the receive loop and reports each step back as <c>command.update</c>.</summary>
-    private bool? _sentPaused;
+    private string? _sentState;
+    private readonly SemaphoreSlim _stateLock = new(1, 1);
+    private bool? _locked;
+    private IReadOnlyList<string>? _addresses;
+    private TailscaleState? _tailscale;
 
-    /// <summary>Tells the server whether remote access is paused (after every connect and on each change).</summary>
+    /// <summary>
+    /// Tells the server whether remote access is paused, whether the PC is locked, its LAN addresses and Tailscale
+    /// (after every connect and on each change; PROTOCOL.md device.state).
+    /// </summary>
     internal async Task SendStateAsync()
     {
-        bool paused = config.Current.RemoteAccessPaused;
-        if (Sender is not { } send || _sentPaused == paused) return;
-        _sentPaused = paused;
-        try { await send(WsEnvelope.Create(WsTypes.DeviceState, new DeviceStatePayload(paused), config.Current.DeviceId)).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        await _stateLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            _sentPaused = null; // resent after the next connect
-            log.LogDebug("Could not send the pause state: {Message}", ex.Message);
+            var payload = new DeviceStatePayload(config.Current.RemoteAccessPaused, _locked, _addresses, _tailscale);
+            string json = System.Text.Json.JsonSerializer.Serialize(payload, PcLinkJson.Options);
+            if (Sender is not { } send || _sentState == json) return;
+            _sentState = json;
+            try { await send(WsEnvelope.Create(WsTypes.DeviceState, payload, config.Current.DeviceId)).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _sentState = null; // resent after the next connect
+                log.LogDebug("Could not send the PC state: {Message}", ex.Message);
+            }
+        }
+        finally { _stateLock.Release(); }
+    }
+
+    /// <summary>Lock screen every 2 s; addresses and Tailscale every 30 s (0.9.9). Sends only what changed.</summary>
+    private async Task FactsLoopAsync(CancellationToken ct)
+    {
+        if (facts is null) return;
+        var slow = TimeSpan.FromSeconds(30);
+        DateTime nextSlow = DateTime.MinValue;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                _locked = facts.Locked();
+                if (DateTime.UtcNow >= nextSlow)
+                {
+                    nextSlow = DateTime.UtcNow + slow;
+                    _addresses = facts.LanAddresses();
+                    _tailscale = await facts.TailscaleAsync(ct).ConfigureAwait(false);
+                }
+                await SendStateAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                log.LogDebug("Could not read the PC state: {Message}", ex.Message);
+            }
+            await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
         }
     }
 

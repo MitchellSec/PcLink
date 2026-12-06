@@ -119,7 +119,18 @@ public class DeviceService {
         return new DeviceDto(d.getId(), d.getName(), d.getHostname(), d.getOsVersion(), d.getManufacturer(),
                 d.getModel(), d.getAgentVersion(), d.getFingerprint(), ws.registry().isDeviceOnline(d.getId()),
                 d.getLastSeenAt(), d.getPairedAt(), permissionsOf(d.getId(), userId), d.isUnattendedAccess(),
-                d.getMacAddressList(), d.getTailscaleIp(), ws.registry().isPaused(d.getId()));
+                d.getMacAddressList(), tailscaleIp(d), ws.registry().isPaused(d.getId()), facts(d).locked(),
+                facts(d).addresses(), facts(d).tailscale());
+    }
+
+    private dev.pclink.backend.ws.DeviceFacts facts(Device d) {
+        return ws.registry().facts(d.getId());
+    }
+
+    /** The live Tailscale address the PC reported (0.9.9), else the stored one. */
+    private String tailscaleIp(Device d) {
+        var ts = facts(d).tailscale();
+        return ts != null && ts.ip() != null ? ts.ip() : d.getTailscaleIp();
     }
 
     public static Map<String, Object> statusPayload(UUID deviceId, boolean online, Instant lastSeenAt) {
@@ -128,11 +139,17 @@ public class DeviceService {
 
     public static Map<String, Object> statusPayload(UUID deviceId, boolean online, Instant lastSeenAt,
                                                     boolean paused) {
+        return statusPayload(deviceId, online, lastSeenAt, paused, false);
+    }
+
+    public static Map<String, Object> statusPayload(UUID deviceId, boolean online, Instant lastSeenAt,
+                                                    boolean paused, boolean locked) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("deviceId", deviceId.toString());
         p.put("online", online);
         p.put("lastSeenAt", lastSeenAt == null ? null : lastSeenAt.toString());
         p.put("paused", online && paused);
+        p.put("locked", online && locked);
         return p;
     }
 

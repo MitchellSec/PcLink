@@ -140,4 +140,46 @@ class MonitoringTest extends CommandTestSupport {
         agentWs2.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
         userWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
     }
+
+    @Test
+    void lockScreenAddressesAndTailscaleReachTheOwner() throws Exception {
+        String user = login("facts-owner@example.com");
+        Paired pc = pair(user);
+        Listener agentL = new Listener();
+        WebSocket agentWs = connect(pc.deviceToken(), agentL);
+        agentL.next("device.permissions");
+        Listener userL = new Listener();
+        WebSocket userWs = connect(user, userL);
+        userL.next("hello");
+        String device = "/devices/" + pc.deviceId();
+        assertThat(call("GET", device, null, user).body().get("locked").asBoolean()).isFalse();
+
+        agentWs.sendText(envelope("device.state", Map.of("paused", false, "locked", true,
+                "addresses", List.of("192.168.0.106", "not-an-ip", "10.0.0.5"),
+                "tailscale", Map.of("state", "RUNNING", "ip", "100.75.29.34", "account", "owner@example.com",
+                        "tailnet", "example.ts.net"))), true).join();
+        JsonNode status = userL.next("device.status").get("payload");
+        assertThat(status.get("locked").asBoolean()).isTrue();
+        JsonNode dto = call("GET", device, null, user).body();
+        assertThat(dto.get("locked").asBoolean()).isTrue();
+        assertThat(dto.get("addresses").toString()).isEqualTo("[\"192.168.0.106\",\"10.0.0.5\"]");
+        assertThat(dto.get("tailscaleIp").asString()).isEqualTo("100.75.29.34");
+        assertThat(dto.get("tailscale").get("state").asString()).isEqualTo("RUNNING");
+        assertThat(dto.get("tailscale").get("account").asString()).isEqualTo("owner@example.com");
+
+        // Unlocked: the owner is told; an unknown Tailscale state is dropped.
+        agentWs.sendText(envelope("device.state", Map.of("paused", false, "locked", false,
+                "tailscale", Map.of("state", "HACKED"))), true).join();
+        assertThat(userL.next("device.status").get("payload").get("locked").asBoolean()).isFalse();
+        dto = call("GET", device, null, user).body();
+        assertThat(dto.get("tailscale").isNull()).isTrue();
+
+        // Offline: nothing of it is shown any more.
+        agentWs.sendText(envelope("device.state", Map.of("paused", false, "locked", true)), true).join();
+        userL.next("device.status");
+        agentWs.sendClose(WebSocket.NORMAL_CLOSURE, "bye").join();
+        userL.next("device.status");
+        assertThat(call("GET", device, null, user).body().get("locked").asBoolean()).isFalse();
+        userWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+    }
 }

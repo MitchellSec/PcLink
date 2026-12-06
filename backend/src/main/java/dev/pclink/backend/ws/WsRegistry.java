@@ -34,6 +34,8 @@ public class WsRegistry {
     private final Map<UUID, Set<String>> telemetrySubscribers = new ConcurrentHashMap<>();
     /** Devices whose person at the PC paused remote access (live connection only; PROTOCOL.md device.state). */
     private final Set<UUID> paused = ConcurrentHashMap.newKeySet();
+    /** Lock state, addresses and Tailscale of each connected PC (live connection only; PROTOCOL.md device.state 0.9.9). */
+    private final Map<UUID, DeviceFacts> facts = new ConcurrentHashMap<>();
     private final Clock clock;
 
     public WsRegistry(Clock clock) {
@@ -53,6 +55,7 @@ public class WsRegistry {
         AuthPrincipal p = principalOf(raw);
         if (p.isDevice()) {
             paused.remove(p.id()); // a new connection starts unpaused until the agent sends device.state
+            facts.remove(p.id());
             WebSocketSession old = devices.put(p.id(), session);
             if (old != null && !old.getId().equals(session.getId())) {
                 byId.remove(old.getId());
@@ -79,6 +82,7 @@ public class WsRegistry {
             boolean current = session != null && devices.remove(p.id(), session);
             if (current) {
                 paused.remove(p.id());
+                facts.remove(p.id());
             }
             return current;
         }
@@ -125,6 +129,18 @@ public class WsRegistry {
     /** @return true when the paused flag changed. */
     public boolean setPaused(UUID deviceId, boolean value) {
         return value ? paused.add(deviceId) : paused.remove(deviceId);
+    }
+
+    /** Stores what the PC said about itself; true when {@code locked} changed. */
+    public boolean setFacts(UUID deviceId, DeviceFacts value) {
+        DeviceFacts old = facts.put(deviceId, value);
+        return (old != null && old.locked()) != value.locked();
+    }
+
+    /** What the connected PC said about itself, or {@link DeviceFacts#NONE} when offline / not said yet. */
+    public DeviceFacts facts(UUID deviceId) {
+        DeviceFacts f = facts.get(deviceId);
+        return f != null && isDeviceOnline(deviceId) ? f : DeviceFacts.NONE;
     }
 
     /** Paused and online (an offline PC is never reported as paused). */

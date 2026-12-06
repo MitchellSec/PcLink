@@ -59,8 +59,13 @@ public static class WsTypes
 public sealed record HelloPayload(int ProtocolVersion, string Principal, DateTimeOffset? ServerTime);
 public sealed record ErrorPayload(string Code, string? Message, string? RefId);
 public sealed record DevicePermissionsPayload(string UserId, List<Permission> Permissions, bool UnattendedAccess);
-/// <summary><c>device.state</c> (0.5.0): whether the person at the PC paused remote access from the tray.</summary>
-public sealed record DeviceStatePayload(bool Paused);
+/// <summary><c>device.state</c> (0.5.0): whether the person at the PC paused remote access from the tray. 0.9.9: lock
+/// screen, LAN addresses and Tailscale (null = not known).</summary>
+public sealed record DeviceStatePayload(bool Paused, bool? Locked = null, IReadOnlyList<string>? Addresses = null,
+    TailscaleState? Tailscale = null);
+
+/// <summary>The PC's Tailscale (0.9.9): RUNNING, STOPPED, NEEDS_LOGIN or NOT_INSTALLED.</summary>
+public sealed record TailscaleState(string State, string? Ip = null, string? Account = null, string? Tailnet = null);
 public sealed record TelemetrySubscriptionPayload(string? DeviceId);
 public sealed record IceServerDto(List<string> Urls, string? Username, string? Credential);
 public sealed record SessionRequestPayload(string SessionId, string? UserId, SessionKind Kind, ConnectionMethod ConnectionMethod,
