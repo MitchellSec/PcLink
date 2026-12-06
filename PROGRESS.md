@@ -124,6 +124,8 @@ _Last updated: 2026-12-05._
   10.4 s played in 10 s with no new underruns, video still ~38 fps, mute removes the track and unmute brings it back.
   Found there: Android only starts a track once its buffer is full, so 0.9.1 starts after 40 ms (API 31+) and keeps the
   buffer (200 ms) under the queue limit. Not tried on a real phone yet.
+  Published: `/dl/android-update.json` = 16 / 0.9.1, APK sha256 `9bb16a54…63b2dae7`, signer `d3132916…b58efc64`;
+  source zip has the sound files. Installer 0.9.1 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.0 "Vídeo 60 fps" (still RELAY: same session, input and quality messages). The phone asks
   `video: ["H264"]`; the PC accepts with `video: "H264"` when it has a hardware encoder and PUTs Annex B access units
   (`/agent/sessions/{id}/video`); the phone long-polls batches (`/sessions/{id}/video`, from the newest key unit when
