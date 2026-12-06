@@ -54,7 +54,7 @@ _Last updated: 2026-12-05._
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 215 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 219 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -113,6 +113,17 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.1 "Som do PC" (RELAY). The phone asks `audio: ["PCM16"]`; the PC accepts with `audio: "PCM16"`
+  when it can capture its default playback device (WASAPI loopback, raw COM; never the microphone) and PUTs ~40 ms
+  chunks of 16-bit PCM (`/agent/sessions/{id}/audio`, at most 2 channels, silence not sent); the server keeps ~1 s and
+  never makes the PC wait; the phone long-polls (`/sessions/{id}/audio`, only the newest ~250 ms when behind) and plays
+  with a low-latency AudioTrack (≤ 250 ms queued, the rest dropped). "Som ligado / Sem som" chip (muted = nothing
+  fetched). The PC notice says the phone also hears the sound. Sound errors never end the picture. Tests: backend
+  `LiveAudioTest`, Windows 219 (sound host fakes, PCM conversion; `PCLINK_HW_TESTS=1` checks real loopback: 3.2 s of a
+  Windows sound at 48 kHz stereo), Android `audioRecordsAreSplitIntoChunks`. Emulator against the dev PC: track active,
+  10.4 s played in 10 s with no new underruns, video still ~38 fps, mute removes the track and unmute brings it back.
+  Found there: Android only starts a track once its buffer is full, so 0.9.1 starts after 40 ms (API 31+) and keeps the
+  buffer (200 ms) under the queue limit. Not tried on a real phone yet.
 * ✅ 2026-12-06 v0.9.0 "Vídeo 60 fps" (still RELAY: same session, input and quality messages). The phone asks
   `video: ["H264"]`; the PC accepts with `video: "H264"` when it has a hardware encoder and PUTs Annex B access units
   (`/agent/sessions/{id}/video`); the phone long-polls batches (`/sessions/{id}/video`, from the newest key unit when
@@ -387,6 +398,8 @@ Backend jar (`dev` profile, H2) on `localhost:18080`; agent console run with `PC
   overwrites `deviceId` in `telemetry.sample`. Clients already tolerate both.
 * 2026-12-05 (v1, additive, 0.5.0): device → server `device.state {paused}`; `DeviceDto.paused`, `device.status.paused`;
   error `DEVICE_PAUSED`; telemetry history/latest documented (5-min snapshots, hours 1..168).
+* 2026-12-06 (v1, additive, 0.9.0 / 0.9.1): live screen `video` / `audio` negotiation, video and audio paths, errors
+  `VIDEO_UNAVAILABLE` / `AUDIO_UNAVAILABLE`.
 
 ## Next actions
 Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests pending) and **0.5.0 — Reliable monitoring**
@@ -407,5 +420,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
     0.8.1 (DXGI capture, ≤ 30 fps): on the real phone, compare with 0.8.0 (the PC needs installer 0.8.1).
 11. ✅ 0.9.0 published (H.264 video, ~60 fps). Real phone: compare fps and latency with 0.8.x on Wi-Fi and Tailscale,
     try Nítida / Rápida, check the picture after rotating and coming back to the app.
-12. Next: 0.9.1 (audio WASAPI → Opus, direct WebRTC path with TURN for other networks).
+12. ✅ 0.9.1 published (PC sound on the phone). Real phone: play a video on the PC, check the sound follows the picture
+    on Wi-Fi and Tailscale, try "Sem som"; the PC needs installer 0.9.1.
+13. Next: 0.9.2 (direct WebRTC path with TURN for other networks, Opus audio).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
