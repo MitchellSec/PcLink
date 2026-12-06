@@ -145,12 +145,17 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 private fun ChoiceRow(label: String, choices: List<Int>, selected: Int, format: (Int) -> String, onSelect: (Int) -> Unit) {
     Spacer(Modifier.height(Spacing.s))
     Text(label, style = PcLinkTheme.typography.label, color = PcLinkTheme.colors.text)
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    // Equal widths, one line each (0.9.8): five choices used to squeeze the last one on narrow phones.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         choices.forEach { v ->
             FilterChip(
                 selected = v == selected,
                 onClick = { onSelect(v) },
-                label = { Text(format(v)) },
+                modifier = Modifier.weight(1f),
+                label = {
+                    Text(format(v), Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
+                },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = PcLinkTheme.colors.primarySoft,
                     selectedLabelColor = PcLinkTheme.colors.text,

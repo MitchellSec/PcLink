@@ -54,7 +54,7 @@ _Last updated: 2026-12-05._
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 244 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 250 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -113,6 +113,15 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.8 "Ajustes". Alert choices (CPU temperature, free disk) now share the row in equal widths, one
+  line each: "95°C" was squeezed on the phone (checked on the emulator at font scale 1.0 and 1.3). Shutdown from the
+  phone: on the dev PC it reached "Desligando" and never finished (1074 from the agent at 04:18:30, the session ended
+  at 04:18:41, Windows kept installing Store apps until 04:21, then hung until power was cut; this PC had two earlier
+  unclean shutdowns PC Link did not start). The agent asked for a full shutdown while Start → Desligar uses fast
+  startup; it now adds SHUTDOWN_HYBRID when HiberbootEnabled = 1 (restart stays full, still no FORCE flags).
+  `ShutdownFlagsTests`; Windows 250 green. Not tested by really shutting the dev PC down from the phone yet.
+  Unlocking a locked PC from the phone was asked for and not built: it needs the Windows password typed on the secure
+  desktop, which the non-negotiable rules exclude (no Secure Desktop bypass).
 * ✅ 2026-12-06 v0.9.7 "Abas". Fix: the app closed when the phone turned to landscape during a live view (0.9.6
   closed the stream's response on the main thread when the picture surface changed: NetworkOnMainThreadException);
   the stream is now always closed on an IO thread. The PC page has a bar at the bottom with five tabs (Resumo, Tela,
@@ -491,5 +500,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 17. ✅ 0.9.6 published (one stream for video and sound, AAC). Real phone: compare smoothness and sound with 0.9.5
     on Wi-Fi and Tailscale; the PC needs installer 0.9.6.
 18. ✅ 0.9.7 published (landscape crash fixed, tabs on the PC page). Real phone: turn it during a live view, try each tab.
-19. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
+19. ✅ 0.9.8 published (alert choices aligned, shutdown like the Start menu). Real phone + PC (installer 0.9.8): shut down
+    from Energia and check the PC really turns off.
+20. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

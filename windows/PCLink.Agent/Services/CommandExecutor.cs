@@ -254,11 +254,29 @@ public sealed partial class WindowsPowerActions : IPowerActions
     public void Shutdown(bool restart, int graceSeconds, string message)
     {
         EnableShutdownPrivilege();
-        // No SHUTDOWN_FORCE_*: apps with unsaved work can still ask the person at the PC.
-        uint flags = (restart ? ShutdownRestart | ShutdownRestartApps : ShutdownPowerOff) | ShutdownGraceOverride;
+        uint flags = ShutdownFlags(restart, FastStartupEnabled());
         uint reason = ShtdnReasonMajorOther | ShtdnReasonMinorOther | ShtdnReasonFlagPlanned;
         uint err = InitiateShutdownW(null, message, (uint)graceSeconds, flags, reason);
         if (err != 0) throw new Win32Exception((int)err);
+    }
+
+    /// <summary>
+    /// Flags for InitiateShutdown. No SHUTDOWN_FORCE_*: apps with unsaved work can still ask the person at the PC.
+    /// A shutdown uses fast startup (SHUTDOWN_HYBRID) when Windows has it on, the same as Start → Shut down (0.9.8):
+    /// the full shutdown used before went through every driver and hung on a PC where the Start menu worked.
+    /// A restart is always a full one, as in Windows.
+    /// </summary>
+    public static uint ShutdownFlags(bool restart, bool fastStartup) =>
+        (restart ? ShutdownRestart | ShutdownRestartApps : ShutdownPowerOff | (fastStartup ? ShutdownHybrid : 0)) | ShutdownGraceOverride;
+
+    private static bool FastStartupEnabled()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power");
+            return key?.GetValue("HiberbootEnabled") is int v && v == 1;
+        }
+        catch (Exception) { return false; }
     }
 
     private static void EnableShutdownPrivilege()
@@ -276,7 +294,7 @@ public sealed partial class WindowsPowerActions : IPowerActions
     }
 
     private const uint ShutdownRestart = 0x00000004, ShutdownPowerOff = 0x00000008, ShutdownGraceOverride = 0x00000020,
-        ShutdownRestartApps = 0x00000080;
+        ShutdownRestartApps = 0x00000080, ShutdownHybrid = 0x00000200;
     private const uint ShtdnReasonMajorOther = 0x00000000, ShtdnReasonMinorOther = 0x00000000, ShtdnReasonFlagPlanned = 0x80000000;
     private const uint TokenAdjustPrivileges = 0x0020, TokenQuery = 0x0008, SePrivilegeEnabled = 0x00000002;
 
