@@ -122,6 +122,8 @@ _Last updated: 2026-12-05._
   `ShutdownFlagsTests`; Windows 250 green. Not tested by really shutting the dev PC down from the phone yet.
   Unlocking a locked PC from the phone was asked for and not built: it needs the Windows password typed on the secure
   desktop, which the non-negotiable rules exclude (no Secure Desktop bypass).
+  Published: update.json 23 / 0.9.8, APK sha256 `ece919e0â¦d39a2e03`, signer `d3132916â¦b58efc64`, source zip current;
+  installer 0.9.8 installed on the dev PC.
 * ✅ 2026-12-06 v0.9.7 "Abas". Fix: the app closed when the phone turned to landscape during a live view (0.9.6
   closed the stream's response on the main thread when the picture surface changed: NetworkOnMainThreadException);
   the stream is now always closed on an IO thread. The PC page has a bar at the bottom with five tabs (Resumo, Tela,
