@@ -119,6 +119,8 @@ _Last updated: 2026-12-05._
   and tailnet, and the server drops them even from 0.9.9 agents (PROTOCOL.md). Test data and PROGRESS no longer carry
   the owner's Tailscale address, LAN address or PC name. Tests: backend `MonitoringTest` (3, account/tailnet null),
   Windows 259 green (`RunningTailscaleGivesIpv4ButNeverTheAccount`), Android unit tests green.
+  Published: update.json 26 / 0.9.11, APK sha256 `1efb4bd4…c85cf381`, signer `d3132916…b58efc64`; installer 0.9.11
+  installed on the dev PC (started by itself, health UP); emulator Perfil shows only "Ligado no PC" and the note.
 * ✅ 2026-12-06 v0.9.10 "VPN na tela inicial". The "VPN do Tailscale" switch is also at the top of the PC list, next to
   "Atualizar" (shown when Tailscale is on the phone; same behaviour as in Perfil, then the list refreshes). Real phone
   (0.9.9): on 4.5G with the Tailscale VPN on, the app reached the PC at its Tailscale address and Perfil said so. Layout checked
