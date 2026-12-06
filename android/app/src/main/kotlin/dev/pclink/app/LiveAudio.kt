@@ -68,7 +68,11 @@ class PcmPlayer {
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 .build()
-                .also { it.play() }
+                .also {
+                    // A track starts once its buffer is full by default; start after ~40 ms instead (API 31+).
+                    if (android.os.Build.VERSION.SDK_INT >= 31) it.setStartThresholdInFrames(rate * START_MS / 1000)
+                    it.play()
+                }
         }.getOrNull()
         this.rate = rate
         this.channels = channels
@@ -82,6 +86,8 @@ class PcmPlayer {
 
     companion object {
         const val MAX_QUEUE_MS = 250
-        const val BUFFER_MS = 500
+        /** Less than [MAX_QUEUE_MS]: older phones only start a track once its buffer is full. */
+        const val BUFFER_MS = 200
+        const val START_MS = 40
     }
 }
