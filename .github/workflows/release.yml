@@ -1,7 +1,8 @@
 name: Release
+# Releases are cut locally (scripts/release-bundle.ps1): the Android signing key never leaves the owner's PC.
+# This workflow only runs by hand, to check that a tag builds and tests on clean machines.
 on:
-  push:
-    tags: ["v*.*.*"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
