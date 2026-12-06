@@ -64,7 +64,7 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
         }
         Headline(null, stringResource(R.string.profile_title), stringResource(R.string.profile_body), topSpace = false)
 
-        PcCard {
+        PcCard(Modifier.fillMaxWidth()) {
             Overline(stringResource(R.string.profile_phone))
             Spacer(Modifier.height(Spacing.xs))
             s.server?.let { Text(stringResource(R.string.profile_server, it), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text) }
@@ -108,7 +108,8 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
                 Spacer(Modifier.height(Spacing.s))
                 PcButton(stringResource(R.string.ts_open), { TailscaleApp.open(context) }, Modifier.fillMaxWidth(), style = PcButtonStyle.OUTLINED)
             }
-            when (s.viaTailscale) {
+            // Only with Tailscale on this phone: an emulator reaches the PC through the PC's own Tailscale.
+            if (installed) when (s.viaTailscale) {
                 true -> Notice(stringResource(R.string.ts_reach_ok))
                 false -> if (!s.checking) Notice(stringResource(R.string.ts_reach_fail), error = true)
                 null -> Unit

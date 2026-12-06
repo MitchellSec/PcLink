@@ -68,6 +68,10 @@ Type: files; Name: "{userstartup}\PC Link.lnk"
 Type: files; Name: "{app}\PCLink.ps1"
 
 [Run]
+; 0.9.9: PC Link runs right after installing, silent installs (updates) included, without waiting for the next sign-in.
+; It is the same visible app (tray icon), started in the background; uninstalling stops it.
+Filename: "{app}\Agent\PCLink.Agent.exe"; Parameters: "--background"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser
+; Interactive install: the last page offers to open the PC Link page (the running PC Link shows it).
 Filename: "{app}\Agent\PCLink.Agent.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,PC Link}"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]

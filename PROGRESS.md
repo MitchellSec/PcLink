@@ -113,6 +113,21 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.9 "Perfil e Tailscale". The PC reports more in `device.state` (additive, PROTOCOL.md): lock
+  screen (WTS session flags), its LAN IPv4 addresses and its Tailscale (`tailscale status --json`: state, IP, account,
+  tailnet); the server keeps them per live connection and shows them in `DeviceDto` (`locked`, `addresses`,
+  `tailscale`) and `device.status.locked`. Phone: the Tela tab says when the PC is on the lock screen (unlock stays at
+  the PC); "Atualizar" drops old connections, restarts realtime now and, when the saved address does not answer,
+  tries the PC's Tailscale and LAN addresses and switches to the one that answers (also on every network change);
+  new Perfil screen (server, version, the PC's Tailscale state and account, install/open Tailscale on the phone, a
+  "VPN do Tailscale" switch that asks the Tailscale app through its CONNECT_VPN/DISCONNECT_VPN broadcasts and opens it
+  when they are not taken, a reach check of the PC's Tailscale address, Sair). Installer: PC Link starts right after
+  installing (silent updates too), still the visible tray app, plus the HKCU Run value at sign-in.
+  Tests: backend `MonitoringTest.lockScreenAddressesAndTailscaleReachTheOwner`, Windows `PcFactsTests` (259 green),
+  Android `ServerCandidatesTest` (75 green). Checked: silent install of installer 0.9.9 started the agent with no
+  manual start (health UP); emulator Perfil showed the dev PC as "Ligado · 100.75.29.34" with its account; Atualizar
+  works with no crash. Not checked: a real network change, the lock notice on a real lock, the VPN switch (no Tailscale
+  on the emulator).
 * ✅ 2026-12-06 v0.9.8 "Ajustes". Alert choices (CPU temperature, free disk) now share the row in equal widths, one
   line each: "95°C" was squeezed on the phone (checked on the emulator at font scale 1.0 and 1.3). Shutdown from the
   phone: on the dev PC it reached "Desligando" and never finished (1074 from the agent at 04:18:30, the session ended
@@ -504,5 +519,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 18. ✅ 0.9.7 published (landscape crash fixed, tabs on the PC page). Real phone: turn it during a live view, try each tab.
 19. ✅ 0.9.8 published (alert choices aligned, shutdown like the Start menu). Real phone + PC (installer 0.9.8): shut down
     from Energia and check the PC really turns off.
-20. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
+20. ✅ 0.9.9 (Perfil, Tailscale, Atualizar, PC bloqueado, start after install). Real phone + PC (installer 0.9.9): Perfil,
+    VPN switch, leave home Wi-Fi with Tailscale on and tap Atualizar, lock the PC and open Tela.
+21. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
