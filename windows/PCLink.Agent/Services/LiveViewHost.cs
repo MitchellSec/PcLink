@@ -11,6 +11,7 @@ namespace PCLink.Agent.Services;
 public interface ILiveFrameSink
 {
     Task UploadAsync(string sessionId, CapturedImage frame, CancellationToken ct);
+    Task UploadVideoAsync(string sessionId, EncodedUnit unit, CancellationToken ct);
 }
 
 public sealed class BackendLiveFrameSink(BackendClient backend, DeviceTokenProvider tokens) : ILiveFrameSink
@@ -20,10 +21,16 @@ public sealed class BackendLiveFrameSink(BackendClient backend, DeviceTokenProvi
         string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
         await backend.UploadFrameAsync(token, sessionId, frame.Jpeg, frame.Width, frame.Height, ct).ConfigureAwait(false);
     }
+
+    public async Task UploadVideoAsync(string sessionId, EncodedUnit unit, CancellationToken ct)
+    {
+        string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
+        await backend.UploadVideoAsync(token, sessionId, unit.Data, unit.Key, unit.Width, unit.Height, ct).ConfigureAwait(false);
+    }
 }
 
 /// <summary>
-/// The PC side of the live screen (view 0.6.0, control 0.7.0, adaptive quality 0.8.0): decides on <c>session.request</c>, then captures the chosen
+/// The PC side of the live screen (view 0.6.0, control 0.7.0, adaptive quality 0.8.0, H.264 video 0.9.0): decides on <c>session.request</c>, then captures the chosen
 /// monitor and uploads frames until the session ends. One session at a time. The person at the PC is always told
 /// (a Windows notice when it starts and ends, the tray tooltip and a tray item to stop it while it runs).
 /// </summary>
@@ -39,6 +46,7 @@ public sealed class LiveViewHost : IDisposable
     private readonly IUserNotifier _notifier;
     private readonly IRemoteInput _input;
     private readonly IFrameSourceFactory _sources;
+    private readonly IVideoEncoderFactory _video;
     private readonly HashSet<string> _buttonsDown = [];
     private readonly ILogger<LiveViewHost> _log;
     private readonly object _gate = new();
@@ -48,11 +56,13 @@ public sealed class LiveViewHost : IDisposable
     {
         public Task Loop { get; set; } = Task.CompletedTask;
         public FrameTuner Tuner { get; } = new();
+        public VideoTuner Video { get; } = new();
     }
 
     public LiveViewHost(AgentConfigStore config, IQuickActions quick, ILiveFrameSink sink, IUserNotifier notifier, ILogger<LiveViewHost> log,
-        IRemoteInput? input = null, IFrameSourceFactory? sources = null)
+        IRemoteInput? input = null, IFrameSourceFactory? sources = null, IVideoEncoderFactory? video = null)
     {
+        _video = video ?? new NoVideoEncoderFactory();
         _input = input ?? new WindowsRemoteInput();
         _sources = sources ?? new QuickFrameSourceFactory(quick);
         _config = config;
@@ -84,11 +94,13 @@ public sealed class LiveViewHost : IDisposable
         Stop(null, notify: false); // the server already ended (REPLACED) any previous one
         var run = new Running(req.SessionId, req.UserId, Math.Clamp(req.MonitorIndex ?? 0, 0, 15), new CancellationTokenSource(), send);
         lock (_gate) _current = run;
-        await SendQuietly(send, WsEnvelope.Create(WsTypes.SessionAccept, new SessionDecisionPayload(req.SessionId, null), deviceId)).ConfigureAwait(false);
+        // H.264 when the phone can play it and this PC has a hardware encoder (0.9.0); JPEG frames otherwise.
+        bool video = req.Video?.Contains("H264") == true && _video.Available;
+        await SendQuietly(send, WsEnvelope.Create(WsTypes.SessionAccept, new SessionDecisionPayload(req.SessionId, null, video ? "H264" : null), deviceId)).ConfigureAwait(false);
         _notifier.Notify(Pt ? "Seu celular está vendo a tela" : "Your phone is viewing the screen",
             Pt ? "Ele também pode usar o mouse e o teclado. Para parar, use o ícone do PC Link perto do relógio."
                : "It can also use the mouse and keyboard. To stop it, use the PC Link icon next to the clock.");
-        run.Loop = Task.Run(() => FrameLoopAsync(run, deviceId));
+        run.Loop = Task.Run(() => video ? VideoLoopAsync(run, deviceId) : FrameLoopAsync(run, deviceId));
         Changed?.Invoke();
     }
 
@@ -123,6 +135,7 @@ public sealed class LiveViewHost : IDisposable
         {
             if (_current is null || _current.SessionId != q.SessionId) return false;
             _current.Tuner.Mode = q.Quality;
+            _current.Video.Mode = q.Quality;
             return true;
         }
     }
@@ -256,6 +269,100 @@ public sealed class LiveViewHost : IDisposable
             var left = minInterval - clock.Elapsed;
             if (left > TimeSpan.Zero) await DelayQuietly(left, ct).ConfigureAwait(false);
         }
+        }
+        finally { source?.Dispose(); }
+    }
+
+    /// <summary>
+    /// H.264 (0.9.0): captures and encodes changed frames, at most 60 per second, and uploads each unit; the upload
+    /// returns when the phone keeps up. A size or bitrate change reopens the encoder (it starts with a key unit). When
+    /// the encoder cannot open or fails, the session goes on with JPEG frames (the server tells the phone).
+    /// </summary>
+    private async Task VideoLoopAsync(Running run, string? deviceId)
+    {
+        var ct = run.Cts.Token;
+        int failures = 0, sent = 0;
+        long bytes = 0;
+        var rate = Stopwatch.StartNew();
+        var upload = new Stopwatch();
+        var pace = Stopwatch.StartNew();
+        var minInterval = TimeSpan.FromSeconds(1.0 / VideoTuner.Fps);
+        IVideoSource? source = null;
+        VideoSettings? opened = null;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var want = run.Video.Current;
+                try
+                {
+                    if (source is null || want != opened)
+                    {
+                        source?.Dispose();
+                        source = null;
+                        source = _video.Open(run.Monitor, want);
+                        opened = want;
+                        _log.LogInformation("Live view {Session} sends H.264 with {Encoder}: {Side} px, {Mbps} Mbps, {Fps} fps",
+                            run.SessionId, source.Name, want.MaxSide, want.Bitrate / 1_000_000, want.Fps);
+                    }
+                    var left = minInterval - pace.Elapsed;
+                    if (left > TimeSpan.Zero) await DelayQuietly(left, ct).ConfigureAwait(false);
+                    var unit = source.Next(UnchangedRecheck);
+                    if (unit is null) continue;
+                    pace.Restart();
+                    upload.Restart();
+                    await _sink.UploadVideoAsync(run.SessionId, unit, ct).ConfigureAwait(false);
+                    run.Video.Report(upload.Elapsed);
+                    sent++;
+                    bytes += unit.Data.Length;
+                    if (rate.Elapsed >= TimeSpan.FromSeconds(10))
+                    {
+                        _log.LogInformation("Live view {Session}: {Fps:F1} frames/s sent, {Width}x{Height}, {Mbps:F1} Mbps, mode {Mode}",
+                            run.SessionId, sent / rate.Elapsed.TotalSeconds, unit.Width, unit.Height,
+                            bytes * 8 / rate.Elapsed.TotalSeconds / 1e6, run.Video.Mode);
+                        sent = 0;
+                        bytes = 0;
+                        rate.Restart();
+                    }
+                    failures = 0;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+                catch (BackendException ex) when (ex.Status is HttpStatusCode.Gone or HttpStatusCode.NotFound)
+                {
+                    _log.LogInformation("Live view {Session} is over on the server", run.SessionId);
+                    if (ActiveSessionId == run.SessionId) Stop(null, notify: true);
+                    return;
+                }
+                catch (CommandFailedException ex) when (ex.Code == "SCREEN_UNAVAILABLE")
+                {
+                    await DelayQuietly(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+                }
+                catch (CommandFailedException ex)
+                {
+                    _log.LogInformation("Live view {Session} stopped: {Message}", run.SessionId, ex.Message);
+                    if (ActiveSessionId == run.SessionId) Stop("CAPTURE_FAILED", notify: true);
+                    return;
+                }
+                catch (BackendException ex) when (ex.Status != HttpStatusCode.Conflict)
+                {
+                    if (++failures >= MaxUploadFailures)
+                    {
+                        _log.LogWarning("Live view {Session} stopped after repeated errors: {Message}", run.SessionId, ex.Message);
+                        if (ActiveSessionId == run.SessionId) Stop("UPLOAD_FAILED", notify: true);
+                        return;
+                    }
+                    await DelayQuietly(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // The encoder could not open or broke: carry on with JPEG frames.
+                    _log.LogWarning("Live view {Session}: H.264 unavailable ({Message}), sending JPEG frames", run.SessionId, ex.Message);
+                    source?.Dispose();
+                    source = null;
+                    await FrameLoopAsync(run, deviceId).ConfigureAwait(false);
+                    return;
+                }
+            }
         }
         finally { source?.Dispose(); }
     }

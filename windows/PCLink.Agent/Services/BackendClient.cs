@@ -87,6 +87,19 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
         if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Frame upload failed ({(int)resp.StatusCode}).");
     }
 
+    /// <summary>One H.264 access unit of a live screen session (0.9.0); returns once the server takes it (back-pressure).</summary>
+    public async Task UploadVideoAsync(string deviceToken, string sessionId, byte[] unit, bool key, int width, int height, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, new Uri(ApiBase,
+            $"agent/sessions/{Uri.EscapeDataString(sessionId)}/video?key={(key ? "true" : "false")}&width={width}&height={height}"));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        req.Headers.Authorization = new("Bearer", deviceToken);
+        req.Content = new ByteArrayContent(unit);
+        req.Content.Headers.ContentType = new("application/octet-stream");
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Video upload failed ({(int)resp.StatusCode}).");
+    }
+
     public Task<WsTicketResponse> WsTicketAsync(string deviceToken, CancellationToken ct) =>
         SendAsync<WsTicketResponse>(HttpMethod.Post, "ws/ticket", null, deviceToken, null, ct);
 

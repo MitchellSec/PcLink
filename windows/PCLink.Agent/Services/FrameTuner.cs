@@ -44,3 +44,50 @@ internal sealed class FrameTuner
         if (_slowRun >= 2 && _step > 0) { _step--; _slowRun = 0; }
     }
 }
+
+/// <summary>
+/// Size and bitrate of an H.264 live screen (0.9.0), always up to 60 fps. <c>SHARP</c> and <c>FAST</c> are fixed;
+/// <c>AUTO</c> starts at 1920 px and steps down when the phone cannot keep up (uploads that had to wait for it in a
+/// quarter of a second's frames), back up after 10 s without waiting. Used by the frame loop only, except <see cref="Mode"/>.
+/// </summary>
+internal sealed class VideoTuner
+{
+    public const int Fps = 60;
+    internal static readonly (int Side, int Bitrate)[] Steps = [(1280, 4_000_000), (1600, 7_000_000), (1920, 10_000_000)];
+    /// <summary>An upload that took this long waited for the phone (the server lets 8 units through at once).</summary>
+    internal static readonly TimeSpan Waited = TimeSpan.FromMilliseconds(40);
+    internal const int Window = 60;
+    internal const int CalmFramesToStepUp = 600;
+
+    private volatile string _mode = FrameTuner.Auto;
+    private int _step = Steps.Length - 1, _frames, _waits, _calm;
+
+    public string Mode
+    {
+        get => _mode;
+        set => _mode = value is FrameTuner.Sharp or FrameTuner.Fast ? value : FrameTuner.Auto;
+    }
+
+    public int Step => _step;
+
+    public Commands.VideoSettings Current => _mode switch
+    {
+        FrameTuner.Sharp => new(1920, 16_000_000, Fps),
+        FrameTuner.Fast => new(1280, 5_000_000, Fps),
+        _ => new(Steps[_step].Side, Steps[_step].Bitrate, Fps),
+    };
+
+    /// <summary>One unit's upload took <paramref name="upload"/>.</summary>
+    public void Report(TimeSpan upload)
+    {
+        if (_mode != FrameTuner.Auto) return;
+        _frames++;
+        if (upload >= Waited) _waits++;
+        if (_frames < Window) return;
+        if (_waits * 4 >= _frames && _step > 0) { _step--; _calm = 0; }
+        else if (_waits == 0 && (_calm += _frames) >= CalmFramesToStepUp && _step < Steps.Length - 1) { _step++; _calm = 0; }
+        else if (_waits > 0) _calm = 0;
+        _frames = 0;
+        _waits = 0;
+    }
+}

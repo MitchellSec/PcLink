@@ -65,10 +65,15 @@ internal sealed unsafe class DxgiFrameSource : IFrameSource
         WindowsQuickActions.WithPhysicalPixels(() => { Create(); return 0; });
     }
 
-    private void Create()
+    /// <summary>
+    /// Calls <paramref name="use"/> with the DXGI adapter and output that show monitor <paramref name="monitor"/> (call inside
+    /// <see cref="WindowsQuickActions.WithPhysicalPixels{T}"/>). Throws NotFound without that monitor, NotSupported when
+    /// DXGI does not list it or it is rotated.
+    /// </summary>
+    internal static void FindOutput(int monitor, Action<IDXGIAdapter1, IDXGIOutput, Vortice.RawRect> use)
     {
-        var bounds = WindowsQuickActions.MonitorBounds(_monitor)
-                     ?? throw new CommandFailedException(ErrorCodes.NotFound, $"There is no monitor {_monitor + 1}.");
+        var bounds = WindowsQuickActions.MonitorBounds(monitor)
+                     ?? throw new CommandFailedException(ErrorCodes.NotFound, $"There is no monitor {monitor + 1}.");
         using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
         for (uint a = 0; factory.EnumAdapters1(a, out var adapter).Success; a++)
         {
@@ -83,29 +88,40 @@ internal sealed unsafe class DxgiFrameSource : IFrameSource
                         if (!d.AttachedToDesktop || r.Left != bounds.Left || r.Top != bounds.Top || r.Right != bounds.Right || r.Bottom != bounds.Bottom) continue;
                         if (d.Rotation is not (ModeRotation.Identity or ModeRotation.Unspecified))
                             throw new NotSupportedException("Rotated monitor");
-                        D3D11.D3D11CreateDevice(adapter, DriverType.Unknown, DeviceCreationFlags.BgraSupport, null, out ID3D11Device? device).CheckError();
-                        _device = device!;
-                        using var output1 = output.QueryInterface<IDXGIOutput1>();
-                        try { _dup = output1.DuplicateOutput(_device); }
-                        catch (SharpGen.Runtime.SharpGenException ex) when (ex.ResultCode == Vortice.DXGI.ResultCode.NotCurrentlyAvailable
-                                                                            || ex.ResultCode.Code == unchecked((int)0x80070005))
-                        {
-                            Release();
-                            throw new CommandFailedException("SCREEN_UNAVAILABLE", "The screen cannot be captured right now.");
-                        }
-                        _w = r.Right - r.Left;
-                        _h = r.Bottom - r.Top;
-                        _staging = _device.CreateTexture2D(new Texture2DDescription
-                        {
-                            Width = (uint)_w, Height = (uint)_h, MipLevels = 1, ArraySize = 1, Format = Format.B8G8R8A8_UNorm,
-                            SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Staging, CPUAccessFlags = CpuAccessFlags.Read,
-                        });
+                        use(adapter, output, r);
                         return;
                     }
                 }
             }
         }
         throw new NotSupportedException("No DXGI output for this monitor");
+    }
+
+    private void Create() => FindOutput(_monitor, (adapter, output, r) =>
+    {
+        D3D11.D3D11CreateDevice(adapter, DriverType.Unknown, DeviceCreationFlags.BgraSupport, null, out ID3D11Device? device).CheckError();
+        _device = device!;
+        try { _dup = Duplicate(output, _device); }
+        catch { Release(); throw; }
+        _w = r.Right - r.Left;
+        _h = r.Bottom - r.Top;
+        _staging = _device.CreateTexture2D(new Texture2DDescription
+        {
+            Width = (uint)_w, Height = (uint)_h, MipLevels = 1, ArraySize = 1, Format = Format.B8G8R8A8_UNorm,
+            SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Staging, CPUAccessFlags = CpuAccessFlags.Read,
+        });
+    });
+
+    /// <summary>Desktop Duplication of <paramref name="output"/>; SCREEN_UNAVAILABLE on the secure desktop or when denied.</summary>
+    internal static IDXGIOutputDuplication Duplicate(IDXGIOutput output, ID3D11Device device)
+    {
+        using var output1 = output.QueryInterface<IDXGIOutput1>();
+        try { return output1.DuplicateOutput(device); }
+        catch (SharpGen.Runtime.SharpGenException ex) when (ex.ResultCode == Vortice.DXGI.ResultCode.NotCurrentlyAvailable
+                                                            || ex.ResultCode.Code == unchecked((int)0x80070005))
+        {
+            throw new CommandFailedException("SCREEN_UNAVAILABLE", "The screen cannot be captured right now.");
+        }
     }
 
     public CapturedImage? Next(int maxSide, long quality, TimeSpan wait)

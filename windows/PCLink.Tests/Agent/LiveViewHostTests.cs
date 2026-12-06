@@ -12,12 +12,39 @@ namespace PCLink.Tests.Agent;
 internal sealed class FakeFrameSink : ILiveFrameSink
 {
     public readonly ConcurrentQueue<(string Session, int Width)> Frames = new();
+    public readonly ConcurrentQueue<EncodedUnit> Units = new();
+    public Task UploadVideoAsync(string sessionId, EncodedUnit unit, CancellationToken ct)
+    {
+        if (Throws is not null) throw Throws;
+        Units.Enqueue(unit);
+        return Task.Delay(5, ct);
+    }
     public Exception? Throws;
     public Task UploadAsync(string sessionId, CapturedImage frame, CancellationToken ct)
     {
         if (Throws is not null) throw Throws;
         Frames.Enqueue((sessionId, frame.Width));
         return Task.Delay(10, ct);
+    }
+}
+
+internal sealed class FakeVideo(bool available = true, bool failOpen = false) : IVideoEncoderFactory
+{
+    public readonly ConcurrentQueue<VideoSettings> Opened = new();
+    public bool Available => available;
+    public IVideoSource Open(int monitorIndex, VideoSettings settings)
+    {
+        if (failOpen) throw new NotSupportedException("No hardware H.264 encoder");
+        Opened.Enqueue(settings);
+        return new Source(settings);
+    }
+
+    private sealed class Source(VideoSettings s) : IVideoSource
+    {
+        private int _n;
+        public string Name => "Fake";
+        public EncodedUnit? Next(TimeSpan wait) => new([0, 0, 0, 1, (byte)(_n++ == 0 ? 0x65 : 0x41)], _n == 1, s.MaxSide, s.MaxSide * 9 / 16);
+        public void Dispose() { }
     }
 }
 
@@ -105,6 +132,62 @@ public sealed class LiveViewHostTests : IDisposable
         Assert.Single(_sink.Frames); // captured several times, uploaded once
         _quick.SameFrames = false;
         await Eventually(() => _sink.Frames.Count >= 2);
+    }
+
+    private LiveViewHost VideoHost(FakeVideo video) =>
+        new(_config, _quick, _sink, _notifier, NullLogger<LiveViewHost>.Instance, new FakeRemoteInput(), null, video);
+
+    [Fact]
+    public async Task PhoneThatPlaysH264GetsVideoWhenThePcCanEncodeIt()
+    {
+        var video = new FakeVideo();
+        using var host = VideoHost(video);
+        await host.OnRequestAsync(Request() with { Video = ["H264"] }, _config.Current.DeviceId, Send);
+        Assert.Equal("H264", _sent.Single().PayloadAs<SessionDecisionPayload>()!.Video);
+        await Eventually(() => _sink.Units.Count >= 3);
+        Assert.True(_sink.Units.First().Key); // the stream starts with a key unit
+        Assert.Empty(_sink.Frames);
+        Assert.Equal(new VideoSettings(1920, 10_000_000, 60), video.Opened.First());
+
+        // Quality applies to video too: FAST reopens the encoder smaller.
+        Assert.True(host.OnQuality(new SessionQualityPayload("s1", "FAST")));
+        await Eventually(() => video.Opened.Count >= 2);
+        Assert.Equal(1280, video.Opened.Last().MaxSide);
+        host.OnEnded("s1");
+        await host.CurrentLoop;
+    }
+
+    [Fact]
+    public async Task NoVideoWhenThePhoneDidNotAskOrThePcHasNoEncoder()
+    {
+        using (var host = VideoHost(new FakeVideo()))
+        {
+            await host.OnRequestAsync(Request(), _config.Current.DeviceId, Send);
+            Assert.Null(_sent.Last().PayloadAs<SessionDecisionPayload>()!.Video);
+            await Eventually(() => _sink.Frames.Count >= 1);
+            host.OnEnded("s1");
+            await host.CurrentLoop;
+        }
+        using (var host = VideoHost(new FakeVideo(available: false)))
+        {
+            await host.OnRequestAsync(Request("s2") with { Video = ["H264"] }, _config.Current.DeviceId, Send);
+            Assert.Null(_sent.Last().PayloadAs<SessionDecisionPayload>()!.Video);
+            host.OnEnded("s2");
+            await host.CurrentLoop;
+        }
+        Assert.Empty(_sink.Units);
+    }
+
+    [Fact]
+    public async Task EncoderThatCannotOpenFallsBackToJpegFrames()
+    {
+        using var host = VideoHost(new FakeVideo(failOpen: true));
+        await host.OnRequestAsync(Request() with { Video = ["H264"] }, _config.Current.DeviceId, Send);
+        await Eventually(() => _sink.Frames.Count >= 2); // the server then tells the phone VIDEO_UNAVAILABLE
+        Assert.Empty(_sink.Units);
+        Assert.True(host.Active);
+        host.OnEnded("s1");
+        await host.CurrentLoop;
     }
 
     [Fact]
@@ -336,5 +419,91 @@ public class BoxScalerTests
         fixed (uint* s = src) fixed (uint* d = two) BoxScaler.Scale((byte*)s, 3, 1, 12, (byte*)d, 2, 1, 8);
         Assert.Equal(0x112233u, two[0]);
         Assert.Equal(0x5D6E7Fu, two[1]); // average of the last two (truncated)
+    }
+}
+
+public class VideoTunerTests
+{
+    private static readonly TimeSpan Quick = TimeSpan.FromMilliseconds(5), Waited = TimeSpan.FromMilliseconds(80);
+
+    private static void Frames(VideoTuner t, int count, int waitedEvery)
+    {
+        for (int i = 0; i < count; i++) t.Report(waitedEvery > 0 && i % waitedEvery == 0 ? Waited : Quick);
+    }
+
+    [Fact]
+    public void AutoStepsDownWhenThePhoneLagsAndBackUpWhenCalm()
+    {
+        var t = new VideoTuner();
+        Assert.Equal(1920, t.Current.MaxSide);
+        Assert.Equal(60, t.Current.Fps);
+        Frames(t, VideoTuner.Window, waitedEvery: 10); // 10 % waited: stays
+        Assert.Equal(1920, t.Current.MaxSide);
+        Frames(t, VideoTuner.Window, waitedEvery: 2); // half waited: one step down
+        Assert.Equal(1600, t.Current.MaxSide);
+        Frames(t, VideoTuner.Window * 2, waitedEvery: 1);
+        Assert.Equal(1280, t.Current.MaxSide);
+        Frames(t, VideoTuner.Window, waitedEvery: 1);
+        Assert.Equal(1280, t.Current.MaxSide); // never below the first step
+        Frames(t, VideoTuner.CalmFramesToStepUp - VideoTuner.Window, waitedEvery: 0);
+        Assert.Equal(1280, t.Current.MaxSide);
+        Frames(t, VideoTuner.Window, waitedEvery: 0); // 10 s calm
+        Assert.Equal(1600, t.Current.MaxSide);
+    }
+
+    [Fact]
+    public void SharpAndFastAreFixed()
+    {
+        var t = new VideoTuner { Mode = "SHARP" };
+        Assert.Equal(new PCLink.Agent.Commands.VideoSettings(1920, 16_000_000, 60), t.Current);
+        Frames(t, VideoTuner.Window * 3, waitedEvery: 1);
+        Assert.Equal(1920, t.Current.MaxSide);
+        t.Mode = "FAST";
+        Assert.Equal(1280, t.Current.MaxSide);
+        t.Mode = "nonsense";
+        Assert.Equal("AUTO", t.Mode);
+    }
+}
+
+public class AnnexBTests
+{
+    [Fact]
+    public void KeyUnitsAreThoseWithAnIdrSlice()
+    {
+        Assert.True(AnnexB.HasIdr([0, 0, 0, 1, 0x09, 0x10, 0, 0, 0, 1, 0x67, 1, 2, 0, 0, 1, 0x68, 3, 0, 0, 1, 0x65, 0x88]));
+        Assert.False(AnnexB.HasIdr([0, 0, 0, 1, 0x09, 0x30, 0, 0, 1, 0x41, 0x9A, 0x65]));
+        Assert.False(AnnexB.HasIdr([1, 2, 3]));
+    }
+
+    [Fact]
+    public void SizesAreEvenAndKeepTheAspect()
+    {
+        Assert.Equal((1920, 1080), AnnexB.Fit(1920, 1080, 1920));
+        Assert.Equal((1280, 720), AnnexB.Fit(2560, 1440, 1280));
+        Assert.Equal((1280, 532), AnnexB.Fit(3440, 1431, 1280));
+        Assert.Equal((1366, 768), AnnexB.Fit(1366, 768, 1920)); // never scaled up
+    }
+}
+
+/// <summary>Runs on a real PC only (PCLINK_HW_TESTS=1): the GPU encoder opens, starts with a key unit, closes cleanly.</summary>
+public class HardwareVideoTests
+{
+    [Fact]
+    public void GpuEncoderStartsWithAKeyUnit()
+    {
+        if (Environment.GetEnvironmentVariable("PCLINK_HW_TESTS") != "1") return;
+        var factory = new MediaFoundationVideoFactory();
+        Assert.True(factory.Available);
+        for (int round = 0; round < 2; round++) // twice: a second session must open after the first closed
+        {
+            using var source = factory.Open(0, new VideoSettings(1280, 4_000_000, 60));
+            EncodedUnit? first = null;
+            for (int i = 0; i < 20 && first is null; i++) first = source.Next(TimeSpan.FromMilliseconds(100));
+            Assert.NotNull(first);
+            Assert.True(first!.Key);
+            Assert.Equal(1280, Math.Max(first.Width, first.Height));
+            Assert.Equal(0, first.Width % 2);
+            Console.WriteLine($"{source.Name}: {first.Width}x{first.Height}, key unit {first.Data.Length / 1024} KB");
+        }
     }
 }
