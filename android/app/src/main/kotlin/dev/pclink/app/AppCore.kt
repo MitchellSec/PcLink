@@ -296,8 +296,27 @@ class PcLinkRepository @Inject constructor(
     suspend fun startLiveView(deviceId: String, monitorIndex: Int, video: Boolean = false, audio: Boolean = false): AppResult<RemoteSessionDto> =
         apiCall {
             api.createSession(CreateSessionRequest(deviceId, SessionKind.DESKTOP, ConnectionMethod.RELAY, monitorIndex,
-                video = if (video) listOf("H264") else null, audio = if (audio) listOf("PCM16") else null))
+                video = if (video) listOf("H264") else null, audio = if (audio) listOf("AAC", "PCM16") else null))
         }
+
+    /**
+     * Opens the session's stream (0.9.6). Success(null) when the server has none (404: an older server, which then
+     * gets the polled requests instead). The caller closes the body.
+     */
+    suspend fun openLiveStream(sessionId: String): AppResult<okhttp3.ResponseBody?> = withContext(Dispatchers.IO) {
+        try {
+            val r = api.sessionStream(sessionId)
+            when {
+                r.isSuccessful -> AppResult.Success(r.body())
+                r.code() == 404 -> { r.errorBody()?.close(); AppResult.Success(null) }
+                else -> AppResult.Failure(dev.pclink.core.network.ErrorMapper.fromHttp(r.code(), r.errorBody()?.string()))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.Failure(dev.pclink.core.network.ErrorMapper.fromThrowable(e))
+        }
+    }
 
     /** Waits (up to ~8 s on the server) for sound newer than [after]; Success(null) when nothing played. */
     suspend fun nextAudio(sessionId: String, after: Long): AppResult<AudioBatch?> = withContext(Dispatchers.IO) {

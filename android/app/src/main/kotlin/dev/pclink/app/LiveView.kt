@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -145,44 +146,170 @@ class LiveViewModel @Inject constructor(
             }
             _state.update { it.copy(phase = LivePhase.WAITING) }
             val id = sessionId ?: return@launch
+            // One long stream for video and sound (0.9.6); an older server has none, then the polled requests (0.9.0).
+            if (playStream(id, video)) return@launch
             audioJob = launch(Dispatchers.IO) { playAudio(id) } // cancelled by finish(), so "again" can start at once
             // H.264 first (0.9.0); the PC may answer with JPEG frames (older PC, no encoder) — then poll frames.
             if (video && !playVideo(id)) return@launch
-            _state.update { it.copy(video = false) }
-            val fps = FpsMeter()
-            var after = 0L
-            var failures = 0
-            // Decode on another coroutine so the next frame is already being fetched (0.8.0); if decoding falls behind,
-            // only the newest frame is kept.
-            val frames = kotlinx.coroutines.channels.Channel<LiveFrame>(kotlinx.coroutines.channels.Channel.CONFLATED)
-            launch(Dispatchers.Default) {
-                for (f in frames) {
-                    val bmp = BitmapFactory.decodeByteArray(f.jpeg, 0, f.jpeg.size) ?: continue
-                    val first = _state.value.phase != LivePhase.LIVE
-                    _state.update { it.copy(phase = LivePhase.LIVE, frame = bmp, fps = fps.tick(System.currentTimeMillis())) }
-                    if (first && _state.value.quality != "AUTO") sendQuality(_state.value.quality)
+            pollFrames(id)
+        }
+    }
+
+    /** JPEG frames (0.6.0): the PC has no H.264 encoder, or the phone no decoder. Returns when the session ended. */
+    private suspend fun pollFrames(id: String) = kotlinx.coroutines.coroutineScope {
+        _state.update { it.copy(video = false) }
+        val fps = FpsMeter()
+        var after = 0L
+        var failures = 0
+        // Decode on another coroutine so the next frame is already being fetched (0.8.0); if decoding falls behind,
+        // only the newest frame is kept.
+        val frames = kotlinx.coroutines.channels.Channel<LiveFrame>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        launch(Dispatchers.Default) {
+            for (f in frames) {
+                val bmp = BitmapFactory.decodeByteArray(f.jpeg, 0, f.jpeg.size) ?: continue
+                val first = _state.value.phase != LivePhase.LIVE
+                _state.update { it.copy(phase = LivePhase.LIVE, frame = bmp, fps = fps.tick(System.currentTimeMillis())) }
+                if (first && _state.value.quality != "AUTO") sendQuality(_state.value.quality)
+            }
+        }
+        try { while (isActive) {
+            when (val r = repo.nextFrame(id, after)) {
+                is AppResult.Success -> {
+                    failures = 0
+                    val f = r.value ?: continue
+                    after = f.seq
+                    frames.trySend(f)
+                }
+                is AppResult.Failure -> {
+                    val e = r.error
+                    val transient = e == AppError.Network || e == AppError.Timeout
+                    if (transient && ++failures < 4) {
+                        delay(1_000)
+                        continue
+                    }
+                    sessionId = null
+                    finish(liveEndFor(e))
+                    return@coroutineScope
                 }
             }
-            try { while (isActive) {
-                when (val r = repo.nextFrame(id, after)) {
-                    is AppResult.Success -> {
-                        failures = 0
-                        val f = r.value ?: continue
-                        after = f.seq
-                        frames.trySend(f)
-                    }
+        } } finally { frames.close() } // lets the decoder (a child of this job) finish too
+    }
+
+    /**
+     * Plays the session's stream (0.9.6): H.264 units and sound arrive on one long response as the PC sends them.
+     * False when the server has no stream (older server: the caller polls instead); true once the session ended.
+     * JPEG sessions poll frames beside the stream, which then carries only the sound. A new surface or a decoder
+     * error reconnects, and the server starts again from the newest key unit.
+     */
+    private suspend fun playStream(id: String, video: Boolean): Boolean = kotlinx.coroutines.coroutineScope {
+        val fps = FpsMeter()
+        var player: H264Player? = null
+        var playerSurface: android.view.Surface? = null
+        var framesJob: Job? = null
+        var connected = false
+        var failures = 0
+        val sound = AacPlayer()
+        val pcm = PcmPlayer()
+        val onFrame = {
+            val now = System.currentTimeMillis()
+            val rate = fps.tick(now)
+            val first = _state.value.phase != LivePhase.LIVE
+            if (first || now - lastUi >= 250) {
+                lastUi = now
+                _state.update { it.copy(phase = LivePhase.LIVE, fps = rate) }
+                if (first && _state.value.quality != "AUTO") sendQuality(_state.value.quality)
+            }
+        }
+        try {
+            while (isActive) {
+                val body = when (val r = repo.openLiveStream(id)) {
+                    is AppResult.Success -> r.value ?: if (!connected) return@coroutineScope false else null
                     is AppResult.Failure -> {
                         val e = r.error
-                        val transient = e == AppError.Network || e == AppError.Timeout
-                        if (transient && ++failures < 4) {
-                            delay(1_000)
-                            continue
-                        }
+                        if ((e == AppError.Network || e == AppError.Timeout) && ++failures < 4) { delay(1_000); continue }
                         sessionId = null
-                        return@launch finish(liveEndFor(e))
+                        finish(liveEndFor(e))
+                        return@coroutineScope true
                     }
                 }
-            } } finally { frames.close() } // lets the decoder (a child of this job) finish too
+                if (body == null) { // the session went away between two connections
+                    sessionId = null
+                    finish(LiveEnd.LOST)
+                    return@coroutineScope true
+                }
+                connected = true
+                // A blocking read only stops when its socket closes: close it when this coroutine is cancelled.
+                val closer = launch { try { kotlinx.coroutines.awaitCancellation() } finally { body.close() } }
+                val end: String? = try {
+                    withContext(Dispatchers.IO) {
+                        val input = java.io.DataInputStream(java.io.BufferedInputStream(body.byteStream(), 64 * 1024))
+                        var result: String? = null
+                        read@ while (isActive) {
+                            when (val rec = readStreamRecord(input) ?: break@read) {
+                                is StreamRecord.Hello -> {
+                                    failures = 0
+                                    if (rec.video == null && framesJob == null) {
+                                        // JPEG frames: polled beside the stream; the session ends with them.
+                                        framesJob = this@coroutineScope.launch {
+                                            pollFrames(id)
+                                            if (_state.value.phase == LivePhase.ENDED) this@coroutineScope.cancel()
+                                        }
+                                    }
+                                }
+                                is StreamRecord.Video -> {
+                                    val u = rec.unit
+                                    val s = surface.value
+                                    if (s == null) { player?.release(); player = null; playerSurface = null; continue@read }
+                                    if (s !== playerSurface || decoderBroken) {
+                                        if (!u.key) break@read // reconnect: the server starts at the newest key unit
+                                        player?.release()
+                                        decoderBroken = false
+                                        player = H264Player(s, onFrame) { decoderBroken = true }
+                                        playerSurface = s
+                                    }
+                                    player?.submit(u)
+                                    if (_state.value.videoSize != (u.width to u.height)) _state.update { it.copy(videoSize = u.width to u.height) }
+                                }
+                                is StreamRecord.Audio -> {
+                                    if (!_state.value.audio) _state.update { it.copy(audio = true) }
+                                    if (_state.value.sound) {
+                                        if (rec.aac) sound.play(rec.rate, rec.channels, rec.data)
+                                        else pcm.play(AudioChunk(rec.seq, rec.rate, rec.channels, rec.data))
+                                    }
+                                }
+                                is StreamRecord.End -> { result = rec.reason; break@read }
+                                StreamRecord.KeepAlive, StreamRecord.Unknown -> Unit
+                            }
+                        }
+                        result
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (++failures >= 4) {
+                        sessionId = null
+                        finish(LiveEnd.LOST)
+                        return@coroutineScope true
+                    }
+                    delay(1_000)
+                    null
+                } finally {
+                    closer.cancel()
+                    body.close()
+                }
+                if (end != null) {
+                    sessionId = null
+                    finish(liveEndFor(end))
+                    return@coroutineScope true
+                }
+                if (video && framesJob == null && surface.value == null) surface.first { it != null }
+            }
+            true
+        } finally {
+            framesJob?.cancel()
+            player?.release()
+            sound.release()
+            pcm.release()
         }
     }
 
