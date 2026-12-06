@@ -49,7 +49,8 @@ done. Stages above stay as the long-term map.
 | **Later** | Direct path | WebRTC peer path with TURN, when there is a cloud server. | Same session, input and quality messages. |
 | **0.10.0** | Files+ | ✅ 2026-12-06. SHA-256 check of every chunk, automatic retry of a failed chunk (resume from the same offset), several files sent at once. | Builds on 0.9.4 / 0.9.5. |
 | **0.10.1** | Files++ | ✅ 2026-12-06. Whole folders both ways, clipboard pictures both ways (as files in Downloads\PC Link), 4 MiB chunks. Data channel waits for the direct path. | Rest of the old 0.10.0 list. |
-| ~~0.11.0~~ | Gamer mode | Cancelled by the user on 2026-12-06 (not planned). | — |
+| ~~—~~ | Gamer mode | Cancelled by the user on 2026-12-06 (not planned). | — |
+| **0.11.0** | Phone on the PC | ✅ 2026-12-06. The phone shows its own screen in a new "Celular" tab of the PC Link page, view only, after Android's consent, with a visible notice and Stop on both sides. | Asked by the user. |
 | **1.0.0** | Release | STRIDE review + fixes, Testcontainers / perf tests, CI green on GitHub (needs the `workflow` scope), signed installer, AAB, website docs. | Hardening before calling it done. |
 
 Not planned yet: Wake-on-LAN (needs an always-on server; the personal server is off with the PC), FCM push
