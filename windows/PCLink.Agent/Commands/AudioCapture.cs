@@ -26,6 +26,29 @@ public sealed class NoAudioSourceFactory : IAudioSourceFactory
 /// <summary>Converts the mix format to s16 and keeps at most two channels (center mixed into both when there are more).</summary>
 internal static class PcmConvert
 {
+    /// <summary>
+    /// The chunk at a rate the AAC encoder takes (44.1 / 48 kHz): unchanged, or averaged down by a whole factor
+    /// (96 kHz → 48 kHz, 88.2 kHz → 44.1 kHz, …); null when no whole factor fits.
+    /// </summary>
+    public static AudioChunk? ForAac(AudioChunk c)
+    {
+        if (c.Rate is 44100 or 48000) return c;
+        int factor = c.Rate % 48000 == 0 ? c.Rate / 48000 : c.Rate % 44100 == 0 ? c.Rate / 44100 : 0;
+        if (factor < 2) return null;
+        var src = MemoryMarshal.Cast<byte, short>(c.Pcm.AsSpan());
+        int frames = src.Length / c.Channels / factor;
+        var result = new byte[frames * c.Channels * 2];
+        var dst = MemoryMarshal.Cast<byte, short>(result.AsSpan());
+        for (int f = 0; f < frames; f++)
+            for (int ch = 0; ch < c.Channels; ch++)
+            {
+                int sum = 0;
+                for (int k = 0; k < factor; k++) sum += src[(f * factor + k) * c.Channels + ch];
+                dst[f * c.Channels + ch] = (short)(sum / factor);
+            }
+        return new AudioChunk(result, c.Rate / factor, c.Channels);
+    }
+
     public static byte[] ToS16(ReadOnlySpan<byte> data, int frames, int channels, bool isFloat, int bits, out int outChannels)
     {
         outChannels = Math.Min(channels, 2);

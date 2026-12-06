@@ -134,10 +134,11 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
         if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Video upload failed ({(int)resp.StatusCode}).");
     }
 
-    public async Task UploadAudioAsync(string deviceToken, string sessionId, byte[] pcm, int rate, int channels, CancellationToken ct)
+    public async Task UploadAudioAsync(string deviceToken, string sessionId, byte[] pcm, int rate, int channels, CancellationToken ct,
+        string codec = "PCM16")
     {
         using var req = new HttpRequestMessage(HttpMethod.Put, new Uri(ApiBase,
-            $"agent/sessions/{Uri.EscapeDataString(sessionId)}/audio?rate={rate}&channels={channels}"));
+            $"agent/sessions/{Uri.EscapeDataString(sessionId)}/audio?rate={rate}&channels={channels}" + (codec == "PCM16" ? "" : $"&codec={codec}")));
         req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
         req.Headers.Authorization = new("Bearer", deviceToken);
         req.Content = new ByteArrayContent(pcm);

@@ -13,6 +13,8 @@ public interface ILiveFrameSink
     Task UploadAsync(string sessionId, CapturedImage frame, CancellationToken ct);
     Task UploadVideoAsync(string sessionId, EncodedUnit unit, CancellationToken ct);
     Task UploadAudioAsync(string sessionId, AudioChunk chunk, CancellationToken ct);
+    /// <summary>AAC (0.9.6): whole ADTS frames.</summary>
+    Task UploadAacAsync(string sessionId, byte[] adts, int rate, int channels, CancellationToken ct);
 }
 
 public sealed class BackendLiveFrameSink(BackendClient backend, DeviceTokenProvider tokens) : ILiveFrameSink
@@ -33,6 +35,12 @@ public sealed class BackendLiveFrameSink(BackendClient backend, DeviceTokenProvi
     {
         string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
         await backend.UploadAudioAsync(token, sessionId, chunk.Pcm, chunk.Rate, chunk.Channels, ct).ConfigureAwait(false);
+    }
+
+    public async Task UploadAacAsync(string sessionId, byte[] adts, int rate, int channels, CancellationToken ct)
+    {
+        string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
+        await backend.UploadAudioAsync(token, sessionId, adts, rate, channels, ct, "AAC").ConfigureAwait(false);
     }
 }
 
@@ -57,6 +65,7 @@ public sealed class LiveViewHost : IDisposable
     private readonly IFrameSourceFactory _sources;
     private readonly IVideoEncoderFactory _video;
     private readonly IAudioSourceFactory _audio;
+    private readonly IAudioEncoderFactory _aac;
     private readonly HashSet<string> _buttonsDown = [];
     private readonly ILogger<LiveViewHost> _log;
     private readonly object _gate = new();
@@ -71,8 +80,10 @@ public sealed class LiveViewHost : IDisposable
     }
 
     public LiveViewHost(AgentConfigStore config, IQuickActions quick, ILiveFrameSink sink, IUserNotifier notifier, ILogger<LiveViewHost> log,
-        IRemoteInput? input = null, IFrameSourceFactory? sources = null, IVideoEncoderFactory? video = null, IAudioSourceFactory? audio = null)
+        IRemoteInput? input = null, IFrameSourceFactory? sources = null, IVideoEncoderFactory? video = null, IAudioSourceFactory? audio = null,
+        IAudioEncoderFactory? aac = null)
     {
+        _aac = aac ?? new NoAudioEncoderFactory();
         _audio = audio ?? new NoAudioSourceFactory();
         _video = video ?? new NoVideoEncoderFactory();
         _input = input ?? new WindowsRemoteInput();
@@ -110,9 +121,13 @@ public sealed class LiveViewHost : IDisposable
         // H.264 when the phone can play it and this PC has a hardware encoder (0.9.0); JPEG frames otherwise.
         bool video = req.Video?.Contains("H264") == true && _video.Available;
         // The PC's sound too when the phone can play it and the default playback device can be captured (0.9.1).
-        bool audio = req.Audio?.Contains("PCM16") == true && _audio.Available;
+        // Compressed (AAC, 0.9.6) when the phone can play it and Windows has the encoder, else PCM.
+        string? audioCodec = !_audio.Available ? null
+            : req.Audio?.Contains("AAC") == true && _aac.Available ? "AAC"
+            : req.Audio?.Contains("PCM16") == true ? "PCM16" : null;
+        bool audio = audioCodec is not null;
         await SendQuietly(send, WsEnvelope.Create(WsTypes.SessionAccept,
-            new SessionDecisionPayload(req.SessionId, null, video ? "H264" : null, audio ? "PCM16" : null), deviceId)).ConfigureAwait(false);
+            new SessionDecisionPayload(req.SessionId, null, video ? "H264" : null, audioCodec), deviceId)).ConfigureAwait(false);
         _notifier.Notify(Pt ? "Seu celular está vendo a tela" : "Your phone is viewing the screen",
             audio
                 ? (Pt ? "Ele também ouve o som do PC e pode usar o mouse e o teclado. Para parar, use o ícone do PC Link perto do relógio."
@@ -120,7 +135,7 @@ public sealed class LiveViewHost : IDisposable
                 : (Pt ? "Ele também pode usar o mouse e o teclado. Para parar, use o ícone do PC Link perto do relógio."
                       : "It can also use the mouse and keyboard. To stop it, use the PC Link icon next to the clock."));
         run.Loop = Task.Run(() => video ? VideoLoopAsync(run, deviceId) : FrameLoopAsync(run, deviceId));
-        if (audio) run.Audio = Task.Run(() => AudioLoopAsync(run));
+        if (audio) run.Audio = Task.Run(() => AudioLoopAsync(run, audioCodec == "AAC"));
         Changed?.Invoke();
     }
 
@@ -413,11 +428,13 @@ public sealed class LiveViewHost : IDisposable
     /// Sends the PC's sound in ~40 ms chunks while the session runs (0.9.1). Sound problems never end the session:
     /// the picture goes on without it.
     /// </summary>
-    private async Task AudioLoopAsync(Running run)
+    private async Task AudioLoopAsync(Running run, bool aac = false)
     {
         var ct = run.Cts.Token;
         int failures = 0;
         IAudioSource? source = null;
+        IAudioEncoder? encoder = null;
+        (int Rate, int Channels) encoderFormat = default;
         try
         {
             source = _audio.Open();
@@ -426,9 +443,24 @@ public sealed class LiveViewHost : IDisposable
             {
                 var chunk = source.Next(AudioChunkTime);
                 if (chunk is null) continue; // nothing plays
+                byte[]? adts = null;
+                if (aac)
+                {
+                    var fit = PcmConvert.ForAac(chunk);
+                    if (fit is null) { _log.LogWarning("Live view {Session}: no AAC for {Rate} Hz", run.SessionId, chunk.Rate); return; }
+                    if (encoder is null || encoderFormat != (fit.Rate, fit.Channels))
+                    {
+                        encoder?.Dispose();
+                        encoder = _aac.Open(fit.Rate, fit.Channels);
+                        encoderFormat = (fit.Rate, fit.Channels);
+                    }
+                    adts = encoder.Encode(fit);
+                    if (adts.Length == 0) continue; // the encoder is still filling its first frame
+                }
                 try
                 {
-                    await _sink.UploadAudioAsync(run.SessionId, chunk, ct).ConfigureAwait(false);
+                    if (adts is not null) await _sink.UploadAacAsync(run.SessionId, adts, encoderFormat.Rate, encoderFormat.Channels, ct).ConfigureAwait(false);
+                    else await _sink.UploadAudioAsync(run.SessionId, chunk, ct).ConfigureAwait(false);
                     failures = 0;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
@@ -450,7 +482,7 @@ public sealed class LiveViewHost : IDisposable
         {
             _log.LogWarning("Live view {Session}: sound unavailable ({Message})", run.SessionId, ex.Message);
         }
-        finally { source?.Dispose(); }
+        finally { source?.Dispose(); encoder?.Dispose(); }
     }
 
     private static async Task DelayQuietly(

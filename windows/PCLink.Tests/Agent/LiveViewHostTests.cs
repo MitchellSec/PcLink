@@ -15,6 +15,13 @@ internal sealed class FakeFrameSink : ILiveFrameSink
     public readonly ConcurrentQueue<EncodedUnit> Units = new();
     public readonly ConcurrentQueue<AudioChunk> Chunks = new();
     public Exception? AudioThrows;
+    public readonly ConcurrentQueue<(byte[] Adts, int Rate, int Channels)> Aac = new();
+    public Task UploadAacAsync(string sessionId, byte[] adts, int rate, int channels, CancellationToken ct)
+    {
+        if (AudioThrows is not null) throw AudioThrows;
+        Aac.Enqueue((adts, rate, channels));
+        return Task.Delay(5, ct);
+    }
     public Task UploadAudioAsync(string sessionId, AudioChunk chunk, CancellationToken ct)
     {
         if (AudioThrows is not null) throw AudioThrows;
@@ -188,8 +195,53 @@ public sealed class LiveViewHostTests : IDisposable
         await host.CurrentLoop;
     }
 
-    private LiveViewHost AudioHost(FakeAudio audio) =>
-        new(_config, _quick, _sink, _notifier, NullLogger<LiveViewHost>.Instance, new FakeRemoteInput(), null, new FakeVideo(), audio);
+    private LiveViewHost AudioHost(FakeAudio audio, IAudioEncoderFactory? aac = null) =>
+        new(_config, _quick, _sink, _notifier, NullLogger<LiveViewHost>.Instance, new FakeRemoteInput(), null, new FakeVideo(), audio, aac);
+
+    private sealed class FakeAac(bool available = true) : IAudioEncoderFactory
+    {
+        public bool Available => available;
+        public IAudioEncoder Open(int rate, int channels) => new Enc();
+        private sealed class Enc : IAudioEncoder
+        {
+            public byte[] Encode(AudioChunk pcm) => [0xFF, 0xF1, 0x50, 0x80, 0x01, 0x3F, 0xFC, 1, 2];
+            public void Dispose() { }
+        }
+    }
+
+    [Fact]
+    public async Task APhoneThatPlaysAacGetsCompressedSound_ElsePcm()
+    {
+        using (var host = AudioHost(new FakeAudio(), new FakeAac()))
+        {
+            await host.OnRequestAsync(Request() with { Audio = ["AAC", "PCM16"] }, _config.Current.DeviceId, Send);
+            Assert.Equal("AAC", _sent.Last().PayloadAs<SessionDecisionPayload>()!.Audio);
+            await Eventually(() => _sink.Aac.Count >= 2);
+            Assert.Empty(_sink.Chunks);
+            Assert.All(_sink.Aac, a => Assert.Equal((48000, 2), (a.Rate, a.Channels)));
+            host.OnEnded("s1");
+            await host.CurrentAudio;
+        }
+        using (var host = AudioHost(new FakeAudio(), new FakeAac(available: false)))
+        {
+            await host.OnRequestAsync(Request("s2") with { Audio = ["AAC", "PCM16"] }, _config.Current.DeviceId, Send);
+            Assert.Equal("PCM16", _sent.Last().PayloadAs<SessionDecisionPayload>()!.Audio);
+            host.OnEnded("s2");
+            await host.CurrentAudio;
+        }
+    }
+
+    [Fact]
+    public void HighRatesAreHalvedForAac()
+    {
+        var pcm = new byte[8 * 4]; // 8 stereo frames at 96 kHz
+        for (int i = 0; i < 16; i++) BitConverter.TryWriteBytes(pcm.AsSpan(i * 2), (short)(i % 2 == 0 ? 100 : 300));
+        var fit = PcmConvert.ForAac(new AudioChunk(pcm, 96000, 2))!;
+        Assert.Equal((48000, 2, 16), (fit.Rate, fit.Channels, fit.Pcm.Length));
+        Assert.Equal(100, BitConverter.ToInt16(fit.Pcm, 0));
+        Assert.Equal(300, BitConverter.ToInt16(fit.Pcm, 2));
+        Assert.Null(PcmConvert.ForAac(new AudioChunk(pcm, 32000, 2)));
+    }
 
     [Fact]
     public async Task PhoneThatPlaysSoundHearsThePcAndThePersonAtThePcIsTold()
