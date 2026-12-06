@@ -85,6 +85,10 @@ interface PcLinkApi {
     @retrofit2.http.Streaming @GET("sessions/{id}/stream") fun sessionStream(@Path("id") id: String): retrofit2.Call<okhttp3.ResponseBody>
     @GET("sessions/{id}/audio") suspend fun sessionAudio(@Path("id") id: String, @Query("after") after: Long): Response<okhttp3.ResponseBody>
     @GET("turn/credentials") suspend fun turnCredentials(): Response<TurnCredentialsDto>
+    // Phone screen on the PC (0.11.0)
+    @POST("devices/{id}/phone-screen") suspend fun startPhoneScreen(@Path("id") id: String, @Body body: dev.pclink.core.model.PhoneScreenStartRequest): Response<dev.pclink.core.model.PhoneScreenStarted>
+    @PUT("devices/{id}/phone-screen/{sid}/frame") suspend fun putPhoneFrame(@Path("id") id: String, @Path("sid") sessionId: String, @Query("width") width: Int, @Query("height") height: Int, @Body body: okhttp3.RequestBody): Response<Unit>
+    @DELETE("devices/{id}/phone-screen/{sid}") suspend fun stopPhoneScreen(@Path("id") id: String, @Path("sid") sessionId: String): Response<Unit>
 
     // Commands
     @POST("devices/{id}/commands") suspend fun createCommand(@Path("id") deviceId: String, @Body body: CreateCommandRequest): Response<CommandDto>

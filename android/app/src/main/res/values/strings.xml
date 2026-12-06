@@ -320,4 +320,19 @@
     <string name="quick_clip_image_saved">Picture saved in the phone\'s gallery (Pictures/PC Link) and copied on this phone.</string>
     <string name="quick_clip_image_none">The PC has no picture copied.</string>
     <string name="quick_clip_image_needs_files">Pictures also need the Files permission: open Files on this PC\'s page and allow it.</string>
+    <!-- Phone screen on the PC (0.11.0) -->
+    <string name="phone_share_title">Phone on the PC</string>
+    <string name="phone_share_body">Show this phone\'s screen on the PC, in the Phone tab of the PC Link page. The PC only sees it; it cannot control the phone. Android asks first, and a notice stays on while it shares.</string>
+    <string name="phone_share_on">This phone\'s screen is showing on the PC now.</string>
+    <string name="phone_share_start">Show phone on PC</string>
+    <string name="phone_share_stop">Stop</string>
+    <string name="phone_share_elsewhere">This phone is already showing its screen on another PC.</string>
+    <string name="phone_share_channel">Phone screen on the PC</string>
+    <string name="phone_share_notice_title">Showing the screen on the PC</string>
+    <string name="phone_share_notice_body">%1$s can see this phone\'s screen.</string>
+    <string name="phone_share_err_offline">The PC is offline.</string>
+    <string name="phone_share_err_paused">Remote access is paused on the PC.</string>
+    <string name="phone_share_err_ended">The PC stopped showing the phone.</string>
+    <string name="phone_share_err_network">The connection dropped. Try again.</string>
+    <string name="phone_share_err_failed">Could not show the phone on the PC.</string>
 </resources>

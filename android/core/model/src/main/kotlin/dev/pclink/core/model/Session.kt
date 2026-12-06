@@ -41,3 +41,10 @@ data class IceServerDto(val urls: List<String>, val username: String? = null, va
 
 @Serializable
 data class TurnCredentialsDto(val iceServers: List<IceServerDto>, val ttlSeconds: Long = 0)
+
+/** Phone screen on the PC (0.11.0): the phone shows its own screen on one of its PCs, view only. */
+@Serializable
+data class PhoneScreenStartRequest(val phoneName: String)
+
+@Serializable
+data class PhoneScreenStarted(val sessionId: String)

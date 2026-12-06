@@ -346,6 +346,21 @@ class PcLinkRepository @Inject constructor(
         api.putFileChunk(deviceId, chunkId, bytes.toRequestBody("application/octet-stream".toMediaType()))
     }
 
+    // ---------- phone screen on the PC (0.11.0) ----------
+
+    suspend fun startPhoneScreen(deviceId: String, phoneName: String): AppResult<String> =
+        when (val r = apiCall { api.startPhoneScreen(deviceId, dev.pclink.core.model.PhoneScreenStartRequest(phoneName)) }) {
+            is AppResult.Success -> AppResult.Success(r.value.sessionId)
+            is AppResult.Failure -> r
+        }
+
+    /** Returns once the PC took the previous frame (one in flight). */
+    suspend fun putPhoneFrame(deviceId: String, sessionId: String, width: Int, height: Int, jpeg: ByteArray): AppResult<Unit> = apiCall {
+        api.putPhoneFrame(deviceId, sessionId, width, height, jpeg.toRequestBody("image/jpeg".toMediaType()))
+    }
+
+    suspend fun stopPhoneScreen(deviceId: String, sessionId: String): AppResult<Unit> = apiCall { api.stopPhoneScreen(deviceId, sessionId) }
+
     // ---------- live screen view (0.6.0) ----------
 
     /** [video]: ask the PC for H.264 (0.9.0); it may still answer with JPEG frames. [audio]: ask for its sound (0.9.1). */

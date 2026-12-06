@@ -321,4 +321,19 @@
     <string name="quick_clip_image_saved">Imagem salva na galeria do celular (Imagens/PC Link) e copiada neste celular.</string>
     <string name="quick_clip_image_none">O PC não tem nenhuma imagem copiada.</string>
     <string name="quick_clip_image_needs_files">Imagens também precisam da permissão de Arquivos: abra Arquivos na página deste PC e permita.</string>
+    <!-- Tela do celular no PC (0.11.0) -->
+    <string name="phone_share_title">Celular no PC</string>
+    <string name="phone_share_body">Mostre a tela deste celular no PC, na aba Celular da página do PC Link. O PC só vê, não controla o celular. O Android pergunta antes, e um aviso fica aparecendo enquanto compartilha.</string>
+    <string name="phone_share_on">A tela deste celular está aparecendo no PC agora.</string>
+    <string name="phone_share_start">Mostrar o celular no PC</string>
+    <string name="phone_share_stop">Parar</string>
+    <string name="phone_share_elsewhere">Este celular já está mostrando a tela em outro PC.</string>
+    <string name="phone_share_channel">Tela do celular no PC</string>
+    <string name="phone_share_notice_title">Mostrando a tela no PC</string>
+    <string name="phone_share_notice_body">%1$s está vendo a tela deste celular.</string>
+    <string name="phone_share_err_offline">O PC está offline.</string>
+    <string name="phone_share_err_paused">O acesso remoto está pausado no PC.</string>
+    <string name="phone_share_err_ended">O PC parou de mostrar o celular.</string>
+    <string name="phone_share_err_network">A conexão caiu. Tente de novo.</string>
+    <string name="phone_share_err_failed">Não deu para mostrar o celular no PC.</string>
 </resources>

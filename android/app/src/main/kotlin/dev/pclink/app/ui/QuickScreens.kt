@@ -72,6 +72,7 @@ fun QuickControlsSection(part: QuickPart, onProcesses: () -> Unit, onFiles: () -
     val d = s.device ?: return
     if (part == QuickPart.SCREEN) {
         LiveViewCard(d, s, vm, onLiveView)
+        PhoneOnPcCard(d)
         ScreenshotCard(d, s, vm)
         MediaCard(d, s, vm)
         return
@@ -453,5 +454,57 @@ private fun LiveViewCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewMod
             style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
         PcButton(stringResource(R.string.live_disallow), { vm.setAllowed(Permission.REMOTE_CONTROL, false) }, Modifier.fillMaxWidth(),
             style = PcButtonStyle.TEXT)
+    }
+}
+
+/** "Mostrar o celular no PC" (0.11.0): this phone's screen on the PC Link page, view only, after Android's consent. */
+@Composable
+private fun PhoneOnPcCard(d: DeviceDto) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val share by dev.pclink.app.PhoneShare.state.collectAsStateWithLifecycle()
+    val consent = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
+            dev.pclink.app.PhoneScreenService.start(context, result.resultCode, data, d.id, d.name)
+        }
+    }
+    val notifications = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        // With or without the notice in the drawer, Android still shows that the screen is being shared.
+        consent.launch(context.getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
+    }
+    val here = share.deviceId == d.id
+    val elsewhere = share.deviceId != null && !here
+    PcCard {
+        Overline(stringResource(R.string.phone_share_title))
+        Spacer(Modifier.height(Spacing.s))
+        Text(stringResource(if (here) R.string.phone_share_on else R.string.phone_share_body),
+            style = PcLinkTheme.typography.body, color = if (here) PcLinkTheme.colors.text else PcLinkTheme.colors.textMuted)
+        Spacer(Modifier.height(Spacing.s))
+        if (here) {
+            PcButton(stringResource(R.string.phone_share_stop), { dev.pclink.app.PhoneScreenService.stop(context) }, Modifier.fillMaxWidth(),
+                style = PcButtonStyle.OUTLINED, loading = share.starting)
+        } else {
+            PcButton(stringResource(R.string.phone_share_start), {
+                dev.pclink.app.PhoneShare.clearError()
+                if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                        android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    consent.launch(context.getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
+                }
+            }, Modifier.fillMaxWidth(), style = PcButtonStyle.TONAL, enabled = d.online && !d.paused && !elsewhere)
+        }
+        if (elsewhere) Text(stringResource(R.string.phone_share_elsewhere), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        share.error?.takeIf { share.deviceId == null }?.let { e ->
+            Text(stringResource(when (e) {
+                dev.pclink.app.PhoneShareError.PC_OFFLINE -> R.string.phone_share_err_offline
+                dev.pclink.app.PhoneShareError.PC_PAUSED -> R.string.phone_share_err_paused
+                dev.pclink.app.PhoneShareError.PC_ENDED -> R.string.phone_share_err_ended
+                dev.pclink.app.PhoneShareError.NETWORK -> R.string.phone_share_err_network
+                dev.pclink.app.PhoneShareError.FAILED -> R.string.phone_share_err_failed
+            }), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        }
     }
 }
