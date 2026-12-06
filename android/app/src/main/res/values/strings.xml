@@ -220,5 +220,5 @@
     <string name="live_keyboard">Keyboard</string>
     <string name="live_copy">Copy</string>
     <string name="live_paste">Paste</string>
-    <string name="live_control_hint">Tap = click · long press = right click · drag = drag</string>
+    <string name="live_control_hint">Tap = click · hold = right click · drag = drag · two fingers = zoom</string>
 </resources>

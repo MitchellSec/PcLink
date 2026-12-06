@@ -58,4 +58,25 @@ class LiveViewTest {
         // Old frames fall out of the window.
         assertEquals(0.5f, m.tick(3_000), 0.01f)
     }
+
+    @Test
+    fun pinchZoomKeepsThePointUnderTheFingersAndStaysInside() {
+        // Box 1000x500. Pinch 2x around (750, 250): that point keeps showing the same part of the picture.
+        val z = LiveZoom().transform(750f, 250f, 0f, 0f, 2f, 1000f, 500f)
+        assertEquals(2f, z.scale, 0.001f)
+        assertEquals(-250f, z.panX, 0.001f)
+        assertEquals(0f, z.panY, 0.001f)
+        // The touch mapping agrees: (750, 250) still lands three quarters across the picture.
+        val p = touchToScreen(750f, 250f, 1000f, 500f, 1000, 500, z.scale, z.panX, z.panY)!!
+        assertEquals(0.75f, p.first, 0.001f)
+        // Dragging far right is stopped at the picture's left edge (pan ≤ box * (scale - 1) / 2).
+        val dragged = z.transform(500f, 250f, 5000f, 0f, 1f, 1000f, 500f)
+        assertEquals(500f, dragged.panX, 0.001f)
+        // Zooming back out to 1x centres it again, and zoom is limited to 1x–6x.
+        val out = dragged.transform(500f, 250f, 0f, 0f, 0.1f, 1000f, 500f)
+        assertEquals(1f, out.scale, 0.001f)
+        assertEquals(0f, out.panX, 0.001f)
+        assertEquals(0f, out.panY, 0.001f)
+        assertEquals(6f, LiveZoom().transform(0f, 0f, 0f, 0f, 50f, 1000f, 500f).scale, 0.001f)
+    }
 }

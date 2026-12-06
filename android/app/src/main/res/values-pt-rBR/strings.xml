@@ -221,5 +221,5 @@
     <string name="live_keyboard">Teclado</string>
     <string name="live_copy">Copiar</string>
     <string name="live_paste">Colar</string>
-    <string name="live_control_hint">Toque = clique · segurar = botão direito · arrastar = arrastar</string>
+    <string name="live_control_hint">Toque = clique · segurar = botão direito · arrastar = arrastar · dois dedos = zoom</string>
 </resources>

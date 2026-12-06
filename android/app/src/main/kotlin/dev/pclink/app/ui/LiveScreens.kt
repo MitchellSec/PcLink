@@ -1,73 +1,88 @@
 package dev.pclink.app.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import dev.pclink.app.touchToScreen
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pclink.app.LiveEnd
 import dev.pclink.app.LivePhase
+import dev.pclink.app.LiveUiState
 import dev.pclink.app.LiveViewModel
+import dev.pclink.app.LiveZoom
 import dev.pclink.app.R
+import dev.pclink.app.touchToScreen
 import dev.pclink.core.designsystem.component.PcButton
 import dev.pclink.core.designsystem.component.PcButtonStyle
 import dev.pclink.core.designsystem.theme.PcLinkTheme
 import dev.pclink.core.designsystem.theme.Spacing
 import kotlin.math.roundToInt
 
-/** View-only live screen (0.6.0). Leaving the screen or the app ends the session, so the PC stops capturing. */
+/**
+ * Live screen (view since 0.6.0, control since 0.7.0). Portrait: bar on top, picture, keys below. Landscape: the
+ * picture takes the full height and the buttons go to a side rail, so nothing covers it. Two fingers always zoom and
+ * pan; with control on, one finger is the mouse. Leaving the screen or the app ends the session.
+ */
 @Composable
 fun LiveScreen(onBack: () -> Unit, vm: LiveViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
@@ -81,67 +96,75 @@ fun LiveScreen(onBack: () -> Unit, vm: LiveViewModel = hiltViewModel()) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val zoom = rememberTransformableState { z, pan, _ ->
-        scale = (scale * z).coerceIn(1f, 6f)
-        offset = if (scale == 1f) Offset.Zero else offset + pan
-    }
-    var box by remember { mutableStateOf(IntSize.Zero) }
-    var keyboard by remember { mutableStateOf(false) }
+    var keyboard by rememberSaveable { mutableStateOf(false) }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val stop = { vm.stop(); onBack() }
+    val toggleKeyboard = { keyboard = !keyboard }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (landscape) {
+            Row(Modifier.fillMaxSize().safeDrawingPadding()) {
+                LivePicture(s, vm, Modifier.weight(1f).fillMaxHeight())
+                Column(
+                    Modifier.width(132.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = Spacing.xs),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    LiveBadge(s)
+                    TextButton(onClick = stop) { Text(stringResource(R.string.live_stop), color = Color.White) }
+                    ControlToggle(s, vm)
+                    if (s.control && s.phase == LivePhase.LIVE) ControlKeys(vm, toggleKeyboard)
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TextButton(onClick = stop) { Text(stringResource(R.string.live_stop), color = Color.White) }
+                    ControlToggle(s, vm)
+                    LiveBadge(s)
+                }
+                LivePicture(s, vm, Modifier.weight(1f).fillMaxWidth())
+                if (s.control && s.phase == LivePhase.LIVE) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { ControlKeys(vm, toggleKeyboard) }
+                }
+            }
+        }
+        if (keyboard && s.control && s.phase == LivePhase.LIVE) HiddenKeyboard(vm)
+    }
+}
+
+/** The PC picture with its zoom; the start / wait / end states are shown inside the same area. */
+@Composable
+private fun LivePicture(s: LiveUiState, vm: LiveViewModel, modifier: Modifier) {
+    var zoom by remember { mutableStateOf(LiveZoom()) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    val pinch: (Offset, Offset, Float) -> Unit = { c, pan, z ->
+        zoom = zoom.transform(c.x, c.y, pan.x, pan.y, z, box.width.toFloat(), box.height.toFloat())
+    }
+    Box(modifier.onSizeChanged { box = it; zoom = LiveZoom() }) {
         val bmp = s.frame
         if (bmp != null) {
             // Normalized PC coordinates under a touch, given the current zoom and pan.
-            fun at(o: Offset) = touchToScreen(o.x, o.y, box.width.toFloat(), box.height.toFloat(), bmp.width, bmp.height,
-                scale, offset.x, offset.y)
+            val at: (Offset) -> Pair<Float, Float>? = { o ->
+                touchToScreen(o.x, o.y, box.width.toFloat(), box.height.toFloat(), bmp.width, bmp.height, zoom.scale, zoom.panX, zoom.panY)
+            }
             val gestures = if (s.control) {
-                Modifier
-                    .pointerInput("tap") {
-                        detectTapGestures(
-                            onTap = { o -> at(o)?.let { (x, y) -> vm.click(x, y) } },
-                            onDoubleTap = { o -> at(o)?.let { (x, y) -> vm.click(x, y, double = true) } },
-                            onLongPress = { o -> at(o)?.let { (x, y) -> vm.click(x, y, button = "right") } },
-                        )
-                    }
-                    .pointerInput("drag") {
-                        var last: Offset? = null
-                        detectDragGestures(
-                            onDragStart = { o -> at(o)?.let { (x, y) -> vm.move(x, y, force = true); vm.button(true); last = o } },
-                            onDrag = { change, _ -> last = change.position; at(change.position)?.let { (x, y) -> vm.move(x, y) } },
-                            onDragEnd = { last?.let(::at)?.let { (x, y) -> vm.move(x, y, force = true) }; vm.button(false); last = null },
-                            onDragCancel = { vm.button(false); last = null },
-                        )
-                    }
+                Modifier.pointerInput("control") { controlGestures({ at(it) }, vm, pinch) }
             } else {
-                Modifier.transformable(zoom)
+                Modifier
+                    .pointerInput("zoom") { detectTransformGestures { c, pan, z, _ -> pinch(c, pan, z) } }
+                    .pointerInput("reset") { detectTapGestures(onDoubleTap = { zoom = LiveZoom() }) }
             }
             Image(
                 bmp.asImageBitmap(), contentDescription = stringResource(R.string.live_desc), contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().onSizeChanged { box = it }.then(gestures)
-                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+                modifier = Modifier.fillMaxSize().then(gestures)
+                    .graphicsLayer(scaleX = zoom.scale, scaleY = zoom.scale, translationX = zoom.panX, translationY = zoom.panY),
             )
-        }
-        Row(
-            Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = Spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            TextButton(onClick = { vm.stop(); onBack() }) {
-                Text(stringResource(R.string.live_stop), color = Color.White)
-            }
-            if (s.phase == LivePhase.LIVE) {
-                TextButton(onClick = { vm.setControl(!s.control) }) {
-                    Text(stringResource(if (s.control) R.string.live_control_on else R.string.live_control_off), color = Color.White)
-                }
-            }
-            if (s.phase == LivePhase.LIVE) {
-                Text(
-                    stringResource(R.string.live_badge, s.fps.roundToInt()),
-                    style = PcLinkTheme.typography.caption, color = Color.White,
-                    modifier = Modifier.background(Color(0xCCB3261E), RoundedCornerShape(50)).padding(horizontal = Spacing.s, vertical = Spacing.xs),
-                )
-            }
         }
         when (s.phase) {
             LivePhase.STARTING, LivePhase.WAITING -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -158,11 +181,92 @@ fun LiveScreen(onBack: () -> Unit, vm: LiveViewModel = hiltViewModel()) {
                 Spacer(Modifier.height(Spacing.s))
                 PcButton(stringResource(R.string.live_again), vm::start, style = PcButtonStyle.TONAL)
             }
-            LivePhase.LIVE -> if (s.control) {
-                ControlBar(vm, onKeyboard = { keyboard = !keyboard }, modifier = Modifier.align(Alignment.BottomCenter))
+            LivePhase.LIVE -> Unit
+        }
+    }
+}
+
+/**
+ * Control mode touches. One finger: tap = click (two quick taps = double click on the PC), hold = right click,
+ * move = drag with the left button. Two fingers: pinch and pan the picture; nothing is sent to the PC.
+ */
+private suspend fun PointerInputScope.controlGestures(
+    at: (Offset) -> Pair<Float, Float>?,
+    vm: LiveViewModel,
+    pinch: (Offset, Offset, Float) -> Unit,
+) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    val slop = viewConfiguration.touchSlop
+    val longPressAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
+    var multi = false
+    var dragging = false
+    var longPressed = false
+    var last = down.position
+    try {
+        while (true) {
+            val waitingForHold = !multi && !dragging && !longPressed
+            val event = if (waitingForHold) {
+                val left = longPressAt - (currentEvent.changes.firstOrNull()?.uptimeMillis ?: down.uptimeMillis)
+                withTimeoutOrNull(left.coerceAtLeast(1L)) { awaitPointerEvent() }
+            } else {
+                awaitPointerEvent()
+            }
+            if (event == null) { // held still: right click where the finger is
+                longPressed = true
+                at(down.position)?.let { (x, y) -> vm.click(x, y, button = "right") }
+                continue
+            }
+            val pressed = event.changes.filter { it.pressed }
+            if (pressed.isEmpty()) {
+                if (dragging) {
+                    at(last)?.let { (x, y) -> vm.move(x, y, force = true) }
+                    vm.button(false)
+                    dragging = false
+                } else if (!multi && !longPressed) {
+                    at(down.position)?.let { (x, y) -> vm.click(x, y) }
+                }
+                break
+            }
+            if (pressed.size >= 2 && !dragging) {
+                multi = true
+                pinch(event.calculateCentroid(useCurrent = true), event.calculatePan(), event.calculateZoom())
+                event.changes.forEach { it.consume() }
+                continue
+            }
+            if (multi || longPressed) continue // a finger left over from a pinch or a right click does nothing
+            val p = pressed.first().position
+            if (!dragging && (p - down.position).getDistance() > slop) {
+                dragging = true
+                at(down.position)?.let { (x, y) -> vm.move(x, y, force = true) }
+                vm.button(true)
+            }
+            if (dragging) {
+                last = p
+                at(p)?.let { (x, y) -> vm.move(x, y) }
+                pressed.first().consume()
             }
         }
-        if (keyboard && s.control && s.phase == LivePhase.LIVE) HiddenKeyboard(vm)
+    } finally {
+        if (dragging) vm.button(false) // gesture cancelled mid-drag: never leave the PC's button held
+    }
+}
+
+@Composable
+private fun LiveBadge(s: LiveUiState) {
+    if (s.phase != LivePhase.LIVE) return
+    Text(
+        stringResource(R.string.live_badge, s.fps.roundToInt()),
+        style = PcLinkTheme.typography.caption, color = Color.White,
+        modifier = Modifier.background(Color(0xCCB3261E), RoundedCornerShape(50)).padding(horizontal = Spacing.s, vertical = Spacing.xs),
+    )
+}
+
+@Composable
+private fun ControlToggle(s: LiveUiState, vm: LiveViewModel) {
+    if (s.phase != LivePhase.LIVE) return
+    TextButton(onClick = { vm.setControl(!s.control) }) {
+        Text(stringResource(if (s.control) R.string.live_control_on else R.string.live_control_off), color = Color.White,
+            textAlign = TextAlign.Center)
     }
 }
 
@@ -177,31 +281,24 @@ private fun liveEndText(end: LiveEnd?): Int = when (end) {
     LiveEnd.FAILED -> R.string.live_end_failed
 }
 
-/** Scroll, keyboard and the keys a phone keyboard lacks, shown while controlling the PC. */
+/** Scroll, keyboard and the keys a phone keyboard lacks; laid out by the caller's Row (portrait) or Column (landscape). */
 @Composable
-private fun ControlBar(vm: LiveViewModel, onKeyboard: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().background(Color(0xCC000000)).safeDrawingPadding().horizontalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.s, vertical = Spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        @Composable
-        fun key(label: String, onClick: () -> Unit) = TextButton(onClick = onClick) { Text(label, color = Color.White) }
-        key(stringResource(R.string.live_keyboard), onKeyboard)
-        key("▲") { vm.wheel(360) }
-        key("▼") { vm.wheel(-360) }
-        key("Esc") { vm.key("ESCAPE") }
-        key("Tab") { vm.key("TAB") }
-        key("Enter") { vm.key("ENTER") }
-        key("←") { vm.key("LEFT") }
-        key("→") { vm.key("RIGHT") }
-        key("↑") { vm.key("UP") }
-        key("↓") { vm.key("DOWN") }
-        key("Win") { vm.key("WIN") }
-        key(stringResource(R.string.live_copy)) { vm.key("C", listOf("CTRL")) }
-        key(stringResource(R.string.live_paste)) { vm.key("V", listOf("CTRL")) }
-    }
+private fun ControlKeys(vm: LiveViewModel, onKeyboard: () -> Unit) {
+    @Composable
+    fun key(label: String, onClick: () -> Unit) = TextButton(onClick = onClick) { Text(label, color = Color.White) }
+    key(stringResource(R.string.live_keyboard), onKeyboard)
+    key("▲") { vm.wheel(360) }
+    key("▼") { vm.wheel(-360) }
+    key("Esc") { vm.key("ESCAPE") }
+    key("Tab") { vm.key("TAB") }
+    key("Enter") { vm.key("ENTER") }
+    key("←") { vm.key("LEFT") }
+    key("→") { vm.key("RIGHT") }
+    key("↑") { vm.key("UP") }
+    key("↓") { vm.key("DOWN") }
+    key("Win") { vm.key("WIN") }
+    key(stringResource(R.string.live_copy)) { vm.key("C", listOf("CTRL")) }
+    key(stringResource(R.string.live_paste)) { vm.key("V", listOf("CTRL")) }
 }
 
 /**

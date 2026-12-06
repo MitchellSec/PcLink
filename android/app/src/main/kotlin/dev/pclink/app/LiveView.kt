@@ -216,3 +216,27 @@ class LiveViewModel @Inject constructor(
         endOnServer()
     }
 }
+
+/** Zoom (1x–6x) and pan of the live picture; the pan is the translation of its centre, as in a graphics layer. */
+data class LiveZoom(val scale: Float = 1f, val panX: Float = 0f, val panY: Float = 0f) {
+    /**
+     * Applies a pinch: the point under the fingers' centroid ([cx], [cy]) stays under them, then moves by the pan. The
+     * picture can never be dragged past its own edges, and at 1x it is centred again.
+     */
+    fun transform(cx: Float, cy: Float, dx: Float, dy: Float, zoom: Float, boxW: Float, boxH: Float): LiveZoom {
+        val newScale = (scale * zoom).coerceIn(MIN, MAX)
+        val z = newScale / scale
+        val midX = boxW / 2f
+        val midY = boxH / 2f
+        val x = cx + dx - midX - (cx - midX - panX) * z
+        val y = cy + dy - midY - (cy - midY - panY) * z
+        val maxX = boxW * (newScale - 1f) / 2f
+        val maxY = boxH * (newScale - 1f) / 2f
+        return LiveZoom(newScale, x.coerceIn(-maxX, maxX), y.coerceIn(-maxY, maxY))
+    }
+
+    companion object {
+        const val MIN = 1f
+        const val MAX = 6f
+    }
+}

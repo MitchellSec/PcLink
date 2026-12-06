@@ -113,6 +113,13 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.7.2 live screen fits both orientations and zooms while controlling. Portrait: bar / picture / keys
+  stacked (nothing overlays the picture); landscape: full-height picture with a side rail (badge, Encerrar, Controlar,
+  keys). Two fingers pinch-zoom and pan around the fingers' centroid in view and control mode (clamped to the picture,
+  1x–6x, double tap resets in view mode); one finger stays the mouse (tap, two taps = double click, hold = right click,
+  drag), the button is released if a drag is cancelled. `LiveZoom` math — `LiveViewTest.pinchZoomKeeps…` (zoom agrees
+  with `touchToScreen`). Emulator-verified against the dev PC: portrait and landscape layouts; a landscape tap put the
+  PC cursor at the mapped point (144, 834). Pinch itself not tried by hand (adb has no multi-touch): unit test only.
 * ✅ 2026-12-05 v0.7.1 dashboard shows every real reading, aligned. Cause of "GPU Indisponível": the DXGI → long
   memory conversion went through uint and threw with > 4 GB shared memory, so all adapters fell back to WMI (no LUID,
   no usage) — fixed (`GpuAdapters`). Without elevation the agent now reads NVIDIA temperature/clock through NVML and the
