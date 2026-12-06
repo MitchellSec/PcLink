@@ -77,6 +77,11 @@ public class CommandService {
             audit.record(AuditEvent.COMMAND_PERMISSION_DENIED, userId, deviceId, Map.of("type", type.name()));
             throw new ApiException(ErrorCode.PERMISSION_DENIED, type.permission() + " permission required");
         }
+        // 0.10.1: clipboard pictures travel as files in Downloads\PC Link, so they need FILES as well.
+        if (needsFiles(type, params) && !presence.userMay(userId, deviceId, dev.pclink.backend.device.Permission.FILES)) {
+            audit.record(AuditEvent.COMMAND_PERMISSION_DENIED, userId, deviceId, Map.of("type", type.name()));
+            throw new ApiException(ErrorCode.PERMISSION_DENIED, "FILES permission required");
+        }
         if (requests.existsByUserIdAndNonce(userId, req.nonce())) {
             audit.record(AuditEvent.COMMAND_REPLAY_REJECTED, userId, deviceId, Map.of("type", type.name()));
             throw new ApiException(ErrorCode.REPLAY_DETECTED, "Nonce already used");
@@ -89,8 +94,8 @@ public class CommandService {
         }
         Instant now = clock.instant();
         // Clipboard text is never stored (SECURITY.md): the command keeps its length, the PC gets the text once.
-        Map<String, Object> stored = type == CommandType.CLIPBOARD_SET
-                ? Map.of("length", ((String) params.get("text")).length()) : params;
+        Map<String, Object> stored = type == CommandType.CLIPBOARD_SET && params.get("text") instanceof String text
+                ? Map.of("length", text.length()) : params;
         byte[] chunk = null;
         if (type == CommandType.FILE_WRITE) {
             // The chunk the phone handed over moves to this command; the stored params keep its length, not its id.
@@ -385,10 +390,11 @@ public class CommandService {
             case MEDIA_KEY -> Set.of("key");
             case MEDIA_SET_VOLUME -> Set.of("level");
             case SCREENSHOT -> Set.of("monitorIndex");
-            case CLIPBOARD_SET -> Set.of("text");
+            case CLIPBOARD_SET -> Set.of("text", "imageFile");
+            case CLIPBOARD_GET -> Set.of("image");
             case FILE_LIST -> Set.of("root", "path");
             case FILE_READ -> Set.of("root", "path", "offset", "length");
-            case FILE_WRITE -> Set.of("uploadId", "name", "offset", "chunkId", "last", "sha256");
+            case FILE_WRITE -> Set.of("uploadId", "name", "offset", "chunkId", "last", "sha256", "dir");
             default -> Set.of();
         };
         for (String key : in.keySet()) {
@@ -416,10 +422,28 @@ public class CommandService {
             case MEDIA_SET_VOLUME -> out.put("level", intIn(in, "level", 0, 100));
             case SCREENSHOT -> out.put("monitorIndex", intIn(in, "monitorIndex", 0, 31));
             case CLIPBOARD_SET -> {
-                if (!(in.get("text") instanceof String t) || t.isEmpty() || t.length() > MAX_CLIPBOARD_SET_CHARS) {
-                    throw ApiException.validation("params.text", "Required, 1.." + MAX_CLIPBOARD_SET_CHARS + " characters");
+                if (in.containsKey("imageFile") && !in.containsKey("text")) {
+                    // 0.10.1: a picture the phone just sent to Downloads\PC Link.
+                    String n = fileName(in.get("imageFile"), "params.imageFile");
+                    if (!IMAGE_NAME.matcher(n).matches()) {
+                        throw ApiException.validation("params.imageFile", "A .png, .jpg, .jpeg, .bmp or .gif file name");
+                    }
+                    out.put("imageFile", n);
+                } else {
+                    if (!(in.get("text") instanceof String t) || t.isEmpty() || t.length() > MAX_CLIPBOARD_SET_CHARS
+                            || in.containsKey("imageFile")) {
+                        throw ApiException.validation("params.text", "Required, 1.." + MAX_CLIPBOARD_SET_CHARS + " characters");
+                    }
+                    out.put("text", t);
                 }
-                out.put("text", t);
+            }
+            case CLIPBOARD_GET -> {
+                if (in.containsKey("image")) {
+                    if (!(in.get("image") instanceof Boolean b)) {
+                        throw ApiException.validation("params.image", "Must be true or false");
+                    }
+                    out.put("image", b);
+                }
             }
             case FILE_LIST -> {
                 out.put("root", root(in));
@@ -446,6 +470,10 @@ public class CommandService {
                         throw ApiException.validation("params.sha256", "Must be 64 lowercase hex characters");
                     }
                     out.put("sha256", h);
+                }
+                // 0.10.1: an optional folder inside Downloads\PC Link.
+                if (in.containsKey("dir")) {
+                    out.put("dir", dir(in.get("dir")));
                 }
             }
             default -> {
@@ -476,10 +504,33 @@ public class CommandService {
         return p;
     }
 
+    private static final java.util.regex.Pattern IMAGE_NAME = java.util.regex.Pattern.compile("(?i)^.+\\.(png|jpe?g|bmp|gif)$");
+
+    /** CLIPBOARD_SET with a picture, or CLIPBOARD_GET asking for one, also needs FILES (0.10.1). */
+    static boolean needsFiles(CommandType type, Map<String, Object> params) {
+        return (type == CommandType.CLIPBOARD_SET && params.containsKey("imageFile"))
+                || (type == CommandType.CLIPBOARD_GET && Boolean.TRUE.equals(params.get("image")));
+    }
+
+    /** A folder inside Downloads\PC Link: "/" separated, 1..8 valid names, at most 400 characters. */
+    static String dir(Object raw) {
+        if (!(raw instanceof String d) || d.isEmpty() || d.length() > 400 || d.split("/", -1).length > 8) {
+            throw ApiException.validation("params.dir", "1..8 folder names separated by /, at most 400 characters");
+        }
+        for (String p : d.split("/", -1)) {
+            fileName(p, "params.dir");
+        }
+        return d;
+    }
+
     static String fileName(Map<String, Object> in) {
-        if (!(in.get("name") instanceof String n) || n.isBlank() || n.length() > 200 || BAD_NAME_CHARS.matcher(n).find()
+        return fileName(in.get("name"), "params.name");
+    }
+
+    static String fileName(Object raw, String field) {
+        if (!(raw instanceof String n) || n.isBlank() || n.length() > 200 || BAD_NAME_CHARS.matcher(n).find()
                 || RESERVED_NAME.matcher(n).matches() || n.equals(".") || n.equals("..") || n.endsWith(".") || n.endsWith(" ")) {
-            throw ApiException.validation("params.name", "A file name, 1..200 characters, no \\ / : * ? \" < > |");
+            throw ApiException.validation(field, "A file name, 1..200 characters, no \\ / : * ? \" < > |");
         }
         return n;
     }

@@ -37,11 +37,11 @@ public sealed partial class CommandValidator
         [CommandType.MediaInfo] = [],
         [CommandType.Screenshot] = ["monitorIndex"],
         [CommandType.MonitorList] = [],
-        [CommandType.ClipboardSet] = ["text"],
-        [CommandType.ClipboardGet] = [],
+        [CommandType.ClipboardSet] = ["text", "imageFile"],
+        [CommandType.ClipboardGet] = ["image"],
         [CommandType.FileList] = ["root", "path"],
         [CommandType.FileRead] = ["root", "path", "offset", "length"],
-        [CommandType.FileWrite] = ["uploadId", "name", "offset", "length", "last", "sha256"],
+        [CommandType.FileWrite] = ["uploadId", "name", "offset", "length", "last", "sha256", "dir"],
     };
 
     /// <summary>Longest text a phone may put on this PC's clipboard (same limit as the backend).</summary>
@@ -90,6 +90,9 @@ public sealed partial class CommandValidator
 
         if (grantedPermissions is not null && !grantedPermissions.Contains(CommandPermissions.Required(type)))
             return CommandValidation.Fail(ErrorCodes.PermissionDenied, $"Permission {CommandPermissions.Required(type)} not granted.", type);
+        // 0.10.1: clipboard pictures travel as files in Downloads\PC Link, so they also need FILES.
+        if (grantedPermissions is not null && NeedsFiles(type, cmd.Params) && !grantedPermissions.Contains(Permission.Files))
+            return CommandValidation.Fail(ErrorCodes.PermissionDenied, "Permission Files not granted.", type);
 
         // Replay check last so a rejected-but-valid id can't be used to poison the cache.
         if (!_replay.TryAdd(cmd.Id, now)) return CommandValidation.Fail(ErrorCodes.ReplayDetected, "Command id already processed.", type);
@@ -151,9 +154,21 @@ public sealed partial class CommandValidator
                 if (!p.TryGetProperty("level", out var l) || !IsIntInRange(l, 0, 100)) return "level must be an integer 0..100.";
                 break;
             case CommandType.ClipboardSet:
+                if (p.TryGetProperty("imageFile", out var img))
+                {
+                    // 0.10.1: a picture the phone just sent to Downloads\PC Link (a plain file name).
+                    if (p.TryGetProperty("text", out _)) return "Send text or imageFile, not both.";
+                    if (img.ValueKind != JsonValueKind.String || !IsSafeFileName(img.GetString()!) || !IsImageName(img.GetString()!))
+                        return "imageFile must be a .png, .jpg, .jpeg, .bmp or .gif file name.";
+                    break;
+                }
                 if (!p.TryGetProperty("text", out var tx) || tx.ValueKind != JsonValueKind.String ||
                     tx.GetString()!.Length is 0 or > MaxClipboardSetChars)
                     return "text is required (1..10000 chars).";
+                break;
+            case CommandType.ClipboardGet:
+                if (p.TryGetProperty("image", out var wants) && wants.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return "image must be true or false.";
                 break;
             case CommandType.FileList or CommandType.FileRead:
                 if (!p.TryGetProperty("root", out var root) || root.ValueKind != JsonValueKind.String || !FileRoots.Contains(root.GetString()!))
@@ -178,12 +193,32 @@ public sealed partial class CommandValidator
                 // 0.10.0: optional SHA-256 of the chunk, re-checked here like every other parameter.
                 if (p.TryGetProperty("sha256", out var sh) && (sh.ValueKind != JsonValueKind.String || !IsSha256Hex(sh.GetString()!)))
                     return "sha256 must be 64 lowercase hex characters.";
+                // 0.10.1: an optional folder inside Downloads\PC Link.
+                if (p.TryGetProperty("dir", out var dir) && (dir.ValueKind != JsonValueKind.String || !IsSafeDir(dir.GetString()!)))
+                    return "dir must be 1..8 folder names separated by /.";
                 break;
             case CommandType.Screenshot:
                 if (!p.TryGetProperty("monitorIndex", out var mi) || !IsIntInRange(mi, 0, 31)) return "monitorIndex must be an integer 0..31.";
                 break;
         }
         return null;
+    }
+
+    /// <summary>CLIPBOARD_SET with a picture or CLIPBOARD_GET asking for one (0.10.1).</summary>
+    public static bool NeedsFiles(CommandType type, JsonElement p) =>
+        p.ValueKind == JsonValueKind.Object &&
+        ((type == CommandType.ClipboardSet && p.TryGetProperty("imageFile", out _)) ||
+         (type == CommandType.ClipboardGet && p.TryGetProperty("image", out var i) && i.ValueKind == JsonValueKind.True));
+
+    public static bool IsImageName(string n) =>
+        Path.GetExtension(n).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" && n.Length > Path.GetExtension(n).Length;
+
+    /// <summary>1..8 valid names separated by "/", at most 400 characters.</summary>
+    public static bool IsSafeDir(string d)
+    {
+        if (d.Length is 0 or > 400) return false;
+        var parts = d.Split('/');
+        return parts.Length <= 8 && parts.All(IsSafeFileName);
     }
 
     private static bool IsSha256Hex(string s) => s.Length == 64 && s.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));

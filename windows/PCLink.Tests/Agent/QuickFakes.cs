@@ -109,4 +109,19 @@ internal sealed class FakeClipboard : IPcClipboard
         if (Throws is not null) throw Throws;
         Text = text;
     }
+    /// <summary>The file put on the clipboard (0.10.1); a non-PNG name stands for "not a picture".</summary>
+    public string? ImagePath;
+    /// <summary>What a copied picture saves as, or null when none is copied.</summary>
+    public byte[]? CopiedPng;
+    public void SetImage(string path)
+    {
+        if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CommandFailedException("NOT_AN_IMAGE", "Not a picture.");
+        ImagePath = path;
+    }
+    public bool SaveImagePng(string path)
+    {
+        if (CopiedPng is null) return false;
+        File.WriteAllBytes(path, CopiedPng);
+        return true;
+    }
 }

@@ -122,13 +122,31 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
                     await Succeed(cmd, send, new ScreenshotInfoResult("image/jpeg", image.Width, image.Height)).ConfigureAwait(false);
                     break;
                 case CommandType.ClipboardSet:
-                    _clipboard.SetText(Params<ClipboardSetParams>(cmd).Text);
+                    var cs = Params<ClipboardSetParams>(cmd);
+                    if (cs.ImageFile is { } imageFile)
+                    {
+                        // 0.10.1: a picture the phone just sent to Downloads\PC Link.
+                        _clipboard.SetImage(_files.Value.InboxFile(imageFile));
+                        notifier.Notify("PC Link", Pt
+                            ? "O celular do dono copiou uma imagem para a área de transferência deste PC."
+                            : "The owner's phone copied a picture to this PC's clipboard.");
+                        await Succeed(cmd, send).ConfigureAwait(false);
+                        break;
+                    }
+                    _clipboard.SetText(cs.Text!);
                     notifier.Notify("PC Link", Pt
                         ? "O celular do dono copiou um texto para a área de transferência deste PC."
                         : "The owner's phone copied text to this PC's clipboard.");
                     await Succeed(cmd, send).ConfigureAwait(false);
                     break;
                 case CommandType.ClipboardGet:
+                    // 0.10.1: a copied picture is saved as PNG in Downloads\PC Link; the phone then reads it as a file.
+                    string? savedImage = null;
+                    if (Params<ClipboardGetParams>(cmd).Image == true)
+                    {
+                        string target = _files.Value.NewInboxPath($"clipboard-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+                        if (_clipboard.SaveImagePng(target)) savedImage = Path.GetFileName(target);
+                    }
                     string? clip = _clipboard.GetText();
                     // Never a hidden read: the person at the PC is told every time.
                     notifier.Notify("PC Link", Pt
@@ -136,13 +154,13 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
                         : "The owner's phone read the text on this PC's clipboard.");
                     if (string.IsNullOrEmpty(clip))
                     {
-                        await Succeed(cmd, send, new ClipboardGetResult(0, false)).ConfigureAwait(false);
+                        await Succeed(cmd, send, new ClipboardGetResult(0, false, savedImage)).ConfigureAwait(false);
                         break;
                     }
                     bool cut = clip.Length > MaxClipboardGetChars;
                     if (cut) clip = clip[..MaxClipboardGetChars];
                     await screenshots.UploadClipboardAsync(cmd.Id, clip, ct).ConfigureAwait(false);
-                    await Succeed(cmd, send, new ClipboardGetResult(clip.Length, cut)).ConfigureAwait(false);
+                    await Succeed(cmd, send, new ClipboardGetResult(clip.Length, cut, savedImage)).ConfigureAwait(false);
                     break;
                 case CommandType.FileList:
                     var lp = Params<FileListParams>(cmd);
@@ -167,7 +185,7 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
                         notifier.Notify("PC Link", Pt
                             ? $"O celular do dono está enviando “{wp.Name}” para Downloads\\PC Link."
                             : $"The owner's phone is sending “{wp.Name}” to Downloads\\PC Link.");
-                    var written = _files.Value.Write(wp.UploadId, wp.Name, wp.Offset, data, wp.Last, wp.Sha256);
+                    var written = _files.Value.Write(wp.UploadId, wp.Name, wp.Offset, data, wp.Last, wp.Sha256, wp.Dir);
                     if (written.SavedAs is not null)
                     {
                         notifier.Notify("PC Link", Pt

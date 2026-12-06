@@ -16,7 +16,14 @@ public interface IPcFiles
     FileListResult List(string root, string path);
     FileChunk Read(string root, string path, long offset, int length);
     /// <summary>Appends a chunk. 0.10.0: <paramref name="sha256"/> is checked first; a repeated chunk is answered without writing.</summary>
-    FileWriteResult Write(string uploadId, string name, long offset, byte[] data, bool last, string? sha256 = null);
+    /// <remarks>0.10.1: <paramref name="dir"/> is a folder inside Downloads\PC Link ("/" separated), created when missing.</remarks>
+    FileWriteResult Write(string uploadId, string name, long offset, byte[] data, bool last, string? sha256 = null, string? dir = null);
+
+    /// <summary>The full path of a file directly in Downloads\PC Link (0.10.1, clipboard pictures); NOT_FOUND otherwise.</summary>
+    string InboxFile(string name);
+
+    /// <summary>A new, unused path directly in Downloads\PC Link for <paramref name="name"/> (never overwriting).</summary>
+    string NewInboxPath(string name);
 }
 
 public sealed class LocalFiles : IPcFiles
@@ -115,9 +122,12 @@ public sealed class LocalFiles : IPcFiles
         catch (IOException ex) when (ex is not FileNotFoundException) { throw new CommandFailedException("FILE_BUSY", "The file is in use by another app."); }
     }
 
-    public FileWriteResult Write(string uploadId, string name, long offset, byte[] data, bool last, string? sha256 = null)
+    public FileWriteResult Write(string uploadId, string name, long offset, byte[] data, bool last, string? sha256 = null, string? dir = null)
     {
         if (!IsSafeName(name)) throw new CommandFailedException(ErrorCodes.ValidationFailed, "Invalid file name.");
+        string[] folders = dir is null ? [] : dir.Split('/');
+        if (dir is not null && (dir.Length > 400 || folders.Length > 8 || !folders.All(IsSafeName)))
+            throw new CommandFailedException(ErrorCodes.ValidationFailed, "Invalid folder.");
         string hash = Sha256Hex(data);
         if (sha256 is not null && !string.Equals(sha256, hash, StringComparison.OrdinalIgnoreCase))
             throw new CommandFailedException("CHECKSUM_MISMATCH", "The chunk arrived damaged; send it again.");
@@ -128,13 +138,13 @@ public sealed class LocalFiles : IPcFiles
                 _lastChunk.Remove(stale);
             if (_lastChunk.TryGetValue(uploadId, out var prev) && prev.Offset == offset && prev.Hash == hash)
                 return prev.Result;
-            var result = WriteLocked(uploadId, name, offset, data, last);
+            var result = WriteLocked(uploadId, name, offset, data, last, folders);
             _lastChunk[uploadId] = (offset, hash, result, DateTime.UtcNow);
             return result;
         }
     }
 
-    private FileWriteResult WriteLocked(string uploadId, string name, long offset, byte[] data, bool last)
+    private FileWriteResult WriteLocked(string uploadId, string name, long offset, byte[] data, bool last, string[] folders)
     {
         {
             Directory.CreateDirectory(_inbox);
@@ -169,10 +179,40 @@ public sealed class LocalFiles : IPcFiles
                 return new FileWriteResult(written, null);
             }
             _uploads.Remove(uploadId);
-            string final = UniquePath(_inbox, name);
+            string final = UniquePath(InboxFolder(folders), name);
             File.Move(part, final);
             return new FileWriteResult(written, Path.GetFileName(final));
         }
+    }
+
+    /// <summary>Downloads\PC Link plus <paramref name="folders"/>, created when missing; never through a link or junction.</summary>
+    private string InboxFolder(string[] folders)
+    {
+        string cur = _inbox;
+        foreach (string f in folders)
+        {
+            cur = Path.Combine(cur, f);
+            if (File.Exists(cur)) throw new CommandFailedException("ACCESS_DENIED", "A file has that folder's name.");
+            var info = new DirectoryInfo(cur);
+            if (info.Exists && info.LinkTarget is not null) throw new CommandFailedException("ACCESS_DENIED", "Links and junctions are not followed.");
+            if (!info.Exists) info.Create();
+        }
+        return cur;
+    }
+
+    public string InboxFile(string name)
+    {
+        if (!IsSafeName(name)) throw new CommandFailedException(ErrorCodes.ValidationFailed, "Invalid file name.");
+        var info = new FileInfo(Path.Combine(_inbox, name));
+        if (!info.Exists || info.LinkTarget is not null) throw new CommandFailedException(ErrorCodes.NotFound, "File not found.");
+        return info.FullName;
+    }
+
+    public string NewInboxPath(string name)
+    {
+        if (!IsSafeName(name)) throw new CommandFailedException(ErrorCodes.ValidationFailed, "Invalid file name.");
+        Directory.CreateDirectory(_inbox);
+        return UniquePath(_inbox, name);
     }
 
     /// <summary>A full path inside the root: canonical, never leaving it, never through a link or junction.</summary>

@@ -233,11 +233,11 @@ app gets `command.update`.
 | `MEDIA_INFO` | MEDIA | `{}` | `{title?, artist?, app?, playing, volume, muted, outputDevices: [..]}` |
 | `SCREENSHOT` | SCREENSHOT | `{monitorIndex}` | `{mime: "image/jpeg", dataBase64, width, height}` (≤ 4 MiB, not stored by the backend; relayed then dropped) |
 | `MONITOR_LIST` | MONITOR | `{}` | `{monitors: [{index, name, width, height, primary}]}` |
-| `CLIPBOARD_SET` | CLIPBOARD | `{text}` (1..10000 characters) — stored as `{length}` only | `{}` |
-| `CLIPBOARD_GET` | CLIPBOARD | `{}` | `{length, truncated}` (`length: 0` = the PC has no text copied); the text itself goes through the clipboard text path |
+| `CLIPBOARD_SET` | CLIPBOARD | `{text}` (1..10000 characters) — stored as `{length}` only; or `{imageFile}` (0.10.1, also needs FILES) | `{}` |
+| `CLIPBOARD_GET` | CLIPBOARD | `{}` or `{image: true}` (0.10.1, also needs FILES) | `{length, truncated, imageFile?}` (`length: 0` = the PC has no text copied); the text itself goes through the clipboard text path |
 | `FILE_LIST` | FILES | `{root, path}` | `{entries: [{name, dir, size?, modified}], truncated}` |
 | `FILE_READ` | FILES | `{root, path, offset, length: 1..4194304}` | `{size, length, modified, eof, sha256?}`; the bytes go through the file path |
-| `FILE_WRITE` | FILES | `{uploadId, name, offset, chunkId, last, sha256?}` — stored without `chunkId`, plus `length` | `{written, savedAs?}` |
+| `FILE_WRITE` | FILES | `{uploadId, name, offset, chunkId, last, sha256?, dir?}` — stored without `chunkId`, plus `length` | `{written, savedAs?}` |
 
 Screenshot image path (2026-12-05, additive; replaces the "chunked into the command result" note): the image never
 travels over the WebSocket (64 KiB limit) and is never written to the database.
@@ -294,6 +294,22 @@ or to disk (SECURITY.md): each chunk is held in memory, handed over once, and dr
   — is answered with the current `{written, savedAs?}` without writing it again, so a retry after a lost answer is
   safe (also for `last`, for 10 min). The app retries a failed chunk (no network, timeout, PC offline, checksum) up to
   3 times, 2 / 4 / 8 s apart, from the same offset. Several files picked at once are sent one after another.
+* Folders and clipboard images (0.10.1, additive):
+  * `FILE_WRITE` takes an optional `dir`: a folder inside `Downloads\PC Link`, `/` separated, at most 8 names of the
+    same form as `name`, at most 400 characters. The agent creates the folders (never through a link or junction) and
+    saves the file there, still never overwriting; `savedAs` stays the file name. The app sends a folder from the phone
+    as one file after another, each with its relative folder in `dir`.
+  * Downloading a folder needs no new message: the app walks it with `FILE_LIST` (at most 8 levels and 1000 files)
+    and reads each file with `FILE_READ` into a folder the person picked on the phone.
+  * `CLIPBOARD_SET {imageFile}` (exactly one of `text` and `imageFile`): `imageFile` is the name of a file the app has
+    just sent to `Downloads\PC Link` (`savedAs`, no folders), ending in `.png`, `.jpg`, `.jpeg`, `.bmp` or `.gif`, at
+    most 20 MiB. The PC puts that picture on its clipboard and shows a notice. Errors `NOT_FOUND`, `NOT_AN_IMAGE`.
+    The server stores the params as they are (a file name, no picture bytes).
+  * `CLIPBOARD_GET {image: true}`: when the clipboard holds a picture, the PC saves it as PNG in `Downloads\PC Link`
+    (`clipboard-yyyyMMdd-HHmmss.png`, never overwriting, at most 7680 × 7680 pixels) and the result carries
+    `imageFile`; the app then reads `PC Link/<imageFile>` in `DOWNLOADS` with `FILE_READ`. Text on the clipboard is
+    sent as before. Both image variants need FILES as well as CLIPBOARD (checked by the server and the PC).
+  * Chunks of 4 MiB (the most the protocol allows) instead of 2 MiB, so a file needs half the round trips.
 
 ### Notifications & preferences
  🔒
