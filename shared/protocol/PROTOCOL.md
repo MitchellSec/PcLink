@@ -203,6 +203,27 @@ video instead of JPEG frames (see Video below). `WEBRTC`/`TAILSCALE` still answe
   coordinates onto that monitor and injects with `SendInput` only — it cannot reach the secure desktop (UAC, lock
   screen, Ctrl+Alt+Del). Its start notice says the phone can also use the mouse and keyboard.
 
+### Phone screen on the PC 🔒 (0.11.0, additive)
+The reverse of the live view: the phone shows its own screen on one of its PCs, view only (the PC never controls the
+phone). Memory only on the server: sessions and frames are never stored. One session per PC; a new one replaces it.
+* `POST /api/v1/devices/{id}/phone-screen {phoneName}` (owner; `phoneName` 1..64 printable chars, shown on the PC)
+  → `201 {sessionId}`. `DEVICE_OFFLINE` / `DEVICE_PAUSED` when the PC is offline or paused. The server sends the PC
+  `phone.screen.started {sessionId, phoneName}` over WebSocket.
+* `PUT /api/v1/devices/{id}/phone-screen/{sessionId}/frame?width=&height=` (owner, `image/jpeg`, ≤ 1 MiB, 1..4096 px)
+  → `204`, returned once the PC took the previous frame or after 2 s (one frame in flight). `SESSION_ENDED`
+  (message = reason) once it ended.
+* `DELETE /api/v1/devices/{id}/phone-screen/{sessionId}` (owner) → `204`; the PC gets `phone.screen.ended
+  {sessionId, reason: PHONE_ENDED}`.
+* `GET /api/v1/agent/phone-screen/{sessionId}/frame?after=N` (device token, its own session) waits up to 8 s for a
+  frame newer than `N` → `200 image/jpeg` with `X-Frame-Seq`, `X-Frame-Width`, `X-Frame-Height`, or `204`.
+* `DELETE /api/v1/agent/phone-screen/{sessionId}` (device token) → `204`: the person stopped it on the PC. The phone's
+  next upload gets `SESSION_ENDED` `PC_ENDED`, and the user gets `phone.screen.ended {sessionId, reason}`.
+* The server ends a session when the PC goes offline or pauses (`DEVICE_OFFLINE` / `DEVICE_PAUSED`), when no frame
+  came for 15 s (`PHONE_GONE`) or the PC stopped fetching for 20 s (`VIEWER_GONE`); both sides get
+  `phone.screen.ended`. Audited as `REMOTE_SESSION_REQUESTED` / `REMOTE_SESSION_ENDED` with `kind: PHONE_SCREEN`.
+* The phone captures only after Android's own screen-capture consent, inside a foreground service whose notification
+  stays visible with a Stop action. The PC shows the picture only in its PC Link page ("Celular" tab), never hidden.
+
 ### Commands 🔒
 | `POST /devices/{id}/commands` | `{type: CommandType, params: {}, nonce (16–64 chars, unique per user)}` → `202 CommandDto` |
 | `GET /devices/{id}/commands/{commandId}` | → `CommandDto` |
@@ -350,6 +371,8 @@ Envelope (both directions):
 | `session.end` | either → server | `{sessionId, reason}` |
 | `session.input` | user → server → device | `{sessionId, t, ...}` — mouse / keyboard for a RELAY session (0.7.0, see Sessions → Live screen view → Control) |
 | `session.quality` | user → server → device | `{sessionId, quality: AUTO|SHARP|FAST}` (0.8.0, RELAY live screen) |
+| `phone.screen.started` | server → device | `{sessionId, phoneName}` — the owner's phone started showing its screen on this PC (0.11.0, see Sessions → Phone screen on the PC) |
+| `phone.screen.ended` | server → device, server → user | `{sessionId, reason}` (0.11.0) |
 | `signal.offer` / `signal.answer` | peer → server → peer | `{sessionId, sdp}` |
 | `signal.ice` | peer → server → peer | `{sessionId, candidate, sdpMid, sdpMLineIndex}` |
 | `command.execute` | server → device | `CommandDto` plus `userId` (the issuing user, added 2026-12-05) |
