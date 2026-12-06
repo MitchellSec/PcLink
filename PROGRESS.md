@@ -563,5 +563,5 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 23. ✅ 0.9.12 (Encerrar no longer closes the app, clipboard buttons aligned). Real phone: Ver tela → Encerrar.
 24. ✅ 0.10.0 (file checks, retries, several files at once). Real phone + PC (installer 0.10.0): send several photos,
     turn Wi-Fi off and on in the middle of a big file.
-25. Next: 0.10.1 (folders and clipboard images) or 0.11.0 (Gamer mode) (Files+: resume, SHA-256 check, folders and several files at once).
+25. Next: 0.10.1 (folders and clipboard images), then 1.0.0. Gamer mode (0.11.0) cancelled by the user on 2026-12-06.
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

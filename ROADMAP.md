@@ -49,7 +49,7 @@ done. Stages above stay as the long-term map.
 | **Later** | Direct path | WebRTC peer path with TURN, when there is a cloud server. | Same session, input and quality messages. |
 | **0.10.0** | Files+ | ✅ 2026-12-06. SHA-256 check of every chunk, automatic retry of a failed chunk (resume from the same offset), several files sent at once. | Builds on 0.9.4 / 0.9.5. |
 | **0.10.1** | Files++ | Whole folders, clipboard images, faster transfers over the data channel. | Rest of the old 0.10.0 list. |
-| **0.11.0** | Gamer mode | Virtual controls, Bluetooth gamepads, mapping profiles, gamepad forwarding, latency overlay. | Depends on 0.9.0 latency work. |
+| ~~0.11.0~~ | Gamer mode | Cancelled by the user on 2026-12-06 (not planned). | — |
 | **1.0.0** | Release | STRIDE review + fixes, Testcontainers / perf tests, CI green on GitHub (needs the `workflow` scope), signed installer, AAB, website docs. | Hardening before calling it done. |
 
 Not planned yet: Wake-on-LAN (needs an always-on server; the personal server is off with the PC), FCM push
