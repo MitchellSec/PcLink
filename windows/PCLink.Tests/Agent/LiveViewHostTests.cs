@@ -13,6 +13,14 @@ internal sealed class FakeFrameSink : ILiveFrameSink
 {
     public readonly ConcurrentQueue<(string Session, int Width)> Frames = new();
     public readonly ConcurrentQueue<EncodedUnit> Units = new();
+    public readonly ConcurrentQueue<AudioChunk> Chunks = new();
+    public Exception? AudioThrows;
+    public Task UploadAudioAsync(string sessionId, AudioChunk chunk, CancellationToken ct)
+    {
+        if (AudioThrows is not null) throw AudioThrows;
+        Chunks.Enqueue(chunk);
+        return Task.Delay(5, ct);
+    }
     public Task UploadVideoAsync(string sessionId, EncodedUnit unit, CancellationToken ct)
     {
         if (Throws is not null) throw Throws;
@@ -44,6 +52,29 @@ internal sealed class FakeVideo(bool available = true, bool failOpen = false) : 
         private int _n;
         public string Name => "Fake";
         public EncodedUnit? Next(TimeSpan wait) => new([0, 0, 0, 1, (byte)(_n++ == 0 ? 0x65 : 0x41)], _n == 1, s.MaxSide, s.MaxSide * 9 / 16);
+        public void Dispose() { }
+    }
+}
+
+internal sealed class FakeAudio(bool available = true, bool failOpen = false) : IAudioSourceFactory
+{
+    public int Opened;
+    public bool Available => available;
+    public IAudioSource Open()
+    {
+        if (failOpen) throw new InvalidOperationException("No playback device");
+        Interlocked.Increment(ref Opened);
+        return new Source();
+    }
+
+    private sealed class Source : IAudioSource
+    {
+        private int _n;
+        public AudioChunk? Next(TimeSpan wait)
+        {
+            Thread.Sleep(5);
+            return _n++ % 2 == 0 ? new AudioChunk(new byte[48 * 4 * 40], 48000, 2) : null; // silence in between
+        }
         public void Dispose() { }
     }
 }
@@ -157,8 +188,96 @@ public sealed class LiveViewHostTests : IDisposable
         await host.CurrentLoop;
     }
 
+    private LiveViewHost AudioHost(FakeAudio audio) =>
+        new(_config, _quick, _sink, _notifier, NullLogger<LiveViewHost>.Instance, new FakeRemoteInput(), null, new FakeVideo(), audio);
+
+    [Fact]
+    public async Task PhoneThatPlaysSoundHearsThePcAndThePersonAtThePcIsTold()
+    {
+        var audio = new FakeAudio();
+        using var host = AudioHost(audio);
+        await host.OnRequestAsync(Request() with { Video = ["H264"], Audio = ["PCM16"] }, _config.Current.DeviceId, Send);
+        var accept = _sent.Single().PayloadAs<SessionDecisionPayload>()!;
+        Assert.Equal("PCM16", accept.Audio);
+        Assert.Equal("H264", accept.Video);
+        Assert.Contains(_notifier.Notices, n => n.Contains("sound") || n.Contains("som"));
+        await Eventually(() => _sink.Chunks.Count >= 3 && _sink.Units.Count >= 3); // picture and sound side by side
+        Assert.All(_sink.Chunks, c => Assert.Equal((48000, 2), (c.Rate, c.Channels)));
+        host.OnEnded("s1");
+        await host.CurrentAudio;
+        await host.CurrentLoop;
+        int after = _sink.Chunks.Count;
+        await Task.Delay(50);
+        Assert.Equal(after, _sink.Chunks.Count); // nothing once the session ended
+    }
+
+    [Fact]
+    public async Task NoSoundWhenThePhoneDidNotAskOrThePcCannotCaptureIt()
+    {
+        using (var host = AudioHost(new FakeAudio()))
+        {
+            await host.OnRequestAsync(Request(), _config.Current.DeviceId, Send);
+            Assert.Null(_sent.Last().PayloadAs<SessionDecisionPayload>()!.Audio);
+            Assert.DoesNotContain(_notifier.Notices, n => n.Contains("sound") || n.Contains(" som "));
+            host.OnEnded("s1");
+            await host.CurrentLoop;
+        }
+        var unavailable = new FakeAudio(available: false);
+        using (var host = AudioHost(unavailable))
+        {
+            await host.OnRequestAsync(Request("s2") with { Audio = ["PCM16"] }, _config.Current.DeviceId, Send);
+            Assert.Null(_sent.Last().PayloadAs<SessionDecisionPayload>()!.Audio);
+            host.OnEnded("s2");
+            await host.CurrentLoop;
+        }
+        Assert.Equal(0, unavailable.Opened);
+        Assert.Empty(_sink.Chunks);
+    }
+
+    [Fact]
+    public async Task SoundProblemsNeverEndThePicture()
+    {
+        using (var host = AudioHost(new FakeAudio(failOpen: true)))
+        {
+            await host.OnRequestAsync(Request() with { Audio = ["PCM16"] }, _config.Current.DeviceId, Send);
+            await host.CurrentAudio;
+            int before = _sink.Frames.Count;
+            await Eventually(() => _sink.Frames.Count > before + 2);
+            Assert.Equal("s1", host.ActiveSessionId);
+            host.OnEnded("s1");
+            await host.CurrentLoop;
+        }
+        _sink.AudioThrows = new HttpRequestException("network down");
+        using (var host = AudioHost(new FakeAudio()))
+        {
+            await host.OnRequestAsync(Request("s2") with { Audio = ["PCM16"] }, _config.Current.DeviceId, Send);
+            await host.CurrentAudio.WaitAsync(TimeSpan.FromSeconds(5)); // gives up on sound after repeated errors
+            Assert.Equal("s2", host.ActiveSessionId);
+            host.OnEnded("s2");
+            await host.CurrentLoop;
+        }
+    }
+
+    [Fact]
+    public void FloatSurroundBecomesSixteenBitStereoWithTheCenterInBoth()
+    {
+        // One frame of 6 float channels: L=0.5, R=-0.25, C=0.2, then LFE, SL, SR (ignored).
+        float[] f = [0.5f, -0.25f, 0.2f, 0.9f, 0.9f, 0.9f, 2f, -2f, 0f, 0f, 0f, 0f];
+        var raw = new byte[f.Length * 4];
+        Buffer.BlockCopy(f, 0, raw, 0, raw.Length);
+        var pcm = PcmConvert.ToS16(raw, 2, 6, isFloat: true, bits: 32, out int channels);
+        Assert.Equal(2, channels);
+        var s = new short[4];
+        Buffer.BlockCopy(pcm, 0, s, 0, pcm.Length);
+        Assert.Equal([(short)19660, (short)-4915, short.MaxValue, short.MinValue], s); // 0.6, -0.15, clamped
+        var mono = PcmConvert.ToS16([0x00, 0x40], 1, 1, isFloat: false, bits: 16, out int one);
+        Assert.Equal(1, one);
+        Assert.Equal(new byte[] { 0x00, 0x40 }, mono);
+    }
+
     [Fact]
     public async Task NoVideoWhenThePhoneDidNotAskOrThePcHasNoEncoder()
+
     {
         using (var host = VideoHost(new FakeVideo()))
         {
@@ -524,5 +643,35 @@ public class HardwareVideoRateTests
             var e = (H264ScreenEncoder)source;
             Console.WriteLine($"{side} px: {units / 5.0:F1} units/s; frames {e.StatFrames}, encodes {e.StatEncodes}, early {e.StatEarly}, late {e.StatLate}, waited for input {e.StatNoInputMs} ms");
         }
+    }
+}
+
+/// <summary>Runs on a real PC only (PCLINK_HW_TESTS=1): loopback hears a Windows sound while it plays, then nothing.</summary>
+public class HardwareAudioTests
+{
+    [Fact]
+    public void LoopbackHearsWhatThePcPlays()
+    {
+        if (Environment.GetEnvironmentVariable("PCLINK_HW_TESTS") != "1") return;
+        var factory = new WasapiLoopbackFactory();
+        Assert.True(factory.Available);
+        using var source = factory.Open();
+        source.Next(TimeSpan.FromMilliseconds(100)); // starts the stream
+        using var player = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell",
+            "-NoProfile -Command (New-Object Media.SoundPlayer 'C:/Windows/Media/Alarm01.wav').PlaySync()") { CreateNoWindow = true })!;
+        long bytes = 0;
+        int rate = 0, channels = 0;
+        var until = DateTime.UtcNow.AddSeconds(4);
+        while (DateTime.UtcNow < until)
+        {
+            var c = source.Next(TimeSpan.FromMilliseconds(40));
+            if (c is null) continue;
+            bytes += c.Pcm.Length;
+            (rate, channels) = (c.Rate, c.Channels);
+            Assert.Equal(0, c.Pcm.Length % (2 * c.Channels));
+        }
+        player.Kill();
+        Console.WriteLine($"loopback: {bytes} bytes at {rate} Hz, {channels} ch");
+        Assert.True(bytes > rate * channels * 2 / 2, $"only {bytes} bytes"); // at least half a second of sound
     }
 }

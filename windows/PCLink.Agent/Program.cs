@@ -57,6 +57,7 @@ builder.Services.AddSingleton<ILiveFrameSink, BackendLiveFrameSink>();
 builder.Services.AddSingleton<IRemoteInput, WindowsRemoteInput>();
 builder.Services.AddSingleton<IFrameSourceFactory, DxgiFrameSourceFactory>();
 builder.Services.AddSingleton<IVideoEncoderFactory, MediaFoundationVideoFactory>();
+builder.Services.AddSingleton<IAudioSourceFactory, WasapiLoopbackFactory>();
 builder.Services.AddSingleton<LiveViewHost>();
 // Start order matters (hosted services start one after another): page and tray icon first so something is visible
 // right away, then the local server (waits until it answers), then the backend connection.

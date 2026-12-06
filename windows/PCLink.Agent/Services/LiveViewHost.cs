@@ -12,6 +12,7 @@ public interface ILiveFrameSink
 {
     Task UploadAsync(string sessionId, CapturedImage frame, CancellationToken ct);
     Task UploadVideoAsync(string sessionId, EncodedUnit unit, CancellationToken ct);
+    Task UploadAudioAsync(string sessionId, AudioChunk chunk, CancellationToken ct);
 }
 
 public sealed class BackendLiveFrameSink(BackendClient backend, DeviceTokenProvider tokens) : ILiveFrameSink
@@ -27,10 +28,16 @@ public sealed class BackendLiveFrameSink(BackendClient backend, DeviceTokenProvi
         string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
         await backend.UploadVideoAsync(token, sessionId, unit.Data, unit.Key, unit.Width, unit.Height, ct).ConfigureAwait(false);
     }
+
+    public async Task UploadAudioAsync(string sessionId, AudioChunk chunk, CancellationToken ct)
+    {
+        string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
+        await backend.UploadAudioAsync(token, sessionId, chunk.Pcm, chunk.Rate, chunk.Channels, ct).ConfigureAwait(false);
+    }
 }
 
 /// <summary>
-/// The PC side of the live screen (view 0.6.0, control 0.7.0, adaptive quality 0.8.0, H.264 video 0.9.0): decides on <c>session.request</c>, then captures the chosen
+/// The PC side of the live screen (view 0.6.0, control 0.7.0, adaptive quality 0.8.0, H.264 video 0.9.0, sound 0.9.1): decides on <c>session.request</c>, then captures the chosen
 /// monitor and uploads frames until the session ends. One session at a time. The person at the PC is always told
 /// (a Windows notice when it starts and ends, the tray tooltip and a tray item to stop it while it runs).
 /// </summary>
@@ -39,6 +46,8 @@ public sealed class LiveViewHost : IDisposable
     /// <summary>How long to wait before looking again when the screen did not change.</summary>
     internal static readonly TimeSpan UnchangedRecheck = TimeSpan.FromMilliseconds(100);
     private const int MaxUploadFailures = 5;
+    /// <summary>How much sound goes in one upload: short enough to stay close to the picture.</summary>
+    internal static readonly TimeSpan AudioChunkTime = TimeSpan.FromMilliseconds(40);
 
     private readonly AgentConfigStore _config;
     private readonly IQuickActions _quick;
@@ -47,6 +56,7 @@ public sealed class LiveViewHost : IDisposable
     private readonly IRemoteInput _input;
     private readonly IFrameSourceFactory _sources;
     private readonly IVideoEncoderFactory _video;
+    private readonly IAudioSourceFactory _audio;
     private readonly HashSet<string> _buttonsDown = [];
     private readonly ILogger<LiveViewHost> _log;
     private readonly object _gate = new();
@@ -55,13 +65,15 @@ public sealed class LiveViewHost : IDisposable
     private sealed record Running(string SessionId, string? UserId, int Monitor, CancellationTokenSource Cts, Func<WsEnvelope, Task> Send)
     {
         public Task Loop { get; set; } = Task.CompletedTask;
+        public Task Audio { get; set; } = Task.CompletedTask;
         public FrameTuner Tuner { get; } = new();
         public VideoTuner Video { get; } = new();
     }
 
     public LiveViewHost(AgentConfigStore config, IQuickActions quick, ILiveFrameSink sink, IUserNotifier notifier, ILogger<LiveViewHost> log,
-        IRemoteInput? input = null, IFrameSourceFactory? sources = null, IVideoEncoderFactory? video = null)
+        IRemoteInput? input = null, IFrameSourceFactory? sources = null, IVideoEncoderFactory? video = null, IAudioSourceFactory? audio = null)
     {
+        _audio = audio ?? new NoAudioSourceFactory();
         _video = video ?? new NoVideoEncoderFactory();
         _input = input ?? new WindowsRemoteInput();
         _sources = sources ?? new QuickFrameSourceFactory(quick);
@@ -79,6 +91,7 @@ public sealed class LiveViewHost : IDisposable
     public string? ActiveSessionId { get { lock (_gate) return _current?.SessionId; } }
     public bool Active => ActiveSessionId is not null;
     internal Task CurrentLoop { get { lock (_gate) return _current?.Loop ?? Task.CompletedTask; } }
+    internal Task CurrentAudio { get { lock (_gate) return _current?.Audio ?? Task.CompletedTask; } }
 
     private static bool Pt => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
 
@@ -96,11 +109,18 @@ public sealed class LiveViewHost : IDisposable
         lock (_gate) _current = run;
         // H.264 when the phone can play it and this PC has a hardware encoder (0.9.0); JPEG frames otherwise.
         bool video = req.Video?.Contains("H264") == true && _video.Available;
-        await SendQuietly(send, WsEnvelope.Create(WsTypes.SessionAccept, new SessionDecisionPayload(req.SessionId, null, video ? "H264" : null), deviceId)).ConfigureAwait(false);
+        // The PC's sound too when the phone can play it and the default playback device can be captured (0.9.1).
+        bool audio = req.Audio?.Contains("PCM16") == true && _audio.Available;
+        await SendQuietly(send, WsEnvelope.Create(WsTypes.SessionAccept,
+            new SessionDecisionPayload(req.SessionId, null, video ? "H264" : null, audio ? "PCM16" : null), deviceId)).ConfigureAwait(false);
         _notifier.Notify(Pt ? "Seu celular está vendo a tela" : "Your phone is viewing the screen",
-            Pt ? "Ele também pode usar o mouse e o teclado. Para parar, use o ícone do PC Link perto do relógio."
-               : "It can also use the mouse and keyboard. To stop it, use the PC Link icon next to the clock.");
+            audio
+                ? (Pt ? "Ele também ouve o som do PC e pode usar o mouse e o teclado. Para parar, use o ícone do PC Link perto do relógio."
+                      : "It also hears the PC's sound and can use the mouse and keyboard. To stop it, use the PC Link icon next to the clock.")
+                : (Pt ? "Ele também pode usar o mouse e o teclado. Para parar, use o ícone do PC Link perto do relógio."
+                      : "It can also use the mouse and keyboard. To stop it, use the PC Link icon next to the clock."));
         run.Loop = Task.Run(() => video ? VideoLoopAsync(run, deviceId) : FrameLoopAsync(run, deviceId));
+        if (audio) run.Audio = Task.Run(() => AudioLoopAsync(run));
         Changed?.Invoke();
     }
 
@@ -389,7 +409,52 @@ public sealed class LiveViewHost : IDisposable
         finally { source?.Dispose(); }
     }
 
-    private static async Task DelayQuietly(TimeSpan delay, CancellationToken ct)
+    /// <summary>
+    /// Sends the PC's sound in ~40 ms chunks while the session runs (0.9.1). Sound problems never end the session:
+    /// the picture goes on without it.
+    /// </summary>
+    private async Task AudioLoopAsync(Running run)
+    {
+        var ct = run.Cts.Token;
+        int failures = 0;
+        IAudioSource? source = null;
+        try
+        {
+            source = _audio.Open();
+            _log.LogInformation("Live view {Session} sends the PC's sound", run.SessionId);
+            while (!ct.IsCancellationRequested)
+            {
+                var chunk = source.Next(AudioChunkTime);
+                if (chunk is null) continue; // nothing plays
+                try
+                {
+                    await _sink.UploadAudioAsync(run.SessionId, chunk, ct).ConfigureAwait(false);
+                    failures = 0;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+                catch (BackendException ex) when (ex.Status is HttpStatusCode.Gone or HttpStatusCode.NotFound or HttpStatusCode.Conflict)
+                {
+                    return; // the session is over, or the server has no sound for it
+                }
+                catch (Exception ex) when (ex is BackendException or HttpRequestException or TaskCanceledException)
+                {
+                    if (++failures >= MaxUploadFailures)
+                    {
+                        _log.LogWarning("Live view {Session}: sound stopped after repeated errors: {Message}", run.SessionId, ex.Message);
+                        return;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _log.LogWarning("Live view {Session}: sound unavailable ({Message})", run.SessionId, ex.Message);
+        }
+        finally { source?.Dispose(); }
+    }
+
+    private static async Task DelayQuietly(
+TimeSpan delay, CancellationToken ct)
     {
         try { await Task.Delay(delay, ct).ConfigureAwait(false); } catch (OperationCanceledException) { }
     }
