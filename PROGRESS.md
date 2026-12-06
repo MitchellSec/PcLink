@@ -54,7 +54,7 @@ _Last updated: 2026-12-05._
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 206 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 215 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -113,6 +113,21 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.0 "Vídeo 60 fps" (still RELAY: same session, input and quality messages). The phone asks
+  `video: ["H264"]`; the PC accepts with `video: "H264"` when it has a hardware encoder and PUTs Annex B access units
+  (`/agent/sessions/{id}/video`); the phone long-polls batches (`/sessions/{id}/video`, from the newest key unit when
+  behind), up to 8 units in flight; `409 VIDEO_UNAVAILABLE` sends the phone back to JPEG frames (older PC, no encoder,
+  encoder failure). PC: DXGI → GPU video processor (scale + NV12) → hardware encoder MFT on the same GPU (Media
+  Foundation: Quick Sync here, NVENC / AMF elsewhere), pipelined, 1 ms timer during the session; AUTO 1920 px 10 Mbps
+  stepping to 1600 / 1280 when the phone lags, Nítida 1920 px 16 Mbps, Rápida 1280 px 5 Mbps; a still screen is
+  re-encoded twice to sharpen it. Phone: MediaCodec on a fitted TextureView (same zoom, pan, touch mapping). Server
+  also ends sessions of a PC that reconnects (an agent restart left an orphan session). Tests: backend
+  `LiveViewTest.videoUnitsFlow…` (back-pressure, key-unit restart, JPEG fallback, orphan), Windows 215 (VideoTuner,
+  AnnexB, video host fakes; `PCLINK_HW_TESTS=1` runs the real GPU encoder), Android `videoRecordsAreSplitIntoUnits`.
+  Measured on the dev PC (Intel UHD 630 Quick Sync, 75 Hz monitor, test window drawing 63 fps): encoder alone 52 fps at
+  1080p, 59 at 720p (first cut 21 fps: 15.6 ms timer and waiting for each unit); capture + encode ~5 ms per frame.
+  Emulator (software decoder) shows 22–27 fps at 1080p and 25–30 at 720p — it is the limit there; the PC sent up to
+  48 fps when the emulator kept up. Not measured on a real phone yet (hardware decoders should keep up with 60 fps).
 * ✅ 2026-12-05 v0.8.1 "Mais fps" (agent only; Android stays 0.8.0, no protocol change). The PC captures with DXGI
   Desktop Duplication (`DxgiFrameSource`, Vortice.Direct3D11): the GPU hands over only changed frames, then a staging
   copy, a parallel box downscale (`BoxScaler`) and JPEG. Falls back to GDI (rotated monitor, no driver support).
@@ -193,6 +208,7 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
+* ✅ 2026-12-06 deployed 0.9.0 (see the deploy check below). The dev PC runs installer 0.9.0.
 * ✅ 2026-12-05 deployed 0.8.1 source (APK unchanged: 0.8.0, versionCode 14). The dev PC runs installer 0.8.1.
 * ✅ 2026-12-05 deployed 0.8.0 (versionCode 14, sha256 `a0bfdf0b…7dca6e1e`, signer `d3132916…efc64`): manifest, served APK
   hash and signer checked in production. The dev PC runs installer 0.8.0 (it is needed: the agent changed).
@@ -388,5 +404,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 9. ✅ 0.7.0 published (mouse + keyboard control). Real phone: "Controlar", tap, drag, type with "Teclado".
 10. ✅ 0.8.0 published (smoother relay). Real phone: compare fps with Auto / Nítida / Rápida on Wi-Fi and Tailscale.
     0.8.1 (DXGI capture, ≤ 30 fps): on the real phone, compare with 0.8.0 (the PC needs installer 0.8.1).
-11. Next: 0.9.0 (WebRTC/H.264 transport, audio).
+11. ✅ 0.9.0 published (H.264 video, ~60 fps). Real phone: compare fps and latency with 0.8.x on Wi-Fi and Tailscale,
+    try Nítida / Rápida, check the picture after rotating and coming back to the app.
+12. Next: 0.9.1 (audio WASAPI → Opus, direct WebRTC path with TURN for other networks).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
