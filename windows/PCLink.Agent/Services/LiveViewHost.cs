@@ -284,9 +284,25 @@ public sealed class LiveViewHost : IDisposable
         int failures = 0, sent = 0;
         long bytes = 0;
         var rate = Stopwatch.StartNew();
-        var upload = new Stopwatch();
-        var pace = Stopwatch.StartNew();
-        var minInterval = TimeSpan.FromSeconds(1.0 / VideoTuner.Fps);
+        var step = new Stopwatch();
+        double nextMs = 0, uploadMs = 0, encodeMs = 0;
+        // One upload runs while the next frame is captured and encoded; awaiting it before the next keeps one in flight.
+        Task<TimeSpan>? inFlight = null;
+        async Task<TimeSpan> UploadTimed(EncodedUnit u)
+        {
+            var sw = Stopwatch.StartNew();
+            await _sink.UploadVideoAsync(run.SessionId, u, ct).ConfigureAwait(false);
+            return sw.Elapsed;
+        }
+        async Task FinishUpload()
+        {
+            if (inFlight is null) return;
+            var t = inFlight;
+            inFlight = null;
+            var took = await t.ConfigureAwait(false);
+            run.Video.Report(took);
+            uploadMs += took.TotalMilliseconds;
+        }
         IVideoSource? source = null;
         VideoSettings? opened = null;
         try
@@ -305,21 +321,26 @@ public sealed class LiveViewHost : IDisposable
                         _log.LogInformation("Live view {Session} sends H.264 with {Encoder}: {Side} px, {Mbps} Mbps, {Fps} fps",
                             run.SessionId, source.Name, want.MaxSide, want.Bitrate / 1_000_000, want.Fps);
                     }
-                    var left = minInterval - pace.Elapsed;
-                    if (left > TimeSpan.Zero) await DelayQuietly(left, ct).ConfigureAwait(false);
+                    // No sleeping here: the capture follows the monitor refresh and the source keeps to the frame rate.
+                    step.Restart();
                     var unit = source.Next(UnchangedRecheck);
-                    if (unit is null) continue;
-                    pace.Restart();
-                    upload.Restart();
-                    await _sink.UploadVideoAsync(run.SessionId, unit, ct).ConfigureAwait(false);
-                    run.Video.Report(upload.Elapsed);
+                    if (unit is null)
+                    {
+                        if (inFlight is { IsCompleted: true }) await FinishUpload().ConfigureAwait(false);
+                        continue;
+                    }
+                    nextMs += step.Elapsed.TotalMilliseconds;
+                    encodeMs += source.LastEncode.TotalMilliseconds;
+                    await FinishUpload().ConfigureAwait(false);
+                    inFlight = UploadTimed(unit);
                     sent++;
                     bytes += unit.Data.Length;
                     if (rate.Elapsed >= TimeSpan.FromSeconds(10))
                     {
-                        _log.LogInformation("Live view {Session}: {Fps:F1} frames/s sent, {Width}x{Height}, {Mbps:F1} Mbps, mode {Mode}",
+                        _log.LogInformation("Live view {Session}: {Fps:F1} frames/s sent, {Width}x{Height}, {Mbps:F1} Mbps, mode {Mode}; per frame: capture+encode {Next:F1} ms (encode {Enc:F1} ms), upload {Up:F1} ms",
                             run.SessionId, sent / rate.Elapsed.TotalSeconds, unit.Width, unit.Height,
-                            bytes * 8 / rate.Elapsed.TotalSeconds / 1e6, run.Video.Mode);
+                            bytes * 8 / rate.Elapsed.TotalSeconds / 1e6, run.Video.Mode, nextMs / sent, encodeMs / sent, uploadMs / sent);
+                        nextMs = uploadMs = encodeMs = 0;
                         sent = 0;
                         bytes = 0;
                         rate.Restart();
@@ -343,7 +364,8 @@ public sealed class LiveViewHost : IDisposable
                     if (ActiveSessionId == run.SessionId) Stop("CAPTURE_FAILED", notify: true);
                     return;
                 }
-                catch (BackendException ex) when (ex.Status != HttpStatusCode.Conflict)
+                catch (Exception ex) when ((ex is BackendException b && b.Status != HttpStatusCode.Conflict) || ex is HttpRequestException
+                                           || (ex is TaskCanceledException && !ct.IsCancellationRequested))
                 {
                     if (++failures >= MaxUploadFailures)
                     {

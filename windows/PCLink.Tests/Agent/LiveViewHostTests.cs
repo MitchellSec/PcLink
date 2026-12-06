@@ -507,3 +507,22 @@ public class HardwareVideoTests
         }
     }
 }
+
+/// <summary>Measurement on a real PC (PCLINK_HW_TESTS=1): units per second from monitor 1 while something moves on it.</summary>
+public class HardwareVideoRateTests
+{
+    [Fact]
+    public void GpuEncoderRate()
+    {
+        if (Environment.GetEnvironmentVariable("PCLINK_HW_TESTS") != "1") return;
+        foreach (var side in new[] { 1920, 1280 })
+        {
+            using var source = new MediaFoundationVideoFactory().Open(0, new VideoSettings(side, 10_000_000, 60));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int units = 0;
+            while (sw.Elapsed < TimeSpan.FromSeconds(5)) if (source.Next(TimeSpan.FromMilliseconds(100)) is not null) units++;
+            var e = (H264ScreenEncoder)source;
+            Console.WriteLine($"{side} px: {units / 5.0:F1} units/s; frames {e.StatFrames}, encodes {e.StatEncodes}, early {e.StatEarly}, late {e.StatLate}, waited for input {e.StatNoInputMs} ms");
+        }
+    }
+}

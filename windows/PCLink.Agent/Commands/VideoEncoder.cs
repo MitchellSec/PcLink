@@ -22,6 +22,9 @@ public interface IVideoSource : IDisposable
 
     /// <summary>The next access unit, or null when the screen did not change within <paramref name="wait"/>.</summary>
     EncodedUnit? Next(TimeSpan wait);
+
+    /// <summary>How long the last unit took in the encoder (for the log).</summary>
+    TimeSpan LastEncode => TimeSpan.Zero;
 }
 
 public interface IVideoEncoderFactory
@@ -104,6 +107,9 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
     /// <summary>After this long without a change the last picture is encoded again, once or twice, to sharpen it.</summary>
     private static readonly TimeSpan Refine = TimeSpan.FromMilliseconds(250);
     private const int MaxRefines = 2;
+    [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
+    private bool _timer;
     private static readonly object StartLock = new();
     private static bool _started;
 
@@ -129,8 +135,15 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
     private volatile Exception? _failure;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private TimeSpan _lastEncoded;
-    private bool _havePicture;
+    /// <summary>Frames closer than this are not encoded: 3/4 of a frame at the target rate, so 60 and 75 Hz monitors keep
+    /// every frame (their pace is irregular when an app draws at its own rate) and a 144 Hz one sends every other.</summary>
+    private readonly TimeSpan _minInterval;
+    private bool _havePicture, _dirty;
+    public TimeSpan LastEncode { get; private set; }
+    internal int StatFrames, StatEncodes, StatEarly, StatNoInputMs, StatLate;
     private int _refines, _slot;
+    /// <summary>Frames given to the encoder whose unit has not been returned yet.</summary>
+    private int _inEncoder;
     private int _w, _h, _srcW, _srcH;
 
     public string Name { get; private set; } = "H.264";
@@ -139,6 +152,10 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
     {
         _monitor = monitor;
         _settings = settings;
+        _minInterval = TimeSpan.FromSeconds(0.75 / settings.Fps);
+        // 1 ms timer while the session runs: the default 15.6 ms turns every short capture wait into a lost frame
+        // (measured: ~34 fps instead of 60). Only this process is affected (Windows 10 2004+); ended in Dispose.
+        _timer = timeBeginPeriod(1) == 0;
         Startup();
         try { WindowsQuickActions.WithPhysicalPixels(() => { Create(); return 0; }); }
         catch { Dispose(); throw; }
@@ -326,13 +343,18 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
     public EncodedUnit? Next(TimeSpan wait)
     {
         if (_failure is { } f) throw new InvalidOperationException("The H.264 encoder failed: " + f.Message, f);
-        if (_outputs.TryTake(out var ready)) return ready; // a late unit from the previous frame
+        if (_outputs.TryTake(out var ready)) { _inEncoder--; return ready; } // the unit of an earlier frame
         if (_dup is null)
         {
             // Lost earlier (resolution change, secure desktop): try again; SCREEN_UNAVAILABLE makes the loop wait.
             _dup = DxgiFrameSource.Duplicate(_output!, _device!);
         }
-        var result = _dup.AcquireNextFrame((uint)Math.Max(1, wait.TotalMilliseconds), out var info, out IDXGIResource? resource);
+        // With a newer picture waiting to be encoded, only wait until it may go.
+        var sinceLast = _clock.Elapsed - _lastEncoded;
+        if (_dirty) wait = _minInterval - sinceLast;
+        if (_dirty && wait < TimeSpan.FromMilliseconds(1)) wait = TimeSpan.Zero;
+        else if (_inEncoder > 0) wait = TimeSpan.FromMilliseconds(2); // a unit is on its way: come back for it soon
+        var result = _dup.AcquireNextFrame((uint)Math.Clamp(wait.TotalMilliseconds, 0, 10_000), out var info, out IDXGIResource? resource);
         bool changed = false;
         if (result.Success)
         {
@@ -359,23 +381,30 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
         }
         if (changed)
         {
+            StatFrames++;
             _havePicture = true;
+            _dirty = true;
             _refines = 0;
         }
-        else if (!_havePicture || _refines >= MaxRefines || _clock.Elapsed - _lastEncoded < Refine)
+        if (_dirty)
         {
-            return null;
+            if (_clock.Elapsed - _lastEncoded < _minInterval - TimeSpan.FromMilliseconds(1)) { StatEarly++; return null; } // too soon: the next call encodes the newest
+            _dirty = false;
+            return Encode();
         }
-        else
-        {
-            _refines++;
-        }
+        if (!_havePicture || _refines >= MaxRefines || _clock.Elapsed - _lastEncoded < Refine) return null;
+        _refines++;
         return Encode();
     }
 
     private EncodedUnit? Encode()
     {
-        if (!_needInput.Wait(TimeSpan.FromSeconds(2))) throw new TimeoutException("The H.264 encoder stopped asking for frames.");
+        var started = _clock.Elapsed;
+        StatEncodes++;
+        var w0 = _clock.Elapsed;
+        bool asked = _needInput.Wait(TimeSpan.FromSeconds(2));
+        StatNoInputMs += (int)(_clock.Elapsed - w0).TotalMilliseconds;
+        if (!asked) throw new TimeoutException("The H.264 encoder stopped asking for frames.");
         if (_failure is { } f) throw new InvalidOperationException("The H.264 encoder failed: " + f.Message, f);
         int slot = _slot++ % Pool;
         var stream = new VideoProcessorStream { Enable = true, InputSurface = _inView! };
@@ -389,7 +418,13 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
         sample.SampleDuration = TimeSpan.TicksPerSecond / _settings.Fps;
         _mft!.ProcessInput(0, sample, 0);
         // Low-latency encoders answer within a few ms; a unit that comes later is returned by the next call.
-        return _outputs.TryTake(out var unit, TimeSpan.FromMilliseconds(100)) ? unit : null;
+        _inEncoder++;
+        // Pipelined: the encoder works on this frame while the next one is captured. Its unit (usually the previous
+        // frame's) is returned now when ready, else by a later call. Waiting here for every frame halved the frame rate.
+        LastEncode = _clock.Elapsed - started; // waiting for the encoder to ask, scaling, submitting
+        if (_outputs.TryTake(out var unit)) { _inEncoder--; return unit; }
+        StatLate++;
+        return null;
     }
 
     public void Dispose()
@@ -418,5 +453,6 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
         _device?.Dispose();
         _outputs.Dispose();
         _needInput.Dispose();
+        if (_timer) { timeEndPeriod(1); _timer = false; }
     }
 }
