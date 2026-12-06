@@ -90,6 +90,10 @@
     <string name="dash_cpu_history">CPU · last 60 s</string>
     <string name="dash_free">%1$s free</string>
     <string name="dash_uptime">Up %1$s</string>
+    <string name="dash_tiles_hint">Touch and hold a tile, then drag it to change places.</string>
+    <string name="dash_tiles_reset">Restore tile order</string>
+    <string name="dash_tiles_earlier">Move earlier</string>
+    <string name="dash_tiles_later">Move later</string>
     <string name="dash_coming">Files and clipboard are coming in the next versions.</string>
     <string name="power_title">Power</string>
     <string name="power_allow_body">Let this phone lock, sleep, restart or shut down this PC. You can turn it off again at any time.</string>

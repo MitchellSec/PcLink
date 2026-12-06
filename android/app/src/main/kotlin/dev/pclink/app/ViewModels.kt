@@ -266,8 +266,20 @@ sealed interface PowerOutcome {
 class DashboardViewModel @Inject constructor(
     private val repo: PcLinkRepository,
     savedState: androidx.lifecycle.SavedStateHandle,
+    private val layout: TileLayoutStore,
 ) : ViewModel() {
     private val deviceId: String = checkNotNull(savedState["id"])
+
+    /** The tile order chosen for this PC (0.9.3); null = the default rows. */
+    val tileOrder: StateFlow<List<String>?> = layout.orders.map { it[deviceId] }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, layout.orders.value[deviceId])
+
+    /** Long press and drag: [from] and [to] swap places among the tiles [shown] now. */
+    fun moveTile(shown: List<String>, from: String, to: String) {
+        layout.save(deviceId, dev.pclink.app.moveTile(shown, from, to))
+    }
+
+    fun resetTiles() = layout.reset(deviceId)
     private val _state = MutableStateFlow(DashboardUiState())
     val state: StateFlow<DashboardUiState> = _state.asStateFlow()
 

@@ -91,6 +91,10 @@
     <string name="dash_cpu_history">CPU · últimos 60 s</string>
     <string name="dash_free">%1$s livres</string>
     <string name="dash_uptime">Ligado há %1$s</string>
+    <string name="dash_tiles_hint">Toque e segure um bloco e arraste para mudar de lugar.</string>
+    <string name="dash_tiles_reset">Restaurar ordem dos blocos</string>
+    <string name="dash_tiles_earlier">Mover para antes</string>
+    <string name="dash_tiles_later">Mover para depois</string>
     <string name="dash_coming">Arquivos e área de transferência chegam nas próximas versões.</string>
     <string name="power_title">Energia</string>
     <string name="power_allow_body">Permita que este celular bloqueie, suspenda, reinicie ou desligue este PC. Você pode desativar quando quiser.</string>

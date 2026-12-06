@@ -16,6 +16,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +24,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -288,7 +296,18 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -
             Spacer(Modifier.height(Spacing.s))
             Notice(stringResource(R.string.dash_paused))
         }
-        TileGrid(dashTiles(t))
+        val order by vm.tileOrder.collectAsStateWithLifecycle()
+        val tiles = dashTiles(t)
+        val byKey = tiles.flatten().associateBy { it.key }
+        val rows = dev.pclink.app.arrangeTiles(tiles.map { r -> r.map { it.key } }, order).map { r -> r.mapNotNull(byKey::get) }
+        TileGrid(rows) { from, to -> vm.moveTile(rows.flatten().map { it.key }, from, to) }
+        if (order != null) {
+            TextButton(onClick = vm::resetTiles, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.dash_tiles_reset), color = PcLinkTheme.colors.textMuted)
+            }
+        } else {
+            Text(stringResource(R.string.dash_tiles_hint), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        }
         PcCard {
             Overline(stringResource(R.string.dash_cpu_history))
             Spacer(Modifier.height(Spacing.s))
@@ -308,7 +327,8 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -
 private fun TileRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s), content = content)
 
-private data class DashTile(val label: String, val value: Float?, val format: (Float) -> String, val caption: String? = null)
+/** [key] names the tile for the order the person chose (0.9.3): stable across samples. */
+private data class DashTile(val key: String, val label: String, val value: Float?, val format: (Float) -> String, val caption: String? = null)
 
 /**
  * The GPU shown beside the CPU: the first one with a temperature sensor (usually the dedicated card), else the first;
@@ -331,21 +351,21 @@ private fun dashTiles(t: dev.pclink.core.model.TelemetrySample?): List<List<Dash
     val main = mainGpuIndex(gpus)
     val gpuLabel = stringResource(R.string.dash_gpu)
     val gpuTempLabel = stringResource(R.string.dash_gpu_temp)
-    fun gpuPct(i: Int) = DashTile(gpuLabel, gpus[i].usagePercent?.toFloat(), ::pct, shortGpuName(gpus[i].name))
-    fun gpuTemp(i: Int) = gpus[i].temperatureC?.let { DashTile(gpuTempLabel, it.toFloat(), ::temp, shortGpuName(gpus[i].name)) }
+    fun gpuPct(i: Int) = DashTile("gpu:$i:${gpus[i].name}", gpuLabel, gpus[i].usagePercent?.toFloat(), ::pct, shortGpuName(gpus[i].name))
+    fun gpuTemp(i: Int) = gpus[i].temperatureC?.let { DashTile("gpu_temp:$i:${gpus[i].name}", gpuTempLabel, it.toFloat(), ::temp, shortGpuName(gpus[i].name)) }
     rows += listOfNotNull(
-        DashTile(stringResource(R.string.dash_cpu), cpu?.usagePercent?.toFloat(), ::pct,
+        DashTile("cpu", stringResource(R.string.dash_cpu), cpu?.usagePercent?.toFloat(), ::pct,
             cpu?.clockMhz?.let { String.format(Locale.getDefault(), "%.1f GHz", it / 1000) }),
         if (main >= 0) gpuPct(main) else null,
     )
     rows += listOfNotNull(
-        if (t == null || cpu?.temperatureC != null) DashTile(stringResource(R.string.dash_cpu_temp), cpu?.temperatureC?.toFloat(), ::temp,
+        if (t == null || cpu?.temperatureC != null) DashTile("cpu_temp", stringResource(R.string.dash_cpu_temp), cpu?.temperatureC?.toFloat(), ::temp,
             if (cpu?.temperatureSource == "ACPI") stringResource(R.string.dash_temp_acpi) else null) else null,
         if (main >= 0) gpuTemp(main) else null,
     )
     val mem = t?.memory
     val memPct = mem?.usagePercent ?: mem?.let { m -> if (m.totalBytes != null && m.usedBytes != null && m.totalBytes!! > 0) m.usedBytes!! * 100.0 / m.totalBytes!! else null }
-    tiles += DashTile(stringResource(R.string.dash_ram), memPct?.toFloat(), ::pct,
+    tiles += DashTile("ram", stringResource(R.string.dash_ram), memPct?.toFloat(), ::pct,
         mem?.let { m -> if (m.usedBytes != null && m.totalBytes != null) "${gb(m.usedBytes!!)} / ${gb(m.totalBytes!!)}" else null })
     gpus.indices.filter { it != main }.forEach { i ->
         tiles += gpuPct(i)
@@ -354,28 +374,94 @@ private fun dashTiles(t: dev.pclink.core.model.TelemetrySample?): List<List<Dash
     val disks = t?.disks.orEmpty().ifEmpty { if (t == null) listOf(dev.pclink.core.model.DiskInfo()) else emptyList() }
     disks.forEach { disk ->
         val used = disk.totalBytes?.let { total -> disk.freeBytes?.let { free -> if (total > 0) (total - free) * 100.0 / total else null } }
-        tiles += DashTile(stringResource(R.string.dash_disk, disk.name?.trimEnd('\\') ?: ""), used?.toFloat(), ::pct,
+        tiles += DashTile("disk:${disk.name}", stringResource(R.string.dash_disk, disk.name?.trimEnd('\\') ?: ""), used?.toFloat(), ::pct,
             disk.freeBytes?.let { stringResource(R.string.dash_free, gb(it)) })
     }
     val nets = t?.network.orEmpty().filter { it.rxBytesPerSec != null || it.txBytesPerSec != null }
     if (nets.isNotEmpty()) {
         val rx = nets.sumOf { it.rxBytesPerSec ?: 0L }
         val tx = nets.sumOf { it.txBytesPerSec ?: 0L }
-        tiles += DashTile(stringResource(R.string.dash_net), (rx + tx).toFloat(), ::speed, "↓ ${speed(rx.toFloat())} · ↑ ${speed(tx.toFloat())}")
+        tiles += DashTile("net", stringResource(R.string.dash_net), (rx + tx).toFloat(), ::speed, "↓ ${speed(rx.toFloat())} · ↑ ${speed(tx.toFloat())}")
     }
     return (rows + tiles.chunked(2)).filter { it.isNotEmpty() }
 }
 
-/** One or two tiles per row, every tile in a row as tall as the tallest one; a single tile takes the whole row. */
+/**
+ * One or two tiles per row, every tile in a row as tall as the tallest one; a single tile takes the whole row.
+ * Long press a tile and drag it onto another to swap places (0.9.3); screen readers get "move earlier / later" actions.
+ */
 @Composable
-private fun TileGrid(rows: List<List<DashTile>>) {
+private fun TileGrid(rows: List<List<DashTile>>, onMove: (from: String, to: String) -> Unit) {
+    val move by androidx.compose.runtime.rememberUpdatedState(onMove)
+    val bounds = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+    var dragging by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var offset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var target by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val keys = rows.flatten().map { it.key }
+    val earlier = stringResource(R.string.dash_tiles_earlier)
+    val later = stringResource(R.string.dash_tiles_later)
+    val outline = PcLinkTheme.colors.primary
     rows.forEach { row ->
         Row(
-            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                .zIndex(if (row.any { it.key == dragging }) 1f else 0f),
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
             row.forEach { tile ->
-                MetricTile(tile.label, tile.value, tile.format, Modifier.weight(1f).fillMaxHeight(), caption = tile.caption)
+                val key = tile.key
+                val lifted = dragging == key
+                val i = keys.indexOf(key)
+                MetricTile(
+                    tile.label, tile.value, tile.format,
+                    Modifier.weight(1f).fillMaxHeight()
+                        .zIndex(if (lifted) 1f else 0f)
+                        .onGloballyPositioned { if (dragging != key) bounds[key] = it.boundsInRoot() }
+                        .graphicsLayer {
+                            if (lifted) {
+                                translationX = offset.x
+                                translationY = offset.y
+                                scaleX = 1.04f
+                                scaleY = 1.04f
+                                shadowElevation = 24f
+                            }
+                        }
+                        .then(if (target == key) Modifier.border(2.dp, outline, PcLinkShapes.medium) else Modifier)
+                        .semantics {
+                            customActions = listOfNotNull(
+                                keys.getOrNull(i - 1)?.let { prev -> androidx.compose.ui.semantics.CustomAccessibilityAction(earlier) { move(key, prev); true } },
+                                keys.getOrNull(i + 1)?.let { next -> androidx.compose.ui.semantics.CustomAccessibilityAction(later) { move(key, next); true } },
+                            )
+                        }
+                        .pointerInput(key) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    dragging = key
+                                    offset = androidx.compose.ui.geometry.Offset.Zero
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    offset += amount
+                                    val at = bounds[key]?.center?.plus(offset)
+                                    target = at?.let { p -> bounds.entries.firstOrNull { it.key != key && it.key in keys && it.value.contains(p) }?.key }
+                                },
+                                onDragEnd = {
+                                    val to = target
+                                    dragging = null
+                                    target = null
+                                    offset = androidx.compose.ui.geometry.Offset.Zero
+                                    if (to != null) move(key, to)
+                                },
+                                onDragCancel = {
+                                    dragging = null
+                                    target = null
+                                    offset = androidx.compose.ui.geometry.Offset.Zero
+                                },
+                            )
+                        },
+                    caption = tile.caption,
+                )
             }
         }
     }

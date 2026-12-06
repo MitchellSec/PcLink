@@ -113,6 +113,13 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.3 "Blocos móveis" (Android only). On the PC page, touch and hold a tile, drag it onto another and
+  they swap places (the others stay, so pairs like CPU | GPU are not broken). The order is kept per PC on this phone
+  (`TileLayoutStore`, SharedPreferences); new tiles (a new disk) come last; "Restaurar ordem dos blocos" goes back to
+  the default rows; a hint shows while the default is in use; TalkBack gets "Mover para antes / depois". Tests:
+  `TileLayoutTest` (default rows, saved order, new tiles last, swap), Android 54 green. Emulator against the dev PC:
+  `input draganddrop` RAM → CPU and RAM → Disco D swapped them, the order survived closing the app, restore brought
+  the default back. A first cut shifted the other tiles (insert) and broke the pairs; swapping fixed it.
 * ✅ 2026-12-06 v0.9.2 "CPU e GPU lado a lado" (Android only). The PC page pairs CPU % with GPU % and CPU temperature
   with GPU temperature; the GPU beside the CPU is the first with a temperature sensor (`mainGpuIndex`, unit-tested),
   other GPUs follow RAM. Checked on the emulator against the dev PC: CPU 50 % | GTX 1050 2 %, Temp. CPU 71 °C |
@@ -430,5 +437,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 12. ✅ 0.9.1 published (PC sound on the phone). Real phone: play a video on the PC, check the sound follows the picture
     on Wi-Fi and Tailscale, try "Sem som"; the PC needs installer 0.9.1.
 13. ✅ 0.9.2 published (CPU and GPU side by side on the PC page).
-14. Next: 0.9.3 (direct WebRTC path with TURN for other networks, Opus audio).
+14. ✅ 0.9.3 published (movable tiles on the PC page). Real phone: hold and drag a tile, close the app, check the order.
+15. Next: 0.9.4 (direct WebRTC path with TURN for other networks, Opus audio).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
