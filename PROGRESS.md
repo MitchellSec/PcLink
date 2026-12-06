@@ -113,6 +113,12 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.12 "Encerrar". Fix: the app closed on "Encerrar" in the live view (`IllegalStateException:
+  Unbalanced enter/exit` from okio: closing the stream body read the rest of the response while the reader thread was
+  still reading). The stream is now a Retrofit `Call` that is cancelled to stop (the socket closes, nothing is read),
+  then closed. Clipboard card: space under the text field and "Colar do celular" / "Enviar ao PC" as two pills of the
+  same shape ("Enviar ao PC" touched the field). Checked on the emulator: crash reproduced before the fix, then Ver tela
+  → Encerrar three times with no crash; Controles screenshot aligned. Android unit tests green.
 * ✅ 2026-12-06 v0.9.11 "Privacidade". Perfil no longer shows the server address, the PC name, its Tailscale address or
   the Tailscale account: only the PC's Tailscale state ("Ligado no PC", "Sem login"…) and a note to sign in to
   Tailscale on the phone with the same account used on the PC. The agent no longer reads or sends the Tailscale account
@@ -539,5 +545,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 21. ✅ 0.9.10 (VPN switch on the PC list). Real phone: switch it from the first screen.
 22. ✅ 0.9.11 (privacy: no account, PC name or addresses in Perfil; the PC stops sending the Tailscale account).
     Real phone + PC (installer 0.9.11): Perfil shows only states and the same-account note.
-23. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
+23. ✅ 0.9.12 (Encerrar no longer closes the app, clipboard buttons aligned). Real phone: Ver tela → Encerrar.
+24. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

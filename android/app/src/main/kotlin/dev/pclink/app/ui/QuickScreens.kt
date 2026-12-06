@@ -107,9 +107,11 @@ private fun ClipboardCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewMo
         }
         val phone = androidx.compose.ui.platform.LocalClipboardManager.current
         PcField(s.clipText, vm::onClipText, stringResource(R.string.quick_clip_field), Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        // 0.9.12: space under the field and two buttons of the same shape ("Enviar ao PC" touched the field).
+        Spacer(Modifier.height(Spacing.s))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
             PcButton(stringResource(R.string.quick_clip_paste_phone), { phone.getText()?.text?.let(vm::onClipText) }, Modifier.weight(1f),
-                style = PcButtonStyle.TEXT)
+                style = PcButtonStyle.OUTLINED)
             PcButton(stringResource(R.string.quick_clip_send), vm::sendClipboard, Modifier.weight(1f), style = PcButtonStyle.TONAL,
                 enabled = d.online && s.clipText.isNotEmpty() && s.clipBusy == null,
                 loading = s.clipBusy == dev.pclink.core.model.CommandType.CLIPBOARD_SET)

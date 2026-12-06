@@ -359,11 +359,12 @@ class PcLinkRepository @Inject constructor(
      * Opens the session's stream (0.9.6). Success(null) when the server has none (404: an older server, which then
      * gets the polled requests instead). The caller closes the body.
      */
-    suspend fun openLiveStream(sessionId: String): AppResult<okhttp3.ResponseBody?> = withContext(Dispatchers.IO) {
+    suspend fun openLiveStream(sessionId: String): AppResult<LiveStreamBody?> = withContext(Dispatchers.IO) {
         try {
-            val r = api.sessionStream(sessionId)
+            val call = api.sessionStream(sessionId)
+            val r = call.execute()
             when {
-                r.isSuccessful -> AppResult.Success(r.body())
+                r.isSuccessful -> AppResult.Success(r.body()?.let { LiveStreamBody(call, it) })
                 r.code() == 404 -> { r.errorBody()?.close(); AppResult.Success(null) }
                 else -> AppResult.Failure(dev.pclink.core.network.ErrorMapper.fromHttp(r.code(), r.errorBody()?.string()))
             }
@@ -455,3 +456,13 @@ class PcLinkRepository @Inject constructor(
 }
 
 fun AppError.isInvalidCredentials() = this is AppError.Api && this.code == dev.pclink.core.model.ErrorCode.INVALID_CREDENTIALS
+
+/**
+ * An open live stream (0.9.12). [stop] cancels the call: the socket closes at once and a blocked read ends with an
+ * error. Closing the body instead tried to read the rest of the stream while another thread was reading it, and the
+ * app crashed on "Encerrar".
+ */
+class LiveStreamBody(private val call: retrofit2.Call<okhttp3.ResponseBody>, val body: okhttp3.ResponseBody) {
+    fun stop() = call.cancel()
+    fun close() { call.cancel(); runCatching { body.close() } }
+}

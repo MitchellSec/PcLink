@@ -81,7 +81,8 @@ interface PcLinkApi {
     @GET("sessions/{id}/frame") suspend fun sessionFrame(@Path("id") id: String, @Query("after") after: Long): Response<okhttp3.ResponseBody>
     @GET("sessions/{id}/video") suspend fun sessionVideo(@Path("id") id: String, @Query("after") after: Long): Response<okhttp3.ResponseBody>
     /** One long response carrying video and sound (0.9.6); read as it arrives. */
-    @retrofit2.http.Streaming @GET("sessions/{id}/stream") suspend fun sessionStream(@Path("id") id: String): Response<okhttp3.ResponseBody>
+    // A Call (not suspend): stopping cancels it, which closes the socket without reading the rest (0.9.12).
+    @retrofit2.http.Streaming @GET("sessions/{id}/stream") fun sessionStream(@Path("id") id: String): retrofit2.Call<okhttp3.ResponseBody>
     @GET("sessions/{id}/audio") suspend fun sessionAudio(@Path("id") id: String, @Query("after") after: Long): Response<okhttp3.ResponseBody>
     @GET("turn/credentials") suspend fun turnCredentials(): Response<TurnCredentialsDto>
 
