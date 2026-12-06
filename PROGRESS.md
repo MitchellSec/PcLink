@@ -129,6 +129,8 @@ _Last updated: 2026-12-05._
   byte for byte; a phone photo went onto the PC clipboard (1920x1080). The first try of "Buscar imagem do PC" said
   "no picture": the server dropped `imageFile` from the result, fixed and covered by a test before release.
   Not done: transfers over a WebRTC data channel (needs the direct path).
+  Published: update.json 29 / 0.10.1, APK sha256 `5576d9f3â¦507add3c`, signer `d3132916â¦b58efc64`; installer 0.10.1
+  installed on the dev PC.
 * ✅ 2026-12-06 v0.10.0 "Arquivos+". File transfers check and resume (PROTOCOL.md, additive): `FILE_READ` results carry
   the chunk's `sha256` and the app compares it; `FILE_WRITE` takes an optional `sha256` that the agent checks before
   writing (`CHECKSUM_MISMATCH`, nothing written; also re-checked by `CommandValidator` and the server). A repeated
