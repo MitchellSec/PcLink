@@ -117,6 +117,7 @@ _Last updated: 2026-12-05._
   with GPU temperature; the GPU beside the CPU is the first with a temperature sensor (`mainGpuIndex`, unit-tested),
   other GPUs follow RAM. Checked on the emulator against the dev PC: CPU 50 % | GTX 1050 2 %, Temp. CPU 71 °C |
   Temp. GPU 43 °C, RAM | Intel UHD 630, Disco C: | Disco D:, Rede. Android 51 unit tests green.
+  Published: update.json 17 / 0.9.2, APK sha256 `9d7cb532…730e8321`, signer `d3132916…b58efc64`, source zip current.
 * ✅ 2026-12-06 v0.9.1 "Som do PC" (RELAY). The phone asks `audio: ["PCM16"]`; the PC accepts with `audio: "PCM16"`
   when it can capture its default playback device (WASAPI loopback, raw COM; never the microphone) and PUTs ~40 ms
   chunks of 16-bit PCM (`/agent/sessions/{id}/audio`, at most 2 channels, silence not sent); the server keeps ~1 s and
