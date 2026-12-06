@@ -98,11 +98,13 @@ public class PhoneScreenTests
     public async Task Page_shows_the_phone_and_can_only_stop_it()
     {
         var (receiver, source, _) = Create();
-        var server = new StatusPageServer(new AgentState(), NullLogger<StatusPageServer>.Instance, () => [], "abc123", receiver) { Port = 50123 };
+        var opened = new List<string>();
+        var server = new StatusPageServer(new AgentState(), NullLogger<StatusPageServer>.Instance, () => [], "abc123", receiver) { Port = 50123, OpenWindow = opened.Add };
         const string host = "127.0.0.1:50123";
         Assert.Equal(204, (await server.RespondAsync("GET", "/abc123/phone/frame?after=0", host, CancellationToken.None)).Status);
 
         receiver.OnStarted("s1", "Pixel 9");
+        Assert.Single(opened); // the page was not open yet
         source.Next.Add(() => new PhoneFrame(3, 720, 1600, Jpeg));
         var r = await server.RespondAsync("GET", "/abc123/phone/frame?after=0", host, CancellationToken.None);
         Assert.Equal(200, r.Status);

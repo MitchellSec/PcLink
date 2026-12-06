@@ -43,6 +43,8 @@ public sealed class StatusPageServer : BackgroundService
 
     internal string Token { get; }
     internal int Port { get; set; }
+    /// <summary>Opens the page window; tests replace it.</summary>
+    internal Action<string> OpenWindow { get; set; } = StatusPageWindow.Open;
 
     public StatusPageServer(AgentState state, ILogger<StatusPageServer> log, PhoneScreenReceiver? phone = null)
         : this(state, log, ConnectionCodeDisplay.Addresses, Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant(), phone) { }
@@ -62,7 +64,7 @@ public sealed class StatusPageServer : BackgroundService
     private void OnPhoneStarted()
     {
         if (Port == 0 || Environment.GetEnvironmentVariable("PCLINK_OPEN_PAGE") == "0") return;
-        if (Environment.TickCount64 - Interlocked.Read(ref _lastStatePoll) > 5_000) StatusPageWindow.Open(Url);
+        if (Environment.TickCount64 - Interlocked.Read(ref _lastStatePoll) > 5_000) OpenWindow(Url);
     }
 
     internal string Url => $"http://127.0.0.1:{Port}/{Token}/";
