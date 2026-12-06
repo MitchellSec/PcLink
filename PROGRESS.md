@@ -54,7 +54,7 @@ _Last updated: 2026-12-05._
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 187 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 206 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -113,6 +113,17 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.8.1 "Mais fps" (agent only; Android stays 0.8.0, no protocol change). The PC captures with DXGI
+  Desktop Duplication (`DxgiFrameSource`, Vortice.Direct3D11): the GPU hands over only changed frames, then a staging
+  copy, a parallel box downscale (`BoxScaler`) and JPEG. Falls back to GDI (rotated monitor, no driver support).
+  Measured on the dev PC at 1080p: ~100 ms per frame with GDI (CopyFromScreen 46 ms + bicubic resize 49 ms) → ~11 ms.
+  Pace cap 20 → 30 fps; AUTO now 800–1600 px (1920 only in Nítida: bigger frames cost the phone more to decode than
+  they show). The agent log names the source and the sent rate every 10 s. `BoxScalerTests` (2), `FrameTunerTests`
+  updated, 206 Windows tests green. Emulator against the dev PC (installer 0.8.1): log "captures with
+  DxgiFrameSource", ~15 frames/s sent in AUTO (1080p, 139 KB) and Rápida (960x540, 30 KB) — the rate the test screen
+  changed, so capture is no longer the limit; shown on the emulator: Auto 9–10, Nítida 7–10, Rápida 13–16 fps (its
+  software JPEG decode limits it). Known gap: a mode change on a still screen applies at the next screen change.
+  Not measured on a real phone yet.
 * ✅ 2026-12-05 v0.8.0 "Tela mais fluida" (still RELAY). Server: the frame PUT returns once the phone has the
   *previous* frame (one frame in flight; newest wins) — `LiveViewTest` checks frame 2 is taken at once and frame 3
   waits, and `session.quality` relaying (owner only, AUTO|SHARP|FAST). Agent: `FrameTuner` (AUTO 800–1920 px by
@@ -182,6 +193,7 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
+* ✅ 2026-12-05 deployed 0.8.1 source (APK unchanged: 0.8.0, versionCode 14). The dev PC runs installer 0.8.1.
 * ✅ 2026-12-05 deployed 0.8.0 (versionCode 14, sha256 `a0bfdf0b…7dca6e1e`, signer `d3132916…efc64`): manifest, served APK
   hash and signer checked in production. The dev PC runs installer 0.8.0 (it is needed: the agent changed).
 * ✅ 2026-12-05 deployed 0.7.2 (versionCode 13, sha256 `aa6f1777…bcf37c6`, signer `d3132916…efc64`): manifest, served APK
@@ -375,5 +387,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
    item; try it over Tailscale too.
 9. ✅ 0.7.0 published (mouse + keyboard control). Real phone: "Controlar", tap, drag, type with "Teclado".
 10. ✅ 0.8.0 published (smoother relay). Real phone: compare fps with Auto / Nítida / Rápida on Wi-Fi and Tailscale.
+    0.8.1 (DXGI capture, ≤ 30 fps): on the real phone, compare with 0.8.0 (the PC needs installer 0.8.1).
 11. Next: 0.9.0 (WebRTC/H.264 transport, audio).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
