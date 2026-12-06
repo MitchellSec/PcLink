@@ -171,6 +171,27 @@ video instead of JPEG frames (see Video below). `WEBRTC`/`TAILSCALE` still answe
     `[length u32][seq u32][rate u32][channels u8][pcm]` (big-endian header, `length` counts everything after itself).
     A phone that is behind (or asks with `after=0`) gets only the newest ~250 ms, so sound stays close to the picture.
     `204` when nothing arrived; `409 AUDIO_UNAVAILABLE` when the session has no audio; `410`/`404` as for frames.
+* Stream (0.9.6, additive): instead of polling `/video` and `/audio`, the phone may hold one long response that the
+  server writes to as units and sound arrive — no request per unit, so a slow link (Tailscale, mobile data) adds about
+  half a round trip instead of a whole one, and the picture paces evenly. Polling stays for older phones.
+  * `GET /sessions/{id}/stream` (owner) → `200 application/octet-stream` that stays open; `404` when unknown, `410`
+    when ended (before anything is written). Body: records `[length u32][type u8][payload]` (big-endian; `length` counts
+    `type` and `payload`):
+    * `5` hello, once the PC accepted: UTF-8 `"<video>,<audio>"` (e.g. `H264,AAC`; an empty part = JPEG frames / no sound —
+      the phone then polls `/frame`).
+    * `1` video: `[seq u32][flags u8][width u16][height u16][access unit]` (as one polled record without its length).
+      The first one starts at the newest key unit; a phone that falls behind skips to the newest key unit.
+    * `2` audio: `[seq u32][codec u8: 0 = PCM16, 1 = AAC][rate u32][channels u8][data]`; the first ~250 ms only, then
+      everything that follows.
+    * `3` keepalive, after 2 s without anything else (a phone that reads nothing for ~8 s reconnects).
+    * `4` end: UTF-8 reason (`USER_ENDED`, `PC_ENDED`, …); the response then closes.
+  * The stream counts as the phone being there (no `VIEWER_GONE` while it is open) and gives the PC the same
+    back-pressure as polling (units written to the connection count as fetched).
+* AAC audio (0.9.6, additive): the phone may offer `audio: ["AAC", "PCM16"]` (best first); `session.request` carries
+  the list (unknown codecs dropped) and the PC answers `audio: "AAC"` when Windows has its AAC encoder (Media
+  Foundation; 44.1 or 48 kHz — higher rates are halved first —, 1 or 2 channels, ~128 kbit/s). The PC uploads
+  `PUT /agent/sessions/{id}/audio?rate=&channels=&codec=AAC` with whole ADTS frames (`400` otherwise; `409` when the
+  session agreed on the other codec). AAC is sent on the stream only: `GET /audio` stays PCM16 (`409` for an AAC session).
 * Control (0.7.0, additive): while a RELAY session is `ACCEPTED`/`ACTIVE`, its phone may send `session.input` on the
   WebSocket: `{sessionId, t, ...}` with the data-channel input fields of §3, restricted to: `mouse.move {x, y}`
   (normalized 0..1 on the session's monitor), `mouse.button {button: left|right|middle, down}`,

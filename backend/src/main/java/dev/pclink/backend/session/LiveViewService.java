@@ -39,6 +39,9 @@ public class LiveViewService {
     static final int MAX_VIDEO_BUFFER = 16 * 1024 * 1024;
     public static final String H264 = "H264";
     public static final String PCM16 = "PCM16";
+    /** AAC in ADTS frames (0.9.6), ~128 kbit/s. */
+    public static final String AAC = "AAC";
+    static final long STREAM_KEEPALIVE_MILLIS = 2_000;
     static final int MAX_AUDIO_CHUNK = 256 * 1024;
     /** Audio kept for a phone that comes back (0.9.1): about 1 s at 48 kHz stereo. */
     static final int MAX_AUDIO_KEPT = 200 * 1024;
@@ -67,7 +70,10 @@ public class LiveViewService {
     }
 
     /** One chunk of PCM audio from the PC (0.9.1). */
-    record Chunk(long seq, int rate, int channels, byte[] pcm) {
+    record Chunk(long seq, int rate, int channels, byte[] pcm, boolean aac, double seconds) {
+        Chunk(long seq, int rate, int channels, byte[] pcm) {
+            this(seq, rate, channels, pcm, false, pcm.length / (2.0 * channels * rate));
+        }
     }
 
     /** Audio chunks handed to the phone: [length u32][seq u32][rate u32][channels u8][pcm] each. */
@@ -100,6 +106,8 @@ public class LiveViewService {
         long lastUnit;
         long videoDelivered;
         boolean audioRequested;
+        /** The audio codecs the phone can play, best first (PCM16 since 0.9.1, AAC since 0.9.6). */
+        List<String> audioOffered = List.of();
         /** PCM16 when the PC sends its sound (0.9.1), else null. */
         String audio;
         final java.util.ArrayDeque<Chunk> chunks = new java.util.ArrayDeque<>();
@@ -170,7 +178,8 @@ public class LiveViewService {
         }
         Live s = new Live(UUID.randomUUID(), userId, deviceId, monitor, clock.instant());
         s.videoRequested = req.video() != null && req.video().contains(H264);
-        s.audioRequested = req.audio() != null && req.audio().contains(PCM16);
+        s.audioOffered = req.audio() == null ? List.of() : req.audio().stream().filter(a -> AAC.equals(a) || PCM16.equals(a)).distinct().toList();
+        s.audioRequested = !s.audioOffered.isEmpty();
         sessions.put(s.id, s);
         audit.record(AuditEvent.REMOTE_SESSION_REQUESTED, userId, deviceId, Map.of("kind", "DESKTOP", "mode", "RELAY"));
         Map<String, Object> request = new LinkedHashMap<>();
@@ -185,7 +194,7 @@ public class LiveViewService {
             request.put("video", List.of(H264));
         }
         if (s.audioRequested) {
-            request.put("audio", List.of(PCM16));
+            request.put("audio", s.audioOffered);
         }
         ws.toDevice(deviceId, "session.request", s.id, request);
         return s.dto();
@@ -227,7 +236,7 @@ public class LiveViewService {
             }
             s.state = State.ACCEPTED;
             s.video = s.videoRequested && H264.equals(video) ? H264 : null;
-            s.audio = s.audioRequested && PCM16.equals(audio) ? PCM16 : null;
+            s.audio = audio != null && s.audioOffered.contains(audio) ? audio : null;
             s.notifyAll();
         }
         Map<String, Object> accepted = new LinkedHashMap<>();
@@ -512,6 +521,12 @@ public class LiveViewService {
     /** The PC uploads PCM16 audio; never waits. The last ~1 s is kept. */
     public void putAudio(UUID deviceId, UUID sessionId, long declaredLength, InputStream body, int rate, int channels)
             throws IOException {
+        putAudio(deviceId, sessionId, declaredLength, body, rate, channels, PCM16);
+    }
+
+    /** {@code codec}: PCM16 (0.9.1) or AAC ADTS frames (0.9.6), whichever the session agreed on. */
+    public void putAudio(UUID deviceId, UUID sessionId, long declaredLength, InputStream body, int rate, int channels,
+                         String codec) throws IOException {
         if (declaredLength > MAX_AUDIO_CHUNK) {
             throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 256 KiB");
         }
@@ -529,17 +544,20 @@ public class LiveViewService {
         if (pcm.length > MAX_AUDIO_CHUNK) {
             throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE, "At most 256 KiB");
         }
-        if (pcm.length == 0 || pcm.length % (2 * channels) != 0) {
-            throw ApiException.validation("body", "A whole number of 16-bit frames");
+        boolean aac = AAC.equals(codec);
+        int adtsFrames = aac ? adtsFrames(pcm) : 0;
+        if (aac ? adtsFrames <= 0 : pcm.length == 0 || pcm.length % (2 * channels) != 0) {
+            throw ApiException.validation("body", aac ? "Whole ADTS frames" : "A whole number of 16-bit frames");
         }
         synchronized (s) {
             if (!s.open() || s.state == State.REQUESTED) {
                 throw ended(s);
             }
-            if (s.audio == null) {
-                throw new ApiException(ErrorCode.AUDIO_UNAVAILABLE, "This session has no audio");
+            if (s.audio == null || aac != AAC.equals(s.audio)) {
+                throw new ApiException(ErrorCode.AUDIO_UNAVAILABLE, "This session has no audio in this format");
             }
-            s.chunks.addLast(new Chunk(++s.lastChunk, rate, channels, pcm));
+            s.chunks.addLast(aac ? new Chunk(++s.lastChunk, rate, channels, pcm, true, adtsFrames * 1024.0 / rate)
+                    : new Chunk(++s.lastChunk, rate, channels, pcm));
             s.chunkBytes += pcm.length;
             while (s.chunkBytes > MAX_AUDIO_KEPT && s.chunks.size() > 1) {
                 s.chunkBytes -= s.chunks.removeFirst().pcm().length;
@@ -564,8 +582,9 @@ public class LiveViewService {
                 if (!s.open()) {
                     throw ended(s);
                 }
-                if (s.state != State.REQUESTED && s.audio == null) {
-                    throw new ApiException(ErrorCode.AUDIO_UNAVAILABLE, "This session has no audio");
+                if (s.state != State.REQUESTED && !PCM16.equals(s.audio)) {
+                    // AAC (0.9.6) is only sent on the stream; this older path carries PCM.
+                    throw new ApiException(ErrorCode.AUDIO_UNAVAILABLE, "This session has no PCM audio");
                 }
                 if (!s.chunks.isEmpty() && s.lastChunk > after) {
                     return audioBatch(List.copyOf(s.chunks), after);
@@ -591,7 +610,7 @@ public class LiveViewService {
             int i = chunks.size();
             while (i > start && seconds < AUDIO_CATCH_UP_SECONDS) {
                 Chunk c = chunks.get(--i);
-                seconds += c.pcm().length / (2.0 * c.channels() * c.rate());
+                seconds += c.seconds();
             }
             start = i;
         }
@@ -608,7 +627,153 @@ public class LiveViewService {
         return new AudioBatch(last, out.toByteArray());
     }
 
+    /** Whole ADTS frames in {@code d}, or -1 when it is not a clean run of them. */
+    static int adtsFrames(byte[] d) {
+        int n = 0;
+        int i = 0;
+        while (i < d.length) {
+            if (d.length - i < 7 || (d[i] & 0xFF) != 0xFF || (d[i + 1] & 0xF6) != 0xF0) {
+                return -1;
+            }
+            int len = ((d[i + 3] & 0x03) << 11) | ((d[i + 4] & 0xFF) << 3) | ((d[i + 5] & 0xFF) >> 5);
+            if (len < 7 || i + len > d.length) {
+                return -1;
+            }
+            i += len;
+            n++;
+        }
+        return n;
+    }
+
+    // ---------- stream (0.9.6) ----------
+
+    /**
+     * One live stream to the phone: video units and audio chunks pushed as they arrive, with no request per unit
+     * (PROTOCOL.md: Live screen view → Stream). Writes {@code [length u32][type u8][payload]} records to {@code out}
+     * until the session ends or the phone goes away (an {@link IOException} from {@code out}).
+     */
+    /** Errors (404 / 410) before the stream's headers go out. */
+    public void checkStream(UUID userId, UUID sessionId) {
+        Live s = sessions.get(sessionId);
+        if (s == null || !s.userId.equals(userId)) {
+            throw ApiException.notFound("Session");
+        }
+        synchronized (s) {
+            if (!s.open()) {
+                throw ended(s);
+            }
+        }
+    }
+
+    public void stream(UUID userId, UUID sessionId, java.io.OutputStream out) throws IOException, InterruptedException {
+        Live s = sessions.get(sessionId);
+        if (s == null || !s.userId.equals(userId)) {
+            throw ApiException.notFound("Session");
+        }
+        synchronized (s) {
+            s.lastViewerPoll = clock.instant();
+            if (!s.open()) {
+                throw ended(s);
+            }
+        }
+        long videoSeq = 0;
+        long audioSeq = 0;
+        boolean first = true;
+        while (true) {
+            java.io.ByteArrayOutputStream pending = new java.io.ByteArrayOutputStream();
+            String endReason = null;
+            synchronized (s) {
+                long deadline = System.currentTimeMillis() + STREAM_KEEPALIVE_MILLIS;
+                while (s.open() && !(first && s.state != State.REQUESTED) && !(s.video != null && !s.units.isEmpty() && s.lastUnit > videoSeq)
+                        && !(s.audio != null && !s.chunks.isEmpty() && s.lastChunk > audioSeq)
+                        && System.currentTimeMillis() < deadline) {
+                    s.wait(Math.max(1, deadline - System.currentTimeMillis()));
+                }
+                s.lastViewerPoll = clock.instant();
+                if (!s.open()) {
+                    endReason = s.endReason == null ? "ENDED" : s.endReason;
+                } else {
+                    if (first && s.state != State.REQUESTED) {
+                        first = false;
+                        writeRecord(pending, 5, (s.video == null ? "" : s.video) + "," + (s.audio == null ? "" : s.audio));
+                    }
+                    if (s.video != null && !s.units.isEmpty() && s.lastUnit > videoSeq) {
+                        VideoBatch b = batch(s.units, videoSeq);
+                        streamVideo(pending, b.body());
+                        videoSeq = b.lastSeq();
+                    }
+                    if (s.audio != null && !s.chunks.isEmpty() && s.lastChunk > audioSeq) {
+                        List<Chunk> list = List.copyOf(s.chunks);
+                        int start = 0;
+                        while (start < list.size() && list.get(start).seq() <= audioSeq) {
+                            start++;
+                        }
+                        boolean caughtUp = audioSeq > 0 && start > 0 && list.get(start - 1).seq() == audioSeq;
+                        if (!caughtUp) {
+                            double seconds = 0;
+                            int i = list.size();
+                            while (i > start && seconds < AUDIO_CATCH_UP_SECONDS) {
+                                seconds += list.get(--i).seconds();
+                            }
+                            start = i;
+                        }
+                        for (int i = start; i < list.size(); i++) {
+                            Chunk c = list.get(i);
+                            java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(10);
+                            h.putInt((int) c.seq()).put((byte) (c.aac() ? 1 : 0)).putInt(c.rate()).put((byte) c.channels());
+                            writeRecord(pending, 2, h.array(), c.pcm());
+                            audioSeq = c.seq();
+                        }
+                    }
+                }
+            }
+            if (endReason != null) {
+                writeRecord(pending, 4, endReason);
+                out.write(pending.toByteArray());
+                out.flush();
+                return;
+            }
+            if (pending.size() == 0) {
+                writeRecord(pending, 3, "");
+            }
+            out.write(pending.toByteArray());
+            out.flush();
+            synchronized (s) {
+                // Written to the socket: the PC may encode the next units (same back-pressure as the polled path).
+                s.videoDelivered = Math.max(s.videoDelivered, videoSeq);
+                s.notifyAll();
+            }
+        }
+    }
+
+    /** Re-frames polled-format video records ([length][seq][flags][w][h][au]) as stream records of type 1. */
+    private static void streamVideo(java.io.ByteArrayOutputStream out, byte[] batch) {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(batch);
+        while (b.remaining() >= 4) {
+            int len = b.getInt();
+            byte[] rec = new byte[len];
+            b.get(rec);
+            writeRecord(out, 1, rec);
+        }
+    }
+
+    private static void writeRecord(java.io.ByteArrayOutputStream out, int type, String text) {
+        writeRecord(out, type, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private static void writeRecord(java.io.ByteArrayOutputStream out, int type, byte[]... parts) {
+        int len = 1;
+        for (byte[] p : parts) {
+            len += p.length;
+        }
+        out.writeBytes(java.nio.ByteBuffer.allocate(5).putInt(len).put((byte) type).array());
+        for (byte[] p : parts) {
+            out.writeBytes(p);
+        }
+    }
+
     static boolean startsWithStartCode(byte[] d) {
+
         return d.length > 4 && d[0] == 0 && d[1] == 0 && (d[2] == 1 || (d[2] == 0 && d[3] == 1));
     }
 

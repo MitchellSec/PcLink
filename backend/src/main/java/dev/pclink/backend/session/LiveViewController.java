@@ -101,8 +101,25 @@ public class LiveViewController {
     @PutMapping(path = "/api/v1/agent/sessions/{id}/audio", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void uploadAudio(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id, @RequestParam int rate,
-                            @RequestParam int channels, HttpServletRequest request) throws IOException {
-        live.putAudio(p.deviceId(), id, request.getContentLengthLong(), request.getInputStream(), rate, channels);
+                            @RequestParam int channels, @RequestParam(defaultValue = "PCM16") String codec,
+                            HttpServletRequest request) throws IOException {
+        live.putAudio(p.deviceId(), id, request.getContentLengthLong(), request.getInputStream(), rate, channels, codec);
+    }
+
+    /** 0.9.6: video and sound pushed on one long response, no request per unit (PROTOCOL.md: Stream). */
+    @GetMapping("/api/v1/sessions/{id}/stream")
+    public void stream(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id, jakarta.servlet.http.HttpServletResponse response)
+            throws IOException, InterruptedException {
+        live.checkStream(p.userId(), id);
+        response.setStatus(200);
+        response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Accel-Buffering", "no");
+        try {
+            live.stream(p.userId(), id, response.getOutputStream());
+        } catch (IOException gone) {
+            // The phone closed the stream; the session ends by itself if it does not come back.
+        }
     }
 
     @PutMapping(path = "/api/v1/agent/sessions/{id}/frame", consumes = MediaType.IMAGE_JPEG_VALUE)
