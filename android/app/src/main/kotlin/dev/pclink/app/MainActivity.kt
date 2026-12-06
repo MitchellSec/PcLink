@@ -28,6 +28,7 @@ import dev.pclink.app.ui.DashboardScreen
 import dev.pclink.app.ui.DevicesScreen
 import dev.pclink.app.ui.LiveScreen
 import dev.pclink.app.ui.PairScreen
+import dev.pclink.app.ui.ProfileScreen
 import dev.pclink.app.ui.FilesScreen
 import dev.pclink.app.ui.ProcessesScreen
 import dev.pclink.app.ui.ServerScreen
@@ -59,6 +60,7 @@ private object Routes {
     const val AUTH = "auth"
     const val DEVICES = "devices"
     const val PAIR = "pair"
+    const val PROFILE = "profile"
     const val DASHBOARD = "device/{id}"
     const val PROCESSES = "device/{id}/processes"
     const val FILES = "device/{id}/files"
@@ -102,8 +104,12 @@ private fun AppNavHost(nav: NavHostController, start: String) {
             DevicesScreen(
                 onOpen = { nav.navigate(Routes.dashboard(it)) },
                 onPair = { nav.navigate(Routes.PAIR) },
+                onProfile = { nav.navigate(Routes.PROFILE) },
                 onLoggedOut = { nav.reset(Routes.CONNECT) },
             )
+        }
+        composable(Routes.PROFILE) {
+            ProfileScreen(onBack = { nav.popBackStack() }, onLoggedOut = { nav.reset(Routes.CONNECT) })
         }
         composable(Routes.PAIR) {
             PairScreen(onClose = { nav.popBackStack() }, onPaired = { id ->

@@ -24,7 +24,17 @@ data class DeviceDto(
     val tailscaleIp: String? = null,
     /** The person at the PC paused remote access from the tray (0.5.0): commands answer DEVICE_PAUSED. */
     val paused: Boolean = false,
+    /** The PC shows the Windows lock screen (0.9.9); only known while it is online. */
+    val locked: Boolean = false,
+    /** The PC's LAN IPv4 addresses (0.9.9): where the phone looks for it after changing networks. */
+    val addresses: List<String> = emptyList(),
+    /** The PC's Tailscale (0.9.9); null when unknown (offline, older PC). */
+    val tailscale: TailscaleInfo? = null,
 )
+
+/** PROTOCOL.md device.state: RUNNING, STOPPED, NEEDS_LOGIN or NOT_INSTALLED, with the PC's address and account. */
+@Serializable
+data class TailscaleInfo(val state: String, val ip: String? = null, val account: String? = null, val tailnet: String? = null)
 
 @Serializable
 data class RenameDeviceRequest(val name: String)

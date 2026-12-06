@@ -162,7 +162,7 @@ class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) :
             repo.realtime.events.filter { it.type == WsTypes.DEVICE_STATUS }.collect { env ->
                 val p = runCatching { PcLinkJson.decodeFromJsonElement(DeviceStatusPayload.serializer(), env.payload) }.getOrNull()
                     ?: return@collect
-                _state.update { s -> s.copy(devices = s.devices.map { if (it.id == p.deviceId) it.copy(online = p.online, lastSeenAt = p.lastSeenAt ?: it.lastSeenAt, paused = p.paused) else it }) }
+                _state.update { s -> s.copy(devices = s.devices.map { if (it.id == p.deviceId) it.copy(online = p.online, lastSeenAt = p.lastSeenAt ?: it.lastSeenAt, paused = p.paused, locked = p.locked) else it }) }
             }
         }
         // Back on a network: try the server again right away.
@@ -172,12 +172,25 @@ class DevicesViewModel @Inject constructor(private val repo: PcLinkRepository) :
                 else if (!online) _state.update { it.copy(reach = Reach.NO_NETWORK, devices = it.devices.map { d -> d.copy(online = false) }) }
             }
         }
+        // Another Wi-Fi, mobile data or the VPN came up: the PC may now answer at another address.
+        viewModelScope.launch {
+            repo.network.changes.collect { if (it > 0 && _state.value.reach != Reach.OK) refresh() }
+        }
     }
 
+    private var refreshing: kotlinx.coroutines.Job? = null
+
     fun refresh() {
+        if (refreshing?.isActive == true) return
         _state.update { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
-            when (val r = repo.devices()) {
+        refreshing = viewModelScope.launch {
+            // "Atualizar" starts over: fresh connections and realtime, then the PC's other addresses (LAN, Tailscale).
+            repo.reconnect()
+            var r = repo.devices()
+            if (r is AppResult.Failure && (r.error is AppError.Network || r.error is AppError.Timeout) && repo.ensureServer()) {
+                r = repo.devices()
+            }
+            when (r) {
                 is AppResult.Success -> _state.update { it.copy(loading = false, devices = r.value, reach = Reach.OK) }
                 is AppResult.Failure -> _state.update { s ->
                     if (r.error is AppError.Network || r.error is AppError.Timeout) {
@@ -300,7 +313,7 @@ class DashboardViewModel @Inject constructor(
                     }
                     WsTypes.DEVICE_STATUS -> {
                         val p = runCatching { PcLinkJson.decodeFromJsonElement(DeviceStatusPayload.serializer(), env.payload) }.getOrNull()
-                        if (p?.deviceId == deviceId) _state.update { it.copy(device = it.device?.copy(online = p.online, paused = p.paused)) }
+                        if (p?.deviceId == deviceId) _state.update { it.copy(device = it.device?.copy(online = p.online, paused = p.paused, locked = p.locked)) }
                     }
                 }
             }
@@ -361,4 +374,40 @@ internal fun powerOutcome(type: dev.pclink.core.model.CommandType, r: AppResult<
         }
         else -> PowerOutcome.Failed
     }
+}
+
+data class ProfileUiState(
+    val server: String? = null,
+    val pcs: List<DeviceDto> = emptyList(),
+    /** The phone reaches the PC at its Tailscale address; null = not checked (no address known yet). */
+    val viaTailscale: Boolean? = null,
+    val checking: Boolean = false,
+    val loggedOut: Boolean = false,
+)
+
+/** Profile (0.9.9): this phone, the PC's Tailscale (state and account) and the phone's Tailscale VPN. */
+@HiltViewModel
+class ProfileViewModel @Inject constructor(private val repo: PcLinkRepository) : ViewModel() {
+    private val _state = MutableStateFlow(ProfileUiState(server = repo.savedServer, pcs = repo.cachedDevices()))
+    val state: StateFlow<ProfileUiState> = _state.asStateFlow()
+    /** A VPN is up on this phone (Tailscale's, when it is the one installed). */
+    val vpn: StateFlow<Boolean> = repo.network.vpn
+
+    init {
+        load()
+        viewModelScope.launch { repo.network.changes.collect { if (it > 0) load() } }
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            _state.update { it.copy(checking = true) }
+            val pcs = (repo.devices() as? AppResult.Success)?.value ?: repo.cachedDevices()
+            _state.update { it.copy(server = repo.savedServer, pcs = pcs) }
+            val ip = pcs.firstNotNullOfOrNull { it.tailscale?.ip ?: it.tailscaleIp }
+            val reach = ip?.let { repo.answersAt(it) }
+            _state.update { it.copy(viaTailscale = reach, checking = false) }
+        }
+    }
+
+    fun logout() { viewModelScope.launch { repo.logout(); _state.update { it.copy(loggedOut = true) } } }
 }

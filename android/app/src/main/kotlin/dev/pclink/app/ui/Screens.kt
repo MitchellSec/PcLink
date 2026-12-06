@@ -185,7 +185,7 @@ fun AuthScreen(onSignedIn: () -> Unit, onChangeServer: () -> Unit, vm: AuthViewM
 // ---------- Devices ----------
 
 @Composable
-fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onLoggedOut: () -> Unit, vm: DevicesViewModel = hiltViewModel()) {
+fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onProfile: () -> Unit, onLoggedOut: () -> Unit, vm: DevicesViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(s.loggedOut) { if (s.loggedOut) onLoggedOut() }
     // Reload whenever the list becomes visible again (e.g. back from pairing or the dashboard).
@@ -202,7 +202,7 @@ fun DevicesScreen(onOpen: (String) -> Unit, onPair: () -> Unit, onLoggedOut: () 
     PcScreen {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = vm::refresh) { Text(stringResource(R.string.devices_refresh), color = PcLinkTheme.colors.text) }
-            TextButton(onClick = vm::logout) { Text(stringResource(R.string.devices_logout), color = PcLinkTheme.colors.textMuted) }
+            TextButton(onClick = onProfile) { Text(stringResource(R.string.devices_profile), color = PcLinkTheme.colors.text) }
         }
         Spacer(Modifier.height(40.dp))
         Overline(pluralStringResource(R.plurals.devices_count, s.devices.size, s.devices.size, s.devices.count { it.online }))
@@ -359,7 +359,11 @@ fun DashboardScreen(onBack: () -> Unit, onRemoved: () -> Unit, onProcesses: () -
                     }
                     if (d != null && dev.pclink.core.model.Permission.MONITOR in d.permissions) HistoryCard()
                 }
-                DashTab.SCREEN -> if (d != null) QuickControlsSection(QuickPart.SCREEN, onProcesses, onFiles, onLiveView)
+                DashTab.SCREEN -> if (d != null) {
+                    // 0.9.9: the phone cannot unlock Windows (the lock screen is the secure desktop); it says so.
+                    if (d.online && d.locked) Notice(stringResource(R.string.dash_locked))
+                    QuickControlsSection(QuickPart.SCREEN, onProcesses, onFiles, onLiveView)
+                }
                 DashTab.CONTROLS -> if (d != null) QuickControlsSection(QuickPart.CONTROLS, onProcesses, onFiles, onLiveView)
                 DashTab.POWER -> if (d != null) PowerCard(d, s.powerBusy, s.powerOutcome, vm::power, vm::setPowerAllowed)
                 DashTab.SETTINGS -> {

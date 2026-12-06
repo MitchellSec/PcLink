@@ -37,6 +37,8 @@ import dev.pclink.core.network.SessionManager
 import dev.pclink.core.network.apiCall
 import dev.pclink.core.model.PcLinkJson
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,13 +115,29 @@ class NetworkMonitor @Inject constructor(@ApplicationContext context: Context) {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private val _online = MutableStateFlow(current())
     val online: StateFlow<Boolean> = _online.asStateFlow()
+    /** Counts every change of the phone's network (Wi-Fi to mobile, a VPN going up or down: 0.9.9). */
+    private val _changes = MutableStateFlow(0)
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+    private val _vpn = MutableStateFlow(vpnActive())
+    /** A VPN (such as Tailscale) is up on this phone. */
+    val vpn: StateFlow<Boolean> = _vpn.asStateFlow()
 
     init {
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { _online.value = true }
-            override fun onLost(network: Network) { _online.value = current() }
+            override fun onAvailable(network: Network) { _online.value = true; changed() }
+            override fun onLost(network: Network) { _online.value = current(); changed() }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { _vpn.value = vpnActive() }
         })
     }
+
+    private fun changed() {
+        _vpn.value = vpnActive()
+        _changes.value += 1
+    }
+
+    @Suppress("DEPRECATION") // allNetworks: the only way to see a VPN that is not the default network
+    private fun vpnActive(): Boolean =
+        cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
 
     private fun current(): Boolean =
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
@@ -134,6 +152,7 @@ class PcLinkRepository @Inject constructor(
     private val server: ServerStore,
     private val cache: DeviceCache,
     val network: NetworkMonitor,
+    @dev.pclink.core.network.AuthedClient private val http: OkHttpClient,
 ) {
     val authState: StateFlow<AuthState> get() = session.state
 
@@ -146,6 +165,43 @@ class PcLinkRepository @Inject constructor(
     }
 
     val savedServer: String? get() = server.saved
+
+    private suspend fun healthy(url: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            probe.newCall(Request.Builder().url("$url/actuator/health").build()).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Makes sure the app talks to an address where the PC answers (0.9.9): the saved one, else the PC's Tailscale or
+     * LAN address it reported last. Switches (and reconnects) when another one answers. False when none does.
+     */
+    suspend fun ensureServer(): Boolean = kotlinx.coroutines.coroutineScope {
+        val saved = server.saved ?: return@coroutineScope false
+        if (healthy(saved)) return@coroutineScope true
+        val others = serverCandidates(saved, cache.read()).drop(1)
+        if (others.isEmpty()) return@coroutineScope false
+        val answers = others.map { url -> async { url to healthy(url) } }.awaitAll()
+        val found = answers.firstOrNull { it.second }?.first ?: return@coroutineScope false
+        server.apply(found)
+        reconnect()
+        true
+    }
+
+    /**
+     * "Atualizar" (0.9.9): drops connections opened on the previous network and reconnects the live channel now
+     * instead of after its back-off, so the list is fresh without reopening the app.
+     */
+    fun reconnect() {
+        http.connectionPool.evictAll()
+        if (session.isLoggedIn && server.saved != null && realtime.state.value != dev.pclink.core.network.RealtimeState.CONNECTED) {
+            realtime.stop()
+            realtime.start()
+        }
+    }
+
+    /** Whether the PC Link server answers at this host (the PC's Tailscale address, for the profile). */
+    suspend fun answersAt(host: String): Boolean = healthy("http://$host:${ConnectionCode.SERVER_PORT}")
 
     /** Checks `/actuator/health` before saving the server. */
     suspend fun connect(input: String): Boolean = withContext(Dispatchers.IO) {
