@@ -54,7 +54,7 @@ _Last updated: 2026-12-05._
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 219 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 222 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -113,6 +113,15 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.4 "Área de transferência". New commands `CLIPBOARD_SET` (text 1..10000 chars, phone → PC) and
+  `CLIPBOARD_GET` (PC → phone, up to 262144 chars), Clipboard permission checked by the backend and again by the agent,
+  a notice on the PC every time. The text never reaches the database: SET params are stored as `{length}` and the text
+  only travels in the `command.execute` payload; GET goes through an in-memory hand-off (`ClipboardStore`, 1 MiB,
+  2 min, read once by the owner), the result kept is `{length, truncated}`. Tests: backend `ClipboardTest` (incl. the
+  DB not holding the text), Windows 222 green (`QuickCommandExecutorTests` clipboard cases), Android 54 green.
+  Emulator against the dev PC (installer 0.9.4): "Enviar ao PC" put "Teste do PC Link 0.9.4" on the PC clipboard;
+  "Pegar o que está copiado no PC" showed "Copiado no PC: café ☕ ok" and "Copiado também neste celular."; agent log
+  "Running ClipboardSet/ClipboardGet requested from the owner's phone".
 * ✅ 2026-12-06 v0.9.3 "Blocos móveis" (Android only). On the PC page, touch and hold a tile, drag it onto another and
   they swap places (the others stay, so pairs like CPU | GPU are not broken). The order is kept per PC on this phone
   (`TileLayoutStore`, SharedPreferences); new tiles (a new disk) come last; "Restaurar ordem dos blocos" goes back to
@@ -439,5 +448,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
     on Wi-Fi and Tailscale, try "Sem som"; the PC needs installer 0.9.1.
 13. ✅ 0.9.2 published (CPU and GPU side by side on the PC page).
 14. ✅ 0.9.3 published (movable tiles on the PC page). Real phone: hold and drag a tile, close the app, check the order.
-15. Next: 0.9.4 (direct WebRTC path with TURN for other networks, Opus audio).
+15. ✅ 0.9.4 published (clipboard text both ways). Real phone: send a text, copy something on the PC and fetch it.
+16. Next: 0.9.5 (direct WebRTC path with TURN for other networks, Opus audio).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.
