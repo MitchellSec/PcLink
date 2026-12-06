@@ -7,10 +7,13 @@
   git-ignored such as keystores or .env can leak), the Android app (PCLink-Android.apk, the signed release build
   in android/app/build/outputs/apk/release) and SHA256SUMS.txt. No Windows binary: the PC side is built from the code.
   Uses the Vercel CLI's own login (run `npx vercel login` once). The project and team ids are not secrets.
+  -OutsideGit deploys a copy of the built site from a folder outside the repository, so Vercel attributes the
+  deployment to the signed-in CLI account instead of the last commit's author (approved by the owner on 2026-12-06,
+  while the GitHub account cannot be linked to Vercel).
   -GithubRepo sets the public repository the site links to (owner/name).
 #>
 [CmdletBinding()]
-param([switch] $Preview, [string] $GithubRepo = 'MitchellSec/PcLink')
+param([switch] $Preview, [switch] $OutsideGit, [string] $GithubRepo = 'MitchellSec/PcLink')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $web = Join-Path $repo 'website'
@@ -28,7 +31,11 @@ Copy-Item $apk (Join-Path $dl 'PCLink-Android.apk')
 # The PDF manual of the latest release bundle (scripts/release-bundle.ps1), when there is one.
 $manual = Get-ChildItem (Join-Path $repo 'release') -Recurse -Filter 'Manual-PC-Link-*.pdf' -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($manual) { Copy-Item $manual.FullName (Join-Path $dl $manual.Name) }
+if ($manual) {
+    Copy-Item $manual.FullName (Join-Path $dl $manual.Name)
+    # The ready-to-install bundle of the same release (installer + APK + manual + checksums).
+    Get-ChildItem $manual.DirectoryName -Filter 'PCLink-*.zip' | Copy-Item -Destination $dl
+}
 Get-ChildItem $dl -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
 } | Set-Content (Join-Path $dl 'SHA256SUMS.txt') -Encoding ascii
@@ -53,7 +60,13 @@ try {
     $env:VERCEL_PROJECT_ID = 'prj_W2OGAzCHKJyZ02wuJPeKhLRINFO6'  # pclink
     # --archive=tgz: one upload instead of one request per file.
     # Explicit branches instead of splatting: Windows PowerShell 5.1 mangled the splatted args ("more than one path").
-    Push-Location dist
+    $from = 'dist'
+    if ($OutsideGit) {
+        $from = Join-Path $env:TEMP 'pclink-site-deploy'
+        Remove-Item -Recurse -Force $from -ErrorAction SilentlyContinue
+        Copy-Item -Recurse dist $from
+    }
+    Push-Location $from
     # npx/vercel write notices to stderr; with 'Stop' (and output redirected) PowerShell 5.1 turns them into a
     # terminating NativeCommandError before anything uploads. Success is judged by $LASTEXITCODE instead.
     $ErrorActionPreference = 'Continue'
