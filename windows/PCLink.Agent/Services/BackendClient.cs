@@ -74,6 +74,17 @@ public sealed class BackendClient(HttpClient http, AgentConfigStore config)
         if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Screenshot upload failed ({(int)resp.StatusCode}).");
     }
 
+    /// <summary>Clipboard text for a CLIPBOARD_GET command (0.9.4): held in memory by the server, taken once by the phone.</summary>
+    public async Task UploadClipboardAsync(string deviceToken, string commandId, string text, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, new Uri(ApiBase, $"agent/commands/{Uri.EscapeDataString(commandId)}/clipboard"));
+        req.Headers.TryAddWithoutValidation("X-Client", "windows/" + AgentVersion);
+        req.Headers.Authorization = new("Bearer", deviceToken);
+        req.Content = new StringContent(text, System.Text.Encoding.UTF8, "text/plain");
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) throw new BackendException(resp.StatusCode, null, $"Clipboard upload failed ({(int)resp.StatusCode}).");
+    }
+
     /// <summary>Uploads one live-view frame; the server answers once the phone took it (PROTOCOL.md: Live screen view).</summary>
     public async Task UploadFrameAsync(string deviceToken, string sessionId, byte[] jpeg, int width, int height, CancellationToken ct)
     {

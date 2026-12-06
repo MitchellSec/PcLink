@@ -37,7 +37,12 @@ public sealed partial class CommandValidator
         [CommandType.MediaInfo] = [],
         [CommandType.Screenshot] = ["monitorIndex"],
         [CommandType.MonitorList] = [],
+        [CommandType.ClipboardSet] = ["text"],
+        [CommandType.ClipboardGet] = [],
     };
+
+    /// <summary>Longest text a phone may put on this PC's clipboard (same limit as the backend).</summary>
+    public const int MaxClipboardSetChars = 10_000;
 
     public static bool TryParseType(string? raw, out CommandType type)
     {
@@ -126,6 +131,11 @@ public sealed partial class CommandValidator
                 break;
             case CommandType.MediaSetVolume:
                 if (!p.TryGetProperty("level", out var l) || !IsIntInRange(l, 0, 100)) return "level must be an integer 0..100.";
+                break;
+            case CommandType.ClipboardSet:
+                if (!p.TryGetProperty("text", out var tx) || tx.ValueKind != JsonValueKind.String ||
+                    tx.GetString()!.Length is 0 or > MaxClipboardSetChars)
+                    return "text is required (1..10000 chars).";
                 break;
             case CommandType.Screenshot:
                 if (!p.TryGetProperty("monitorIndex", out var mi) || !IsIntInRange(mi, 0, 31)) return "monitorIndex must be an integer 0..31.";

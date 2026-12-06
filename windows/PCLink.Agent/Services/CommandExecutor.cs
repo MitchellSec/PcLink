@@ -22,8 +22,11 @@ public interface IPowerActions
 /// against this PC's own copy of the issuing user's permissions; without a copy the command is denied.
 /// </summary>
 public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power, IQuickActions quick,
-    IScreenshotSink screenshots, IUserNotifier notifier, ILogger<CommandExecutor> log)
+    IScreenshotSink screenshots, IUserNotifier notifier, ILogger<CommandExecutor> log, IPcClipboard? clipboard = null)
 {
+    /// <summary>Longest clipboard text sent to the phone (the upload stays under the server's 1 MiB).</summary>
+    public const int MaxClipboardGetChars = 262_144;
+    private readonly IPcClipboard _clipboard = clipboard ?? new WindowsClipboard();
     /// <summary>Shutdown/restart always give the person at the PC this long to see the notice and save their work.</summary>
     public const int MinimumNoticeSeconds = 10;
     public const string PausedError = "DEVICE_PAUSED";
@@ -33,7 +36,8 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
     [
         CommandType.PowerLock, CommandType.PowerSleep, CommandType.PowerShutdown, CommandType.PowerRestart,
         CommandType.MediaKey, CommandType.MediaSetVolume, CommandType.MediaInfo, CommandType.ProcessList,
-        CommandType.ProcessKill, CommandType.MonitorList, CommandType.Screenshot,
+        CommandType.ProcessKill, CommandType.MonitorList, CommandType.Screenshot, CommandType.ClipboardSet,
+        CommandType.ClipboardGet,
     ];
 
     public async Task ExecuteAsync(CommandDto cmd, Func<CommandUpdatePayload, Task> send, DateTimeOffset? now = null,
@@ -115,9 +119,33 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
                     await screenshots.UploadAsync(cmd.Id, image.Jpeg, ct).ConfigureAwait(false);
                     await Succeed(cmd, send, new ScreenshotInfoResult("image/jpeg", image.Width, image.Height)).ConfigureAwait(false);
                     break;
+                case CommandType.ClipboardSet:
+                    _clipboard.SetText(Params<ClipboardSetParams>(cmd).Text);
+                    notifier.Notify("PC Link", Pt
+                        ? "O celular do dono copiou um texto para a área de transferência deste PC."
+                        : "The owner's phone copied text to this PC's clipboard.");
+                    await Succeed(cmd, send).ConfigureAwait(false);
+                    break;
+                case CommandType.ClipboardGet:
+                    string? clip = _clipboard.GetText();
+                    // Never a hidden read: the person at the PC is told every time.
+                    notifier.Notify("PC Link", Pt
+                        ? "O celular do dono leu o texto da área de transferência deste PC."
+                        : "The owner's phone read the text on this PC's clipboard.");
+                    if (string.IsNullOrEmpty(clip))
+                    {
+                        await Succeed(cmd, send, new ClipboardGetResult(0, false)).ConfigureAwait(false);
+                        break;
+                    }
+                    bool cut = clip.Length > MaxClipboardGetChars;
+                    if (cut) clip = clip[..MaxClipboardGetChars];
+                    await screenshots.UploadClipboardAsync(cmd.Id, clip, ct).ConfigureAwait(false);
+                    await Succeed(cmd, send, new ClipboardGetResult(clip.Length, cut)).ConfigureAwait(false);
+                    break;
             }
         }
         catch (CommandFailedException ex)
+
         {
             log.LogWarning("{Type} failed: {Code} {Message}", type, ex.Code, ex.Message);
             await Fail(cmd, send, $"{ex.Code}: {ex.Message}").ConfigureAwait(false);
@@ -128,6 +156,8 @@ public sealed class CommandExecutor(AgentConfigStore config, IPowerActions power
             await Fail(cmd, send, ex.Message).ConfigureAwait(false);
         }
     }
+
+    private static bool Pt => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
 
     private static T Params<T>(CommandDto cmd) =>
         cmd.Params.Deserialize<T>(PcLinkJson.Options) ?? throw new CommandFailedException(ErrorCodes.ValidationFailed, "Missing params.");

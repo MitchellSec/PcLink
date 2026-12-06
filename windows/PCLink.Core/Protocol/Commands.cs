@@ -34,6 +34,10 @@ public sealed record AppLaunchParams(string AppId);
 public sealed record MediaKeyParams(MediaKey Key);
 public sealed record MediaSetVolumeParams(int Level);
 public sealed record ScreenshotParams(int MonitorIndex);
+/// <summary>CLIPBOARD_SET (0.9.4): text for this PC's clipboard, 1..10000 characters.</summary>
+public sealed record ClipboardSetParams(string Text);
+/// <summary>CLIPBOARD_GET (0.9.4): the text itself is uploaded, never put in the result.</summary>
+public sealed record ClipboardGetResult(int Length, bool Truncated);
 
 // ---- results ----
 public sealed record EmptyResult;

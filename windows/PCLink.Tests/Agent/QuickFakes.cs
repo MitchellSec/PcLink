@@ -62,6 +62,14 @@ internal sealed class FakeQuick : IQuickActions
 internal sealed class FakeSink : IScreenshotSink
 {
     public readonly List<(string CommandId, int Bytes)> Uploads = [];
+    public readonly List<(string CommandId, string Text)> Clipboard = [];
+
+    public Task UploadClipboardAsync(string commandId, string text, CancellationToken ct)
+    {
+        if (Throws is not null) throw Throws;
+        Clipboard.Add((commandId, text));
+        return Task.CompletedTask;
+    }
     public Exception? Throws;
 
     public Task UploadAsync(string commandId, byte[] jpeg, CancellationToken ct)
@@ -76,4 +84,16 @@ internal sealed class FakeNotifier : IUserNotifier
 {
     public readonly List<string> Notices = [];
     public void Notify(string title, string text) => Notices.Add(text);
+}
+
+internal sealed class FakeClipboard : IPcClipboard
+{
+    public string? Text;
+    public Exception? Throws;
+    public string? GetText() => Throws is not null ? throw Throws : Text;
+    public void SetText(string text)
+    {
+        if (Throws is not null) throw Throws;
+        Text = text;
+    }
 }

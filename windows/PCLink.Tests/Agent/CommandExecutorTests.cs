@@ -154,13 +154,14 @@ public sealed class QuickCommandExecutorTests : IDisposable
     private readonly FakeQuick _quick = new();
     private readonly FakeSink _sink = new();
     private readonly FakeNotifier _notifier = new();
+    private readonly FakeClipboard _clip = new();
     private readonly CommandExecutor _exec;
     private readonly List<CommandUpdatePayload> _updates = [];
 
     public QuickCommandExecutorTests()
     {
         _config = new AgentConfigStore(_dir.Combine("agent.json"));
-        _exec = new CommandExecutor(_config, new NoPower(), _quick, _sink, _notifier, NullLogger<CommandExecutor>.Instance);
+        _exec = new CommandExecutor(_config, new NoPower(), _quick, _sink, _notifier, NullLogger<CommandExecutor>.Instance, _clip);
     }
 
     public void Dispose() => _dir.Dispose();
@@ -245,7 +246,59 @@ public sealed class QuickCommandExecutorTests : IDisposable
     }
 
     [Fact]
+    public async Task ThePhoneCanPutTextOnTheClipboardOnlyWithClipboardAndThePcIsTold()
+    {
+        Grant(Permission.Monitor, Permission.Screenshot);
+        await Run(Cmd("CLIPBOARD_SET", new { text = "olá" }));
+        Assert.Null(_clip.Text);
+        Assert.StartsWith("PERMISSION_DENIED", _updates[^1].Error);
+
+        Grant(Permission.Clipboard);
+        await Run(Cmd("CLIPBOARD_SET", new { text = "" }));
+        await Run(Cmd("CLIPBOARD_SET", new { text = new string('x', 10_001) }));
+        await Run(Cmd("CLIPBOARD_SET", new { text = "olá", extra = 1 }));
+        Assert.Null(_clip.Text);
+        Assert.Empty(_notifier.Notices);
+
+        await Run(Cmd("CLIPBOARD_SET", new { text = "senha: café ☕" }));
+        Assert.Equal("senha: café ☕", _clip.Text);
+        Assert.Single(_notifier.Notices);
+        Assert.Equal(CommandStatus.Succeeded, _updates[^1].Status);
+
+        _clip.Throws = new CommandFailedException("CLIPBOARD_UNAVAILABLE", "busy");
+        await Run(Cmd("CLIPBOARD_SET", new { text = "x" }));
+        Assert.StartsWith("CLIPBOARD_UNAVAILABLE", _updates[^1].Error);
+    }
+
+    [Fact]
+    public async Task ReadingTheClipboardIsAnnouncedUploadedAndReportedWithoutTheText()
+    {
+        Grant(Permission.Clipboard);
+        _clip.Text = "texto do PC";
+        var cmd = Cmd("CLIPBOARD_GET");
+        await Run(cmd);
+        Assert.Single(_notifier.Notices);
+        Assert.Equal((cmd.Id, "texto do PC"), Assert.Single(_sink.Clipboard));
+        var done = _updates[^1];
+        Assert.Equal(CommandStatus.Succeeded, done.Status);
+        Assert.Equal(11, done.Result!.Value.GetProperty("length").GetInt32());
+        Assert.False(done.Result!.Value.GetProperty("truncated").GetBoolean());
+        Assert.DoesNotContain("texto do PC", done.Result!.Value.GetRawText());
+
+        // Nothing copied: nothing uploaded, length 0. Very long text is cut.
+        _clip.Text = null;
+        await Run(Cmd("CLIPBOARD_GET"));
+        Assert.Equal(0, _updates[^1].Result!.Value.GetProperty("length").GetInt32());
+        Assert.Single(_sink.Clipboard);
+        _clip.Text = new string('y', CommandExecutor.MaxClipboardGetChars + 5);
+        await Run(Cmd("CLIPBOARD_GET"));
+        Assert.Equal(CommandExecutor.MaxClipboardGetChars, _sink.Clipboard[^1].Text.Length);
+        Assert.True(_updates[^1].Result!.Value.GetProperty("truncated").GetBoolean());
+    }
+
+    [Fact]
     public async Task ALockedScreenOrAFailedUploadIsReportedAsFailed()
+
     {
         Grant(Permission.Screenshot);
         _quick.CaptureThrows = new CommandFailedException("SCREEN_UNAVAILABLE", "locked");

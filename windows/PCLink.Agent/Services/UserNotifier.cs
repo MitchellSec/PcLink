@@ -30,6 +30,8 @@ public sealed class UserNotifier(ILogger<UserNotifier> log) : IUserNotifier
 public interface IScreenshotSink
 {
     Task UploadAsync(string commandId, byte[] jpeg, CancellationToken ct);
+    /// <summary>CLIPBOARD_GET text (0.9.4), same single-download path as screenshots.</summary>
+    Task UploadClipboardAsync(string commandId, string text, CancellationToken ct);
 }
 
 public sealed class BackendScreenshotSink(BackendClient backend, DeviceTokenProvider tokens) : IScreenshotSink
@@ -38,5 +40,11 @@ public sealed class BackendScreenshotSink(BackendClient backend, DeviceTokenProv
     {
         string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
         await backend.UploadScreenshotAsync(token, commandId, jpeg, ct).ConfigureAwait(false);
+    }
+
+    public async Task UploadClipboardAsync(string commandId, string text, CancellationToken ct)
+    {
+        string token = await tokens.GetTokenAsync(ct).ConfigureAwait(false);
+        await backend.UploadClipboardAsync(token, commandId, text, ct).ConfigureAwait(false);
     }
 }

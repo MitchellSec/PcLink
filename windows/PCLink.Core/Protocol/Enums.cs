@@ -13,6 +13,7 @@ public enum CommandType
     MediaKey, MediaSetVolume, MediaInfo,
     Screenshot,
     MonitorList,
+    ClipboardSet, ClipboardGet,
 }
 
 public enum CommandStatus { Pending, Received, Running, Succeeded, Failed, Expired, Cancelled }
@@ -40,6 +41,7 @@ public static class CommandPermissions
         CommandType.MediaKey or CommandType.MediaSetVolume or CommandType.MediaInfo => Permission.Media,
         CommandType.Screenshot => Permission.Screenshot,
         CommandType.MonitorList => Permission.Monitor,
+        CommandType.ClipboardSet or CommandType.ClipboardGet => Permission.Clipboard,
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 }
