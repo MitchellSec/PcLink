@@ -166,6 +166,8 @@ _Last updated: 2026-12-05._
   platform, no one-sided bars, themed selection/scrollbar/caret, mobile header fix.
 * ✅ Download cards show the app icon, platform glyph and install steps (pt-BR + en); `npm test` 32 green
   (the docs test now waits up to 5 s for the lazily loaded Docs chunk — it timed out at 1 s on this PC).
+* ✅ 2026-12-05 deployed 0.7.1 (versionCode 12, sha256 `14cd989f…ba47de3`, signer `d3132916…efc64`): manifest, served APK
+  hash and signer checked in production (first try). The dev PC runs installer 0.7.1.
 * ✅ 2026-12-05 deployed 0.7.0 (versionCode 11, sha256 `15639117…caf597`, signer `d3132916…efc64`): manifest, served APK
   hash and signer checked in production. One "TEAM_ACCESS_REQUIRED" refusal first; the retry 3 min later worked.
   The dev PC runs installer 0.7.0.
