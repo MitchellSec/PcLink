@@ -7,21 +7,21 @@ namespace PCLink.Tests.Agent;
 public sealed class PcFactsTests
 {
     private const string Running = """
-        {"Version":"1.106.4","BackendState":"Running","TailscaleIPs":["100.75.29.34","fd7a:115c:a1e0::a901:1def"],
-         "Self":{"HostName":"Mit","UserID":6732177727362266,"TailscaleIPs":["fd7a:115c:a1e0::a901:1def","100.75.29.34"]},
-         "User":{"6732177727362266":{"ID":6732177727362266,"LoginName":"owner@example.com"}},
-         "CurrentTailnet":{"Name":"owner@example.com","MagicDNSSuffix":"tail730c66.ts.net"}}
+        {"Version":"1.106.4","BackendState":"Running","TailscaleIPs":["100.64.0.10","fd7a:115c:a1e0::a901:1def"],
+         "Self":{"HostName":"pc","UserID":1234567890,"TailscaleIPs":["fd7a:115c:a1e0::a901:1def","100.64.0.10"]},
+         "User":{"1234567890":{"ID":1234567890,"LoginName":"owner@example.com"}},
+         "CurrentTailnet":{"Name":"owner@example.com","MagicDNSSuffix":"tail0000.ts.net"}}
         """;
 
     [Fact]
-    public void RunningTailscaleGivesIpv4AccountAndTailnet()
+    public void RunningTailscaleGivesIpv4ButNeverTheAccount()
     {
         var t = WindowsPcFacts.ParseStatus(Running);
         Assert.NotNull(t);
         Assert.Equal("RUNNING", t!.State);
-        Assert.Equal("100.75.29.34", t.Ip);
-        Assert.Equal("owner@example.com", t.Account);
-        Assert.Equal("owner@example.com", t.Tailnet);
+        Assert.Equal("100.64.0.10", t.Ip);
+        Assert.Null(t.Account);
+        Assert.Null(t.Tailnet);
     }
 
     [Theory]

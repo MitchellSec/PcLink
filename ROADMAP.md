@@ -44,6 +44,7 @@ done. Stages above stay as the long-term map.
 | **0.9.8** | Ajustes | ✅ 2026-12-06. Alert choices aligned; shutdown from the phone uses fast startup like Start → Shut down. Remote unlock declined (secure desktop). | Asked by the user. |
 | **0.9.9** | Perfil e Tailscale | ✅ 2026-12-06. Perfil with the PC's Tailscale (state, account) and the phone's Tailscale VPN switch; Atualizar finds the PC at its other addresses; lock-screen notice in Tela; PC Link starts right after installing. | Asked by the user. |
 | **0.9.10** | VPN na tela inicial | ✅ 2026-12-06. The Tailscale VPN switch also sits next to Atualizar on the first screen. | Asked by the user. |
+| **0.9.11** | Privacidade | ✅ 2026-12-06. No account, PC name or addresses in Perfil; the PC no longer sends its Tailscale account and the server drops it. | Asked by the user. |
 | **Later** | Direct path | WebRTC peer path with TURN, when there is a cloud server. | Same session, input and quality messages. |
 | **0.10.0** | Files+ | Resume after a dropped connection, SHA-256 check, folders and several files at once, clipboard images, faster transfers over the data channel. | Builds on 0.9.4 / 0.9.5. |
 | **0.11.0** | Gamer mode | Virtual controls, Bluetooth gamepads, mapping profiles, gamepad forwarding, latency overlay. | Depends on 0.9.0 latency work. |

@@ -58,7 +58,6 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
         PcCard(Modifier.fillMaxWidth()) {
             Overline(stringResource(R.string.profile_phone))
             Spacer(Modifier.height(Spacing.xs))
-            s.server?.let { Text(stringResource(R.string.profile_server, it), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text) }
             Text(stringResource(R.string.app_version, dev.pclink.app.BuildConfig.VERSION_NAME), style = PcLinkTheme.typography.caption,
                 color = PcLinkTheme.colors.textMuted)
         }
@@ -71,12 +70,17 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
             Spacer(Modifier.height(Spacing.m))
             Overline(stringResource(R.string.ts_on_pc))
             if (s.pcs.isEmpty()) Text(stringResource(R.string.ts_no_pc), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
-            s.pcs.forEach { PcTailscale(it) }
+            // 0.9.11: only the state. No PC name, address or account on screen (privacy).
+            s.pcs.map { tailscaleStatus(it) }.distinct().forEach {
+                Text(it, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text)
+            }
 
             Spacer(Modifier.height(Spacing.m))
             Overline(stringResource(R.string.ts_on_phone))
             Spacer(Modifier.height(Spacing.xs))
             if (!installed) {
+                Text(stringResource(R.string.ts_same_account), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+                Spacer(Modifier.height(Spacing.xs))
                 Text(stringResource(R.string.ts_phone_missing), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text)
                 Spacer(Modifier.height(Spacing.s))
                 PcButton(stringResource(R.string.ts_install), { TailscaleApp.install(context) }, Modifier.fillMaxWidth())
@@ -87,11 +91,7 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
                     VpnSwitch(toggle, vpn)
                 }
                 if (toggle.openedByHand) Notice(stringResource(R.string.ts_vpn_by_hand))
-                val account = s.pcs.firstNotNullOfOrNull { it.tailscale?.account }
-                Text(
-                    if (account != null) stringResource(R.string.ts_same_account, account) else stringResource(R.string.ts_same_account_unknown),
-                    style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted,
-                )
+                Text(stringResource(R.string.ts_same_account), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
                 Spacer(Modifier.height(Spacing.s))
                 PcButton(stringResource(R.string.ts_open), { TailscaleApp.open(context) }, Modifier.fillMaxWidth(), style = PcButtonStyle.OUTLINED)
             }
@@ -109,20 +109,14 @@ fun ProfileScreen(onBack: () -> Unit, onLoggedOut: () -> Unit, vm: ProfileViewMo
 }
 
 @Composable
-private fun PcTailscale(d: DeviceDto) {
-    val t = d.tailscale
-    val status = when (t?.state) {
-        "RUNNING" -> t.ip?.let { stringResource(R.string.ts_running_ip, it) } ?: stringResource(R.string.ts_running)
+private fun tailscaleStatus(d: DeviceDto): String =
+    when (d.tailscale?.state) {
+        "RUNNING" -> stringResource(R.string.ts_running)
         "STOPPED" -> stringResource(R.string.ts_stopped)
         "NEEDS_LOGIN" -> stringResource(R.string.ts_needs_login)
         "NOT_INSTALLED" -> stringResource(R.string.ts_not_installed)
         else -> stringResource(R.string.ts_unknown)
     }
-    Spacer(Modifier.height(Spacing.xs))
-    Text(d.name, style = PcLinkTheme.typography.label, color = PcLinkTheme.colors.text)
-    Text(status, style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
-    t?.account?.let { Text(stringResource(R.string.ts_account, it), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text) }
-}
 
 /** The "VPN do Tailscale" switch (0.9.9 Perfil, 0.9.10 also on the PC list): asks the Tailscale app, opens it when ignored. */
 class VpnToggle {

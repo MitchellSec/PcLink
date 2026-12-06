@@ -10,8 +10,8 @@ class ServerCandidatesTest {
         DeviceDto(id = "1", name = "PC", addresses = addresses, tailscale = tailscale?.let { TailscaleInfo("RUNNING", it) })
 
     @Test fun savedFirstThenTailscaleThenLan() = assertEquals(
-        listOf("http://192.168.0.10:18080", "http://100.75.29.34:18080", "http://10.0.0.5:18080"),
-        serverCandidates("http://192.168.0.10:18080/", listOf(pc(listOf("192.168.0.10", "10.0.0.5"), "100.75.29.34"))),
+        listOf("http://192.168.0.10:18080", "http://100.64.0.10:18080", "http://10.0.0.5:18080"),
+        serverCandidates("http://192.168.0.10:18080/", listOf(pc(listOf("192.168.0.10", "10.0.0.5"), "100.64.0.10"))),
     )
 
     @Test fun nonAddressesAreIgnored() = assertEquals(

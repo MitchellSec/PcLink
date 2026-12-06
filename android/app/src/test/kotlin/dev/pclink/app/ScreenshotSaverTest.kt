@@ -9,12 +9,12 @@ class ScreenshotSaverTest {
 
     @Test
     fun fileNameUsesThePcNameAndTheTime() {
-        assertEquals("PCLink_MIT_20261205_184501.jpg", ScreenshotSaver.fileName("MIT", now))
+        assertEquals("PCLink_PC1_20261205_184501.jpg", ScreenshotSaver.fileName("PC1", now))
     }
 
     @Test
     fun fileNameSanitizesOrFallsBack() {
-        assertEquals("PCLink_PC-do-Mayck_20261205_184501.jpg", ScreenshotSaver.fileName("  PC do Mayck / ", now))
+        assertEquals("PCLink_Meu-PC_20261205_184501.jpg", ScreenshotSaver.fileName("  Meu PC / ", now))
         assertEquals("PCLink_PC_20261205_184501.jpg", ScreenshotSaver.fileName(null, now))
         assertEquals("PCLink_PC_20261205_184501.jpg", ScreenshotSaver.fileName("!!! ###", now))
         assertEquals(32, ScreenshotSaver.fileName("x".repeat(80), now).removePrefix("PCLink_").substringBefore("_").length)

@@ -155,17 +155,19 @@ class MonitoringTest extends CommandTestSupport {
         assertThat(call("GET", device, null, user).body().get("locked").asBoolean()).isFalse();
 
         agentWs.sendText(envelope("device.state", Map.of("paused", false, "locked", true,
-                "addresses", List.of("192.168.0.106", "not-an-ip", "10.0.0.5"),
-                "tailscale", Map.of("state", "RUNNING", "ip", "100.75.29.34", "account", "owner@example.com",
+                "addresses", List.of("192.168.0.20", "not-an-ip", "10.0.0.5"),
+                "tailscale", Map.of("state", "RUNNING", "ip", "100.64.0.10", "account", "owner@example.com",
                         "tailnet", "example.ts.net"))), true).join();
         JsonNode status = userL.next("device.status").get("payload");
         assertThat(status.get("locked").asBoolean()).isTrue();
         JsonNode dto = call("GET", device, null, user).body();
         assertThat(dto.get("locked").asBoolean()).isTrue();
-        assertThat(dto.get("addresses").toString()).isEqualTo("[\"192.168.0.106\",\"10.0.0.5\"]");
-        assertThat(dto.get("tailscaleIp").asString()).isEqualTo("100.75.29.34");
+        assertThat(dto.get("addresses").toString()).isEqualTo("[\"192.168.0.20\",\"10.0.0.5\"]");
+        assertThat(dto.get("tailscaleIp").asString()).isEqualTo("100.64.0.10");
         assertThat(dto.get("tailscale").get("state").asString()).isEqualTo("RUNNING");
-        assertThat(dto.get("tailscale").get("account").asString()).isEqualTo("owner@example.com");
+        // The account and tailnet are dropped by the server (0.9.11, privacy).
+        assertThat(dto.get("tailscale").get("account").isNull()).isTrue();
+        assertThat(dto.get("tailscale").get("tailnet").isNull()).isTrue();
 
         // Unlocked: the owner is told; an unknown Tailscale state is dropped.
         agentWs.sendText(envelope("device.state", Map.of("paused", false, "locked", false,

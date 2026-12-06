@@ -14,7 +14,7 @@ public interface IPcFacts
     /// <summary>LAN IPv4 addresses (interfaces with a default gateway), at most 8.</summary>
     IReadOnlyList<string> LanAddresses();
 
-    /// <summary>The PC's Tailscale, read from its own command line (<c>tailscale status --json</c>); null when unknown.</summary>
+    /// <summary>The PC's Tailscale state and IPv4, read from <c>tailscale status --json</c> (never the account); null when unknown.</summary>
     Task<TailscaleState?> TailscaleAsync(CancellationToken ct);
 }
 
@@ -84,20 +84,13 @@ public sealed partial class WindowsPcFacts : IPcFacts
                 _ => null, // NoState / Starting: nothing to say yet
             };
             if (state is null) return null;
-            string? ip = null, account = null, tailnet = null;
-            if (root.TryGetProperty("Self", out var self) && self.ValueKind == JsonValueKind.Object)
-            {
-                if (self.TryGetProperty("TailscaleIPs", out var ips) && ips.ValueKind == JsonValueKind.Array)
-                    ip = ips.EnumerateArray().Select(e => e.GetString()).FirstOrDefault(s => s is not null && s.Contains('.') && !s.Contains(':'));
-                if (self.TryGetProperty("UserID", out var uid) && root.TryGetProperty("User", out var users)
-                    && users.ValueKind == JsonValueKind.Object && users.TryGetProperty(uid.GetRawText(), out var user)
-                    && user.TryGetProperty("LoginName", out var login) && login.ValueKind == JsonValueKind.String)
-                    account = login.GetString();
-            }
-            if (root.TryGetProperty("CurrentTailnet", out var tn) && tn.ValueKind == JsonValueKind.Object
-                && tn.TryGetProperty("Name", out var name) && name.ValueKind == JsonValueKind.String)
-                tailnet = name.GetString();
-            return state == "RUNNING" ? new TailscaleState(state, ip, account, tailnet) : new TailscaleState(state, null, account, tailnet);
+            // 0.9.11: only the state and the IPv4 (to find the PC from another network). The Tailscale account and tailnet
+            // are not read or sent: the phone never needs them and they are personal.
+            string? ip = null;
+            if (state == "RUNNING" && root.TryGetProperty("Self", out var self) && self.ValueKind == JsonValueKind.Object
+                && self.TryGetProperty("TailscaleIPs", out var ips) && ips.ValueKind == JsonValueKind.Array)
+                ip = ips.EnumerateArray().Select(e => e.GetString()).FirstOrDefault(s => s is not null && s.Contains('.') && !s.Contains(':'));
+            return new TailscaleState(state, ip, null, null);
         }
         catch (JsonException) { return null; }
     }

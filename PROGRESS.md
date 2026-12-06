@@ -113,9 +113,15 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.11 "Privacidade". Perfil no longer shows the server address, the PC name, its Tailscale address or
+  the Tailscale account: only the PC's Tailscale state ("Ligado no PC", "Sem login"…) and a note to sign in to
+  Tailscale on the phone with the same account used on the PC. The agent no longer reads or sends the Tailscale account
+  and tailnet, and the server drops them even from 0.9.9 agents (PROTOCOL.md). Test data and PROGRESS no longer carry
+  the owner's Tailscale address, LAN address or PC name. Tests: backend `MonitoringTest` (3, account/tailnet null),
+  Windows 259 green (`RunningTailscaleGivesIpv4ButNeverTheAccount`), Android unit tests green.
 * ✅ 2026-12-06 v0.9.10 "VPN na tela inicial". The "VPN do Tailscale" switch is also at the top of the PC list, next to
   "Atualizar" (shown when Tailscale is on the phone; same behaviour as in Perfil, then the list refreshes). Real phone
-  (0.9.9): on 4.5G with the Tailscale VPN on, the app reached the PC at 100.75.29.34 and Perfil said so. Layout checked
+  (0.9.9): on 4.5G with the Tailscale VPN on, the app reached the PC at its Tailscale address and Perfil said so. Layout checked
   on the emulator with the switch forced visible (no Tailscale there).
   Published: update.json 25 / 0.9.10, APK sha256 `fe818b6c…f196e10ace`, signer `d3132916…b58efc64`.
 * ✅ 2026-12-06 v0.9.9 "Perfil e Tailscale". The PC reports more in `device.state` (additive, PROTOCOL.md): lock
@@ -130,7 +136,7 @@ _Last updated: 2026-12-05._
   installing (silent updates too), still the visible tray app, plus the HKCU Run value at sign-in.
   Tests: backend `MonitoringTest.lockScreenAddressesAndTailscaleReachTheOwner`, Windows `PcFactsTests` (259 green),
   Android `ServerCandidatesTest` (75 green). Checked: silent install of installer 0.9.9 started the agent with no
-  manual start (health UP); emulator Perfil showed the dev PC as "Ligado · 100.75.29.34" with its account; Atualizar
+  manual start (health UP); emulator Perfil showed the dev PC as "Ligado" with its Tailscale address and account (no longer shown since 0.9.11); Atualizar
   works with no crash. Not checked: a real network change, the lock notice on a real lock, the VPN switch (no Tailscale
   on the emulator).
   Published: update.json 24 / 0.9.9, APK sha256 `3b27b44b…1dfd3ad9e8`, signer `d3132916…b58efc64`, source zip current;
@@ -380,7 +386,7 @@ Installer 0.5.0 installed silently on the dev PC; `/actuator/health` UP. The And
 connected with the LAN code: the "Histórico" card showed the first stored point from the real PC (CPU 61 %, RAM 93 %,
 lowest free disk 43 %, CPU temperature "Indisponível" because this PC does not expose it); the "Alertas" card asked for
 the Android notification permission and showed the thresholds. The emulator then signed out. Not yet seen: an alert
-notification firing, the tray pause click. Tailscale: the notebook is in the user's tailnet (100.75.29.34, Private
+notification firing, the tray pause click. Tailscale: the notebook is in the user's tailnet (its Tailscale address, Private
 profile, the `Tailscale-In` firewall rule covers it); the PC Link page shows a second code for that address, and
 `/actuator/health` answers on it. The phone joins the same tailnet to connect from another Wi-Fi or mobile data.
 
@@ -394,7 +400,7 @@ rebuilt and installed silently; the new agent and backend start, `/actuator/heal
 ### 2026-12-05 — Windowless launcher on the dev PC
 Installer rebuilt and installed silently over the previous version (data kept): `PCLink.ps1` gone, desktop shortcut
 and HKCU `Run` (`--background`) point at `Agent\PCLink.Agent.exe`. Launching from the shortcut started the bundled
-backend hidden (healthy in 9 s, no console window) and opened the page with the code for 192.168.0.106; a second
+backend hidden (healthy in 9 s, no console window) and opened the page with the code for the PC's LAN address; a second
 launch kept a single agent process. 🐛 Fixed: the empty "Connected phones" card showed because `.phones-card`
 overrode `[hidden]` (global `[hidden] { display: none !important }`). Not checked: the tray icon visually, and the
 phone list with a real phone. A force-killed agent leaves the Java server running (the next start reuses it).
@@ -529,5 +535,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 20. ✅ 0.9.9 (Perfil, Tailscale, Atualizar, PC bloqueado, start after install). Real phone + PC (installer 0.9.9): Perfil,
     VPN switch, leave home Wi-Fi with Tailscale on and tap Atualizar, lock the PC and open Tela.
 21. ✅ 0.9.10 (VPN switch on the PC list). Real phone: switch it from the first screen.
-22. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
+22. ✅ 0.9.11 (privacy: no account, PC name or addresses in Perfil; the PC stops sending the Tailscale account).
+    Real phone + PC (installer 0.9.11): Perfil shows only states and the same-account note.
+23. Next: 0.10.0 (Files+: resume, SHA-256 check, folders and several files at once).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

@@ -31,8 +31,8 @@ public record DeviceFacts(boolean locked, List<String> addresses, Tailscale tail
         JsonNode t = payload.path("tailscale");
         if (t.isObject() && STATES.contains(t.path("state").asString())) {
             String ip = t.path("ip").isString() ? t.path("ip").asString() : null;
-            ts = new Tailscale(t.path("state").asString(), ip != null && IPV4.matcher(ip).matches() ? ip : null,
-                    text(t.path("account"), 128), text(t.path("tailnet"), 128));
+            // 0.9.11: the Tailscale account and tailnet are never kept or shown (privacy), even from 0.9.9 agents.
+            ts = new Tailscale(t.path("state").asString(), ip != null && IPV4.matcher(ip).matches() ? ip : null, null, null);
         }
         return new DeviceFacts(locked, List.copyOf(addresses), ts);
     }
