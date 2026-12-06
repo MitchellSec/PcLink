@@ -120,6 +120,7 @@ _Last updated: 2026-12-05._
   `TileLayoutTest` (default rows, saved order, new tiles last, swap), Android 54 green. Emulator against the dev PC:
   `input draganddrop` RAM → CPU and RAM → Disco D swapped them, the order survived closing the app, restore brought
   the default back. A first cut shifted the other tiles (insert) and broke the pairs; swapping fixed it.
+  Published: update.json 18 / 0.9.3, APK sha256 `bdd72dbb…ac75aa5a`, signer `d3132916…b58efc64`, source zip current.
 * ✅ 2026-12-06 v0.9.2 "CPU e GPU lado a lado" (Android only). The PC page pairs CPU % with GPU % and CPU temperature
   with GPU temperature; the GPU beside the CPU is the first with a temperature sensor (`mainGpuIndex`, unit-tested),
   other GPUs follow RAM. Checked on the emulator against the dev PC: CPU 50 % | GTX 1050 2 %, Temp. CPU 71 °C |
