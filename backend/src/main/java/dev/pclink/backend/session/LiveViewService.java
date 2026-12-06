@@ -213,6 +213,15 @@ public class LiveViewService {
         ws.toUser(s.userId, "session.accepted", s.id, deviceId, accepted);
     }
 
+    /** The PC (re)connected: the agent stops its session when its connection drops, so open ones are orphans. */
+    public void onDeviceConnected(UUID deviceId) {
+        for (Live s : List.copyOf(sessions.values())) {
+            if (s.deviceId.equals(deviceId) && s.open()) {
+                end(s, "DEVICE_OFFLINE");
+            }
+        }
+    }
+
     public void onReject(UUID deviceId, UUID sessionId, String reason) {
         Live s = ownedByDevice(deviceId, sessionId);
         if (s != null) {

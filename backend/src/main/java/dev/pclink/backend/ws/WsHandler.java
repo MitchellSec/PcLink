@@ -90,6 +90,8 @@ public class WsHandler extends TextWebSocketHandler {
             }
             notifier.toUser(p.ownerId(), "device.status", null, p.id(),
                     DeviceService.statusPayload(p.id(), true, seen));
+            // A (re)connected agent has no live session running: any the server still holds for it is over.
+            live.onDeviceConnected(p.id());
             // The agent re-checks every command against its own copy of the owner's permissions: refresh it.
             Map<String, Object> perms = new LinkedHashMap<>();
             perms.put("userId", p.ownerId().toString());

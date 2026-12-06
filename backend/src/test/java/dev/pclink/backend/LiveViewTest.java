@@ -245,7 +245,20 @@ class LiveViewTest extends CommandTestSupport {
         assertThat(userL.next("session.accepted").get("payload").has("video")).isFalse();
         assertThat(bytes("GET", "/sessions/" + s2 + "/video?after=0", null, null, user).statusCode()).isEqualTo(409);
         call("DELETE", "/sessions/" + s2, null, user);
-        agentWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+
+        // An agent that restarts (reconnects) runs no session: the server ends the one it still held.
+        String s3 = call("POST", "/sessions", withVideo, user).body().get("id").asString();
+        agentL.next("session.request");
+        agentWs.sendText(envelope("session.accept", Map.of("sessionId", s3, "video", "H264")), true).join();
+        Listener againL = new Listener();
+        WebSocket again = connect(pc.deviceToken(), againL);
+        againL.next("device.permissions");
+        HttpResponse<byte[]> orphan = bytes("GET", "/sessions/" + s3 + "/video?after=0", null, null, user);
+        assertThat(orphan.statusCode()).isEqualTo(410);
+        assertThat(new String(orphan.body())).contains("DEVICE_OFFLINE");
+        again.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+        call("DELETE", "/sessions/" + s2, null, user);
+        // (the server closed the first agent connection when the second one came)
         userWs.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
     }
 
