@@ -12,7 +12,14 @@ enum class ConnectionMethod { WEBRTC, TAILSCALE, RELAY }
 enum class SessionState { REQUESTED, ACCEPTED, ACTIVE, ENDED, REJECTED, FAILED }
 
 @Serializable
-data class CreateSessionRequest(val deviceId: String, val kind: SessionKind, val connectionMethod: ConnectionMethod, val monitorIndex: Int? = null)
+data class CreateSessionRequest(
+    val deviceId: String,
+    val kind: SessionKind,
+    val connectionMethod: ConnectionMethod,
+    val monitorIndex: Int? = null,
+    /** Codecs the phone can play, best first (0.9.0); null = JPEG frames only. */
+    val video: List<String>? = null,
+)
 
 @Serializable
 data class RemoteSessionDto(

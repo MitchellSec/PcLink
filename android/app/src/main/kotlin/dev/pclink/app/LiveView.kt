@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -98,6 +99,10 @@ data class LiveUiState(
     val control: Boolean = false,
     /** AUTO, SHARP or FAST (0.8.0); sent to the PC with `session.quality`. */
     val quality: String = "AUTO",
+    /** H.264 is drawn on a surface (0.9.0) instead of [frame]. */
+    val video: Boolean = false,
+    /** Size of the PC picture in video mode. */
+    val videoSize: Pair<Int, Int>? = null,
 )
 
 /** View-only live screen of one PC monitor (0.6.0). Ends the session when the screen leaves. */
@@ -117,16 +122,27 @@ class LiveViewModel @Inject constructor(
         start()
     }
 
+    /** Where H.264 is drawn (the screen's TextureView); null while there is none. */
+    private val surface = MutableStateFlow<android.view.Surface?>(null)
+
+    fun attachSurface(s: android.view.Surface?) {
+        surface.value = s
+    }
+
     fun start() {
         if (loop?.isActive == true) return
-        _state.value = LiveUiState()
+        val video = h264Supported()
+        _state.value = LiveUiState(quality = _state.value.quality, video = video)
         loop = viewModelScope.launch {
-            when (val r = repo.startLiveView(deviceId, monitorIndex)) {
+            when (val r = repo.startLiveView(deviceId, monitorIndex, video)) {
                 is AppResult.Failure -> return@launch finish(liveEndFor(r.error))
                 is AppResult.Success -> sessionId = r.value.id
             }
             _state.update { it.copy(phase = LivePhase.WAITING) }
             val id = sessionId ?: return@launch
+            // H.264 first (0.9.0); the PC may answer with JPEG frames (older PC, no encoder) — then poll frames.
+            if (video && !playVideo(id)) return@launch
+            _state.update { it.copy(video = false) }
             val fps = FpsMeter()
             var after = 0L
             var failures = 0
@@ -161,6 +177,74 @@ class LiveViewModel @Inject constructor(
                     }
                 }
             } } finally { frames.close() } // lets the decoder (a child of this job) finish too
+        }
+    }
+
+    @Volatile private var decoderBroken = false
+    @Volatile private var lastUi = 0L
+
+    /**
+     * Fetches H.264 units and plays them until the session ends (false) or the PC sends JPEG frames instead (true).
+     * A new surface (the screen was recreated) or a decoder error starts again from the newest key unit.
+     */
+    private suspend fun playVideo(id: String): Boolean = kotlinx.coroutines.coroutineScope {
+        val fps = FpsMeter()
+        var after = 0L
+        var failures = 0
+        var player: H264Player? = null
+        var playerSurface: android.view.Surface? = null
+        val onFrame = {
+            val now = System.currentTimeMillis()
+            val rate = fps.tick(now)
+            val first = _state.value.phase != LivePhase.LIVE
+            // At 60 fps, the badge only needs a few updates a second.
+            if (first || now - lastUi >= 250) {
+                lastUi = now
+                _state.update { it.copy(phase = LivePhase.LIVE, fps = rate) }
+                if (first && _state.value.quality != "AUTO") sendQuality(_state.value.quality)
+            }
+        }
+        try {
+            while (isActive) {
+                val s = surface.value ?: run {
+                    player?.release(); player = null; playerSurface = null
+                    surface.first { it != null }
+                    null
+                } ?: continue
+                if (s !== playerSurface || decoderBroken) {
+                    player?.release()
+                    decoderBroken = false
+                    player = H264Player(s, onFrame) { decoderBroken = true }
+                    playerSurface = s
+                    after = 0 // the server answers from the newest key unit
+                }
+                when (val r = repo.nextVideo(id, after)) {
+                    is AppResult.Success -> {
+                        failures = 0
+                        val b = r.value ?: continue
+                        b.units.forEach { player?.submit(it) }
+                        b.units.lastOrNull()?.let { u ->
+                            if (_state.value.videoSize != (u.width to u.height)) _state.update { it.copy(videoSize = u.width to u.height) }
+                        }
+                        after = b.lastSeq
+                    }
+                    is AppResult.Failure -> {
+                        val e = r.error
+                        if (e is AppError.Api && e.code == ErrorCode.VIDEO_UNAVAILABLE) return@coroutineScope true
+                        val transient = e == AppError.Network || e == AppError.Timeout
+                        if (transient && ++failures < 4) {
+                            delay(1_000)
+                            continue
+                        }
+                        sessionId = null
+                        finish(liveEndFor(e))
+                        return@coroutineScope false
+                    }
+                }
+            }
+            false
+        } finally {
+            player?.release()
         }
     }
 

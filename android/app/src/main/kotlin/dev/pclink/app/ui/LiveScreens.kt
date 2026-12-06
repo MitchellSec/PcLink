@@ -1,5 +1,10 @@
 package dev.pclink.app.ui
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -144,17 +149,20 @@ fun LiveScreen(onBack: () -> Unit, vm: LiveViewModel = hiltViewModel()) {
 /** The PC picture with its zoom; the start / wait / end states are shown inside the same area. */
 @Composable
 private fun LivePicture(s: LiveUiState, vm: LiveViewModel, modifier: Modifier) {
+    val desc = stringResource(R.string.live_desc)
     var zoom by remember { mutableStateOf(LiveZoom()) }
     var box by remember { mutableStateOf(IntSize.Zero) }
     val pinch: (Offset, Offset, Float) -> Unit = { c, pan, z ->
         zoom = zoom.transform(c.x, c.y, pan.x, pan.y, z, box.width.toFloat(), box.height.toFloat())
     }
     Box(modifier.onSizeChanged { box = it; zoom = LiveZoom() }) {
+        if (s.video) VideoSurface(vm, s.videoSize, zoom)
         val bmp = s.frame
-        if (bmp != null) {
+        val pic = if (bmp != null) bmp.width to bmp.height else if (s.video) s.videoSize else null
+        if (pic != null) {
             // Normalized PC coordinates under a touch, given the current zoom and pan.
             val at: (Offset) -> Pair<Float, Float>? = { o ->
-                touchToScreen(o.x, o.y, box.width.toFloat(), box.height.toFloat(), bmp.width, bmp.height, zoom.scale, zoom.panX, zoom.panY)
+                touchToScreen(o.x, o.y, box.width.toFloat(), box.height.toFloat(), pic.first, pic.second, zoom.scale, zoom.panX, zoom.panY)
             }
             val gestures = if (s.control) {
                 Modifier.pointerInput("control") { controlGestures({ at(it) }, vm, pinch) }
@@ -163,11 +171,16 @@ private fun LivePicture(s: LiveUiState, vm: LiveViewModel, modifier: Modifier) {
                     .pointerInput("zoom") { detectTransformGestures { c, pan, z, _ -> pinch(c, pan, z) } }
                     .pointerInput("reset") { detectTapGestures(onDoubleTap = { zoom = LiveZoom() }) }
             }
-            Image(
-                bmp.asImageBitmap(), contentDescription = stringResource(R.string.live_desc), contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().then(gestures)
-                    .graphicsLayer(scaleX = zoom.scale, scaleY = zoom.scale, translationX = zoom.panX, translationY = zoom.panY),
-            )
+            if (bmp != null) {
+                Image(
+                    bmp.asImageBitmap(), contentDescription = stringResource(R.string.live_desc), contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().then(gestures)
+                        .graphicsLayer(scaleX = zoom.scale, scaleY = zoom.scale, translationX = zoom.panX, translationY = zoom.panY),
+                )
+            } else {
+                // Video: the surface draws the picture; touches land on this layer above it.
+                Box(Modifier.fillMaxSize().then(gestures).semantics { contentDescription = desc })
+            }
         }
         when (s.phase) {
             LivePhase.STARTING, LivePhase.WAITING -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -352,4 +365,35 @@ private fun HiddenKeyboard(vm: LiveViewModel) {
         modifier = Modifier.size(1.dp).focusRequester(focus),
     )
     androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+/**
+ * The H.264 picture (0.9.0): a TextureView fitted to the PC's aspect ratio in the middle of the box, zoomed and moved
+ * like the JPEG image, so touches map the same way. Its surface goes to the ViewModel's decoder.
+ */
+@Composable
+private fun BoxScope.VideoSurface(vm: LiveViewModel, size: Pair<Int, Int>?, zoom: LiveZoom) {
+    val ratio = size?.let { it.first.toFloat() / it.second.coerceAtLeast(1) } ?: (16f / 9f)
+    AndroidView(
+        factory = { ctx ->
+            android.view.TextureView(ctx).apply {
+                surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                    private var surface: android.view.Surface? = null
+                    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                        surface = android.view.Surface(st).also(vm::attachSurface)
+                    }
+                    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                        vm.attachSurface(null)
+                        surface?.release()
+                        surface = null
+                        return true
+                    }
+                    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) = Unit
+                    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) = Unit
+                }
+            }
+        },
+        modifier = Modifier.align(Alignment.Center).aspectRatio(ratio)
+            .graphicsLayer(scaleX = zoom.scale, scaleY = zoom.scale, translationX = zoom.panX, translationY = zoom.panY),
+    )
 }

@@ -79,4 +79,20 @@ class LiveViewTest {
         assertEquals(0f, out.panY, 0.001f)
         assertEquals(6f, LiveZoom().transform(0f, 0f, 0f, 0f, 50f, 1000f, 500f).scale, 0.001f)
     }
+
+    @Test
+    fun videoRecordsAreSplitIntoUnits() {
+        fun record(seq: Int, key: Boolean, data: ByteArray): ByteArray =
+            java.nio.ByteBuffer.allocate(13 + data.size).putInt(9 + data.size).putInt(seq).put(if (key) 1 else 0)
+                .putShort(1920.toShort()).putShort(1080.toShort()).put(data).array()
+        val body = record(7, true, byteArrayOf(0, 0, 0, 1, 0x65)) + record(8, false, byteArrayOf(0, 0, 1, 0x41)) +
+            byteArrayOf(0, 0, 0, 50, 1) // a truncated record is ignored
+        val units = parseVideoRecords(body)
+        assertEquals(listOf(7L, 8L), units.map { it.seq })
+        assertEquals(listOf(true, false), units.map { it.key })
+        assertEquals(1920, units[0].width)
+        assertEquals(1080, units[1].height)
+        assertEquals(listOf<Byte>(0, 0, 1, 0x41), units[1].data.toList())
+        assertEquals(emptyList<VideoUnit>(), parseVideoRecords(ByteArray(0)))
+    }
 }
