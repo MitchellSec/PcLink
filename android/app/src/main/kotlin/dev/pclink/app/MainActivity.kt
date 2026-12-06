@@ -36,9 +36,36 @@ import dev.pclink.core.designsystem.theme.PcLinkTheme
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    /** The PC to show this phone on again, after the phone locked (1.0.0): its id and name. */
+    private var resumeTarget: Pair<String, String>? = null
+    private val resumeConsent = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val target = resumeTarget
+        resumeTarget = null
+        val data = r.data
+        if (r.resultCode == RESULT_OK && data != null && target != null) {
+            PhoneScreenService.start(this, r.resultCode, data, target.first, target.second)
+        }
+    }
+
+    /** "O celular bloqueou — toque para continuar": Android asks again (its consent cannot be skipped), then it goes on. */
+    private fun resumePhoneScreen(intent: android.content.Intent?) {
+        val device = intent?.getStringExtra(PhoneScreenService.EXTRA_RESUME_DEVICE) ?: return
+        val pc = intent.getStringExtra(PhoneScreenService.EXTRA_RESUME_PC).orEmpty()
+        intent.removeExtra(PhoneScreenService.EXTRA_RESUME_DEVICE)
+        getSystemService(android.app.NotificationManager::class.java).cancel(PhoneScreenService.RESUME_NOTIFICATION_ID)
+        resumeTarget = device to pc
+        resumeConsent.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        resumePhoneScreen(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) resumePhoneScreen(intent)
         setContent {
             val dark = isSystemInDarkTheme()
             // Dark icons on the light theme, light icons on the dark one, also after a theme change while open.

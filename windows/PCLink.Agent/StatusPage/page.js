@@ -215,6 +215,7 @@ let phoneActive = false;
 let phoneSeq = 0;
 let phoneUrl = null;
 let phoneLoop = false;
+let fpsTimes = [];       // arrival times of the last second's frames
 
 function showTab(name) {
   tab = name;
@@ -232,6 +233,7 @@ function renderPhoneScreen(ps) {
   $('phone-title').textContent = active ? ps.phoneName : t.phoneIdleTitle;
   $('phone-lead').textContent = active ? (ps.seq > 0 ? t.phoneLiveLead : t.phoneWaiting) : t.phoneIdleLead;
   $('screen-card').hidden = !active;
+  if (!active) { fpsTimes = []; $('phone-fps').hidden = true; }
   if (!active && phoneUrl) { URL.revokeObjectURL(phoneUrl); phoneUrl = null; $('phone-img').removeAttribute('src'); $('phone-img').hidden = true; }
   if (active && !phoneLoop) pullPhone();
 }
@@ -252,6 +254,11 @@ async function pullPhone() {
       img.hidden = false;
       if (phoneUrl) URL.revokeObjectURL(phoneUrl);
       phoneUrl = url;
+      const now = performance.now();
+      fpsTimes.push(now);
+      while (fpsTimes.length && now - fpsTimes[0] > 1000) fpsTimes.shift();
+      $('phone-fps').hidden = false;
+      $('phone-fps').textContent = fpsTimes.length + ' FPS';
       $('phone-lead').textContent = t.phoneLiveLead;
     }
   } finally {

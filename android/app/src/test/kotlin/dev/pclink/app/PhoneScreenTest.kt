@@ -14,8 +14,8 @@ class PhoneScreenTest {
         assertEquals(720 to 1600, captureSize(1080, 2400))
         assertEquals(1600 to 720, captureSize(2400, 1080))
         assertEquals(720 to 1280, captureSize(720, 1280))   // already small: unchanged
-        assertEquals(480 to 852, captureSize(481, 853))     // even numbers
-        assertEquals(720 to 1562, captureSize(1440, 3124))
+        assertEquals(480 to 848, captureSize(481, 853))     // multiples of 16 (rows without padding)
+        assertEquals(720 to 1552, captureSize(1440, 3124))
     }
 
     @Test

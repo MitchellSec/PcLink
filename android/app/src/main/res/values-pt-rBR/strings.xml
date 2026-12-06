@@ -341,4 +341,8 @@
     <string name="vpn_hide_body">O botão VPN não vai mais aparecer na lista de PCs, e isso não será perguntado de novo. Para ele voltar, vá em Perfil e ligue \"Botão VPN na lista de PCs\".</string>
     <string name="vpn_hide_confirm">Esconder</string>
     <string name="vpn_on_list">Botão VPN na lista de PCs</string>
+    <string name="phone_share_notice_awake">A tela fica acesa enquanto mostra; bloquear o celular para.</string>
+    <string name="phone_share_locked_title">O celular bloqueou</string>
+    <string name="phone_share_locked_body">O Android parou de mostrar a tela no PC. Toque para continuar.</string>
+    <string name="phone_share_err_locked">O celular bloqueou e o Android parou o compartilhamento. Toque em Mostrar o celular no PC para continuar.</string>
 </resources>

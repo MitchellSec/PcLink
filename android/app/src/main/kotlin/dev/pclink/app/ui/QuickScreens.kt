@@ -504,6 +504,7 @@ private fun PhoneOnPcCard(d: DeviceDto) {
                 dev.pclink.app.PhoneShareError.PC_ENDED -> R.string.phone_share_err_ended
                 dev.pclink.app.PhoneShareError.NETWORK -> R.string.phone_share_err_network
                 dev.pclink.app.PhoneShareError.FAILED -> R.string.phone_share_err_failed
+                dev.pclink.app.PhoneShareError.LOCKED -> R.string.phone_share_err_locked
             }), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
         }
     }

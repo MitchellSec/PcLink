@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Why showing the phone on the PC stopped or could not start (0.11.0). */
-enum class PhoneShareError { PC_OFFLINE, PC_PAUSED, PC_ENDED, NETWORK, FAILED }
+enum class PhoneShareError { PC_OFFLINE, PC_PAUSED, PC_ENDED, NETWORK, FAILED, LOCKED }
 
 /** What the PC page shows about "Mostrar o celular no PC". */
 data class PhoneShareState(val deviceId: String? = null, val starting: Boolean = false, val error: PhoneShareError? = null)
@@ -60,12 +60,15 @@ object PhoneShare {
     fun clearError() { if (_state.value.deviceId == null) _state.value = PhoneShareState() }
 }
 
-/** The capture size: the short side at most [maxShort] (720p), keeping the shape; even numbers. */
+/**
+ * The capture size: the short side at most [maxShort] (720p), keeping the shape. Multiples of 16, so Android's rows
+ * have no padding and each frame is compressed straight from the capture, with no copy (1.0.0: up to 60 fps).
+ */
 fun captureSize(width: Int, height: Int, maxShort: Int = 720): Pair<Int, Int> {
     val short = minOf(width, height)
     val scale = if (short > maxShort) maxShort.toDouble() / short else 1.0
-    fun even(v: Double) = maxOf(2, (v.toInt() / 2) * 2)
-    return even(width * scale) to even(height * scale)
+    fun of16(v: Double) = maxOf(16, (v.toInt() / 16) * 16)
+    return of16(width * scale) to of16(height * scale)
 }
 
 /** Maps a failed request to what the phone tells the person. */
@@ -103,6 +106,13 @@ class PhoneScreenService : Service() {
     private var deviceId: String? = null
     private var sessionId: String? = null
     private var padded: Bitmap? = null
+    /** Reused for every frame: no new buffer 60 times a second. */
+    private val jpegOut = ByteArrayOutputStream(256 * 1024)
+    private var pcName: String = ""
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+
+    /** A captured picture ready to send, with its own size (it changes on rotation). */
+    private class Encoded(val jpeg: ByteArray, val width: Int, val height: Int)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -114,7 +124,7 @@ class PhoneScreenService : Service() {
         val code = intent?.getIntExtra(EXTRA_CODE, 0) ?: 0
         val data = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_DATA, Intent::class.java) }
         val device = intent?.getStringExtra(EXTRA_DEVICE)
-        val pcName = intent?.getStringExtra(EXTRA_PC_NAME).orEmpty()
+        pcName = intent?.getStringExtra(EXTRA_PC_NAME).orEmpty()
         if (data == null || device == null || job != null) {
             if (job == null) stopSelf()
             return START_NOT_STICKY
@@ -123,6 +133,13 @@ class PhoneScreenService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(pcName),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
         deviceId = device
+        getSystemService(NotificationManager::class.java).cancel(RESUME_NOTIFICATION_ID)
+        // 0.11.2 / 1.0.0: the screen does not turn off by itself while it shows on the PC (Android ends the capture when
+        // the phone locks). The notice says so; Stop, or the power button, ends it.
+        @Suppress("DEPRECATION")
+        wakeLock = getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ON_AFTER_RELEASE, "PCLink:phoneScreen")
+            .apply { setReferenceCounted(false); acquire(MAX_SHARE_MILLIS) }
         PhoneShare.set(PhoneShareState(deviceId = device, starting = true))
         val mp = try {
             getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
@@ -135,8 +152,13 @@ class PhoneScreenService : Service() {
         }
         projection = mp
         mp.registerCallback(object : MediaProjection.Callback() {
-            // The person stopped it from Android (status bar chip, quick settings).
-            override fun onStop() = finish(null, tellServer = true)
+            // The person stopped it from Android (status bar chip, quick settings), or the phone locked: Android ends
+            // the capture then, and a notice offers to continue with one touch.
+            override fun onStop() {
+                val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked ||
+                    !getSystemService(android.os.PowerManager::class.java).isInteractive
+                finish(if (locked) PhoneShareError.LOCKED else null, tellServer = true)
+            }
         }, Handler(thread.looper))
         job = scope.launch { run(device) }
         return START_NOT_STICKY
@@ -159,43 +181,54 @@ class PhoneScreenService : Service() {
         } ?: return finish(PhoneShareError.FAILED, tellServer = true)
         PhoneShare.set(PhoneShareState(deviceId = device))
 
-        var size = cw to ch
-        var last: ByteArray? = null
-        var lastSent = 0L
+        val pictures = kotlinx.coroutines.channels.Channel<Encoded>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        // Capture: only when the screen changed, at most ~60 a second.
+        val capture = scope.launch {
+            var size = cw to ch
+            var lastEncode = 0L
+            while (isActive && !stopped.get()) {
+                val (sw, sh) = screenSize()
+                if ((sw > sh) != (size.first > size.second)) {
+                    val next = captureSize(sw, sh)
+                    val nr = ImageReader.newInstance(next.first, next.second, PixelFormat.RGBA_8888, 2)
+                    display?.surface = nr.surface
+                    display?.resize(next.first, next.second, densityDpi())
+                    reader?.close()
+                    reader = nr
+                    size = next
+                }
+                val wait = MIN_FRAME_MILLIS - (SystemClock.elapsedRealtime() - lastEncode)
+                if (wait > 0) delay(wait)
+                val image = try { reader?.acquireLatestImage() } catch (e: IllegalStateException) { null }
+                if (image == null) {
+                    delay(8)
+                    continue
+                }
+                lastEncode = SystemClock.elapsedRealtime()
+                val encoded = try { Encoded(encode(image), image.width, image.height) } finally { image.close() }
+                pictures.trySend(encoded)
+            }
+        }
+        // Upload: the newest picture as soon as the PC took the previous one; the same one again every 3 s when the
+        // screen is still, so the PC knows the phone is there.
+        var last: Encoded? = null
         var failures = 0
-        while (scope.isActive && !stopped.get()) {
-            val t0 = SystemClock.elapsedRealtime()
-            // Rotation: the virtual display follows the phone's shape.
-            val (sw, sh) = screenSize()
-            if ((sw > sh) != (size.first > size.second)) {
-                val next = captureSize(sw, sh)
-                val nr = ImageReader.newInstance(next.first, next.second, PixelFormat.RGBA_8888, 2)
-                display?.surface = nr.surface
-                display?.resize(next.first, next.second, densityDpi())
-                reader?.close()
-                reader = nr
-                size = next
-                last = null
-            }
-            val image = try { reader?.acquireLatestImage() } catch (e: IllegalStateException) { null }
-            if (image != null) {
-                last = try { encode(image) } finally { image.close() }
-            } else if (last == null || t0 - lastSent < RESEND_MILLIS) {
-                // Nothing changed on screen: send the same picture again now and then so the PC knows the phone is there.
-                delay(30)
-                continue
-            }
-            val jpeg = last ?: continue
-            when (val r = repo.putPhoneFrame(device, sid, size.first, size.second, jpeg)) {
-                is AppResult.Success -> failures = 0
-                is AppResult.Failure -> {
-                    if (!retryable(r.error) || ++failures >= MAX_FAILURES) return finish(shareError(r.error), tellServer = shareError(r.error) != PhoneShareError.PC_ENDED)
-                    delay(1000)
+        try {
+            while (scope.isActive && !stopped.get()) {
+                val next = kotlinx.coroutines.withTimeoutOrNull(RESEND_MILLIS) { pictures.receive() } ?: last ?: continue
+                last = next
+                when (val r = repo.putPhoneFrame(device, sid, next.width, next.height, next.jpeg)) {
+                    is AppResult.Success -> failures = 0
+                    is AppResult.Failure -> {
+                        if (!retryable(r.error) || ++failures >= MAX_FAILURES) {
+                            return finish(shareError(r.error), tellServer = shareError(r.error) != PhoneShareError.PC_ENDED)
+                        }
+                        delay(1000)
+                    }
                 }
             }
-            lastSent = SystemClock.elapsedRealtime()
-            val spent = lastSent - t0
-            if (spent < FRAME_MILLIS) delay(FRAME_MILLIS - spent)
+        } finally {
+            capture.cancel()
         }
     }
 
@@ -206,7 +239,7 @@ class PhoneScreenService : Service() {
             ?: Bitmap.createBitmap(rowPixels, image.height, Bitmap.Config.ARGB_8888).also { padded?.recycle(); padded = it }
         plane.buffer.rewind()
         bmp.copyPixelsFromBuffer(plane.buffer)
-        val out = ByteArrayOutputStream(64 * 1024)
+        val out = jpegOut.also { it.reset() }
         if (rowPixels == image.width) {
             bmp.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
         } else {
@@ -248,6 +281,9 @@ class PhoneScreenService : Service() {
         try { display?.release() } catch (_: RuntimeException) { }
         try { reader?.close() } catch (_: RuntimeException) { }
         try { projection?.stop() } catch (_: RuntimeException) { }
+        try { wakeLock?.takeIf { it.isHeld }?.release() } catch (_: RuntimeException) { }
+        wakeLock = null
+        if (error == PhoneShareError.LOCKED && dev != null) resumeNotice(dev)
         display = null
         reader = null
         projection = null
@@ -264,6 +300,22 @@ class PhoneScreenService : Service() {
         super.onDestroy()
     }
 
+    /** After the phone locked: one touch opens the app, which asks Android again and continues on the same PC. */
+    private fun resumeNotice(device: String) {
+        val open = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA_RESUME_DEVICE, device).putExtra(EXTRA_RESUME_PC, pcName)
+        val tap = PendingIntent.getActivity(this, 3, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_pclink)
+            .setContentTitle(getString(R.string.phone_share_locked_title))
+            .setContentText(getString(R.string.phone_share_locked_body))
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .build()
+        try { getSystemService(NotificationManager::class.java).notify(RESUME_NOTIFICATION_ID, n) } catch (_: SecurityException) { }
+    }
+
     private fun notification(pcName: String): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL) == null) {
@@ -278,6 +330,8 @@ class PhoneScreenService : Service() {
             .setSmallIcon(R.drawable.ic_stat_pclink)
             .setContentTitle(getString(R.string.phone_share_notice_title))
             .setContentText(getString(R.string.phone_share_notice_body, pcName))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(getString(R.string.phone_share_notice_body, pcName) + " " +
+                getString(R.string.phone_share_notice_awake)))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
@@ -294,10 +348,14 @@ class PhoneScreenService : Service() {
         private const val EXTRA_DATA = "data"
         private const val EXTRA_DEVICE = "device"
         private const val EXTRA_PC_NAME = "pcName"
-        private const val QUALITY = 60
-        private const val FRAME_MILLIS = 80L // at most ~12 frames a second
+        private const val QUALITY = 55
+        private const val MIN_FRAME_MILLIS = 16L // at most ~60 frames a second
+        private const val MAX_SHARE_MILLIS = 4L * 60 * 60 * 1000 // the screen-on hold lets go after 4 h at most
         private const val RESEND_MILLIS = 3_000L
         private const val MAX_FAILURES = 8
+        const val RESUME_NOTIFICATION_ID = 4712
+        const val EXTRA_RESUME_DEVICE = "dev.pclink.android.RESUME_PHONE_SCREEN_DEVICE"
+        const val EXTRA_RESUME_PC = "dev.pclink.android.RESUME_PHONE_SCREEN_PC"
 
         fun start(context: Context, resultCode: Int, data: Intent, deviceId: String, pcName: String) {
             PhoneShare.set(PhoneShareState(deviceId = deviceId, starting = true))

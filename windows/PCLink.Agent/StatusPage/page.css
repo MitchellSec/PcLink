@@ -134,9 +134,10 @@ main { display: grid; gap: 16px; align-content: start; padding: 32px 0; }
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent); }
 
 .screen-card { display: grid; gap: 14px; padding: 14px; }
-.screen { display: grid; place-items: center; min-height: 240px; background: #000; border-radius: var(--r-sm); overflow: hidden; }
+.screen { display: grid; place-items: center; position: relative; min-height: 240px; background: #000; border-radius: var(--r-sm); overflow: hidden; }
 .screen img { display: block; max-width: 100%; max-height: 68vh; object-fit: contain; }
 .screen:fullscreen img { max-height: 100vh; }
+.fps { position: absolute; top: 10px; left: 10px; padding: 3px 8px; border-radius: 6px; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .screen-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .btn.danger { color: var(--error); border-color: color-mix(in srgb, var(--error) 40%, var(--border)); }
 

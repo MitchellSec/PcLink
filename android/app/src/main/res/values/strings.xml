@@ -340,4 +340,8 @@
     <string name="vpn_hide_body">The VPN switch will no longer show on the PC list, and this will not be asked again. To bring it back, go to Profile and turn on \"VPN switch on the PC list\".</string>
     <string name="vpn_hide_confirm">Hide</string>
     <string name="vpn_on_list">VPN switch on the PC list</string>
+    <string name="phone_share_notice_awake">The screen stays on while it shows; locking the phone stops it.</string>
+    <string name="phone_share_locked_title">The phone locked</string>
+    <string name="phone_share_locked_body">Android stopped showing the screen on the PC. Touch to continue.</string>
+    <string name="phone_share_err_locked">The phone locked and Android stopped the sharing. Touch Show phone on PC to continue.</string>
 </resources>

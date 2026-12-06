@@ -16,6 +16,8 @@
     <!-- Showing this phone's screen on the PC (0.11.0): a visible foreground service, after Android's own capture consent. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Keeps the screen on while it shows on the PC: Android ends the capture when the phone locks. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".PcLinkApplication"
