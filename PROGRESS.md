@@ -113,6 +113,22 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.10.1 "Arquivos++" (pastas e imagens). PROTOCOL.md, additive: `FILE_WRITE` takes an optional `dir`
+  (1..8 safe folder names inside Downloads\PC Link; the agent creates them, never through a junction, never
+  overwriting); a phone folder is sent file by file with its relative `dir`, and a PC folder is downloaded by walking
+  it with `FILE_LIST` (at most 8 levels, 1000 files) into a folder picked on the phone. Clipboard pictures travel as
+  files: `CLIPBOARD_SET {imageFile}` puts a picture the phone just sent on the PC's clipboard (png/jpg/bmp/gif ≤ 20 MiB,
+  ≤ 7680 px; HEIC/WebP are turned into JPEG on the phone), `CLIPBOARD_GET {image: true}` saves a copied picture as
+  `clipboard-…png` in Downloads\PC Link and the phone reads it, saves it in Pictures/PC Link and copies it. Both need
+  FILES as well as CLIPBOARD (server and agent check). The server keeps only a well-formed `imageFile` name in the
+  result. Chunks are now 4 MiB (half the round trips). Tests: Windows 277 green (folders, junction refused, pictures,
+  permissions), backend `FoldersAndImagesTest` + `FileTransferTest` + `ClipboardTest` green, Android unit tests green
+  (folder walk limits, picture rules, chunk size). Checked on the emulator with installer 0.10.1: a phone folder with a
+  9 MiB file in a subfolder arrived in Downloads\PC Link\PastaTeste\Sub with the same SHA-256; the same folder saved
+  back on the phone (Documents/PastaTeste) with the same SHA-256; a picture copied on the PC arrived in the gallery
+  byte for byte; a phone photo went onto the PC clipboard (1920x1080). The first try of "Buscar imagem do PC" said
+  "no picture": the server dropped `imageFile` from the result, fixed and covered by a test before release.
+  Not done: transfers over a WebRTC data channel (needs the direct path).
 * ✅ 2026-12-06 v0.10.0 "Arquivos+". File transfers check and resume (PROTOCOL.md, additive): `FILE_READ` results carry
   the chunk's `sha256` and the app compares it; `FILE_WRITE` takes an optional `sha256` that the agent checks before
   writing (`CHECKSUM_MISMATCH`, nothing written; also re-checked by `CommandValidator` and the server). A repeated
@@ -563,5 +579,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 23. ✅ 0.9.12 (Encerrar no longer closes the app, clipboard buttons aligned). Real phone: Ver tela → Encerrar.
 24. ✅ 0.10.0 (file checks, retries, several files at once). Real phone + PC (installer 0.10.0): send several photos,
     turn Wi-Fi off and on in the middle of a big file.
-25. Next: 0.10.1 (folders and clipboard images), then 1.0.0. Gamer mode (0.11.0) cancelled by the user on 2026-12-06.
+25. ✅ 0.10.1 (folders both ways, clipboard pictures, 4 MiB chunks). Real phone + PC (installer 0.10.1): send a folder,
+    save a PC folder, copy a picture each way.
+26. Next: 1.0.0 (security review, tests, CI on GitHub, signed installer, AAB, docs). Gamer mode cancelled (2026-12-06).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

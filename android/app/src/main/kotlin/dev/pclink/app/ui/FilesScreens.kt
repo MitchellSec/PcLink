@@ -51,6 +51,9 @@ fun FilesScreen(onBack: () -> Unit, vm: FilesViewModel = hiltViewModel()) {
         if (uri != null && e != null) vm.download(e, uri)
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.upload(uris) }
+    // 0.10.1: whole folders, both ways.
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::uploadFolder) }
+    val saveFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::downloadFolder) }
     PcScreen {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text(stringResource(dev.pclink.core.designsystem.R.string.ds_back), color = PcLinkTheme.colors.text) }
@@ -68,9 +71,19 @@ fun FilesScreen(onBack: () -> Unit, vm: FilesViewModel = hiltViewModel()) {
             return@PcScreen
         }
 
-        TransferCard(s.transfer, s.finished, s.finishedCount, vm::cancel)
-        PcButton(stringResource(R.string.files_send), { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), style = PcButtonStyle.TONAL,
-            enabled = d.online && s.transfer == null)
+        TransferCard(s.transfer, s.finished, s.finishedCount, s.finishedFolder, vm::cancel)
+        if (s.scanning) {
+            Text(stringResource(R.string.files_scanning), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (s.folderCut) Text(stringResource(R.string.files_folder_cut), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        val idle = d.online && s.transfer == null && !s.scanning
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
+            PcButton(stringResource(R.string.files_send), { pick.launch(arrayOf("*/*")) }, Modifier.weight(1f), style = PcButtonStyle.TONAL,
+                enabled = idle)
+            PcButton(stringResource(R.string.files_send_folder), { pickFolder.launch(null) }, Modifier.weight(1f), style = PcButtonStyle.OUTLINED,
+                enabled = idle)
+        }
         ErrorNote(s.error)
 
         val root = s.root
@@ -85,7 +98,12 @@ fun FilesScreen(onBack: () -> Unit, vm: FilesViewModel = hiltViewModel()) {
                 (listOf(rootLabel(root)) + s.path.split('/').filter { it.isNotEmpty() }).joinToString(" / "),
                 style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted,
             )
-            PcButton(stringResource(R.string.files_up), vm::up, style = PcButtonStyle.TEXT)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PcButton(stringResource(R.string.files_up), vm::up, style = PcButtonStyle.TEXT)
+                Spacer(Modifier.weight(1f))
+                PcButton(stringResource(R.string.files_download_folder), { saveFolder.launch(null) }, style = PcButtonStyle.TEXT,
+                    enabled = d.online && s.transfer == null && !s.scanning && !s.loading)
+            }
             if (!s.loading && s.entries.isEmpty() && s.error == null) {
                 Text(stringResource(R.string.files_empty), style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.textMuted)
             }
@@ -105,10 +123,11 @@ fun FilesScreen(onBack: () -> Unit, vm: FilesViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun TransferCard(t: FileTransferProgress?, finished: Pair<String, Boolean>?, finishedCount: Int, onCancel: () -> Unit) {
+private fun TransferCard(t: FileTransferProgress?, finished: Pair<String, Boolean>?, finishedCount: Int, folder: Boolean, onCancel: () -> Unit) {
     if (t == null) {
         finished?.let { (name, upload) ->
-            Text(if (upload && finishedCount > 1) androidx.compose.ui.res.pluralStringResource(R.plurals.files_sent_many, finishedCount, finishedCount)
+            Text(if (folder) stringResource(if (upload) R.string.files_folder_sent else R.string.files_folder_saved, name)
+                else if (upload && finishedCount > 1) androidx.compose.ui.res.pluralStringResource(R.plurals.files_sent_many, finishedCount, finishedCount)
                 else stringResource(if (upload) R.string.files_sent else R.string.files_saved, name),
                 style = PcLinkTheme.typography.body, color = PcLinkTheme.colors.text)
         }

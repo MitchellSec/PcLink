@@ -84,7 +84,7 @@ data class ScreenshotResult(val mime: String, val dataBase64: String, val width:
 
 /** SCREENSHOT result since 0.4.0; the JPEG itself is downloaded from `GET /devices/{id}/commands/{cid}/screenshot`. */
 @Serializable
-data class ClipboardInfo(val length: Int = 0, val truncated: Boolean = false)
+data class ClipboardInfo(val length: Int = 0, val truncated: Boolean = false, val imageFile: String? = null)
 
 /** The PC user's folders the phone may browse (PROTOCOL.md: Files, 0.9.5). */
 @Serializable

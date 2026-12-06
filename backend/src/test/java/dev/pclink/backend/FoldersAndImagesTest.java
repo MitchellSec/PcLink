@@ -48,8 +48,28 @@ class FoldersAndImagesTest extends CommandTestSupport {
         assertThat(set.status()).isEqualTo(202);
         assertThat(set.body().get("params").get("imageFile").asString()).isEqualTo("Foto 1.JPG");
         assertThat(agentL.next("command.execute").get("payload").get("params").get("imageFile").asString()).isEqualTo("Foto 1.JPG");
-        assertThat(call("POST", commands, cmd("CLIPBOARD_GET", Map.of("image", true)), user).status()).isEqualTo(202);
-        assertThat(agentL.next("command.execute").get("payload").get("params").get("image").asBoolean()).isTrue();
+        // The PC names the picture it saved; only a name of the expected form is kept and passed on.
+        for (String[] c : List.of(new String[] {"clipboard-20261206-161022.png", "clipboard-20261206-161022.png"},
+                new String[] {"clipboard-20261206-161022 (2).png", "clipboard-20261206-161022 (2).png"},
+                new String[] {"../segredo.png", null}, new String[] {"clipboard-1.png", null})) {
+            Resp get = call("POST", commands, cmd("CLIPBOARD_GET", Map.of("image", true)), user);
+            assertThat(get.status()).isEqualTo(202);
+            String getId = get.body().get("id").asString();
+            assertThat(agentL.next("command.execute").get("payload").get("params").get("image").asBoolean()).isTrue();
+            agentWs.sendText(envelope("command.update", Map.of("commandId", getId, "status", "SUCCEEDED",
+                    "result", Map.of("length", 0, "truncated", false, "imageFile", c[0]))), true).get();
+            JsonNode result = null;
+            for (int i = 0; i < 50 && (result == null || result.isNull()); i++) {
+                Thread.sleep(50);
+                result = call("GET", commands + "/" + getId, null, user).body().get("result");
+            }
+            assertThat(result).as(c[0]).isNotNull();
+            if (c[1] == null) {
+                assertThat(result.has("imageFile")).as(c[0]).isFalse();
+            } else {
+                assertThat(result.get("imageFile").asString()).isEqualTo(c[1]);
+            }
+        }
 
         // FILE_WRITE with a folder inside Downloads\PC Link.
         Map<String, Object> write = new LinkedHashMap<>();

@@ -134,6 +134,24 @@ private fun ClipboardCard(d: DeviceDto, s: QuickUiState, vm: QuickControlsViewMo
                     style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
             }
         }
+        // 0.10.1: pictures, through Downloads\PC Link (they also need the Files permission).
+        val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri -> uri?.let(vm::sendImage) }
+        Spacer(Modifier.height(Spacing.s))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            PcButton(stringResource(R.string.quick_clip_image_send), { pickImage.launch("image/*") }, Modifier.weight(1f),
+                style = PcButtonStyle.OUTLINED, enabled = d.online && !s.clipImageBusy)
+            PcButton(stringResource(R.string.quick_clip_image_fetch), vm::fetchImage, Modifier.weight(1f),
+                style = PcButtonStyle.OUTLINED, enabled = d.online && !s.clipImageBusy, loading = s.clipImageBusy)
+        }
+        s.clipImageOutcome?.let { o ->
+            Text(stringResource(when (o) {
+                dev.pclink.app.ClipImageOutcome.SENT -> R.string.quick_clip_image_sent
+                dev.pclink.app.ClipImageOutcome.SAVED -> R.string.quick_clip_image_saved
+                dev.pclink.app.ClipImageOutcome.NONE_ON_PC -> R.string.quick_clip_image_none
+                dev.pclink.app.ClipImageOutcome.NEEDS_FILES -> R.string.quick_clip_image_needs_files
+            }), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
+        }
         Spacer(Modifier.height(Spacing.xs))
         Text(stringResource(R.string.quick_clip_note), style = PcLinkTheme.typography.caption, color = PcLinkTheme.colors.textMuted)
         ErrorNote(s.clipError)

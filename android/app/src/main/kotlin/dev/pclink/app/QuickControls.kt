@@ -117,7 +117,13 @@ data class QuickUiState(
     val clipFromPc: String? = null,
     val clipTruncated: Boolean = false,
     val clipError: QuickError? = null,
+    /** Clipboard pictures (0.10.1): in flight, and the last outcome. */
+    val clipImageBusy: Boolean = false,
+    val clipImageOutcome: ClipImageOutcome? = null,
 )
+
+/** What the last clipboard picture action did (0.10.1). */
+enum class ClipImageOutcome { SENT, SAVED, NONE_ON_PC, NEEDS_FILES }
 
 /** Media and screenshot cards on the PC screen (0.4.0). */
 @HiltViewModel
@@ -240,6 +246,74 @@ class QuickControlsViewModel @Inject constructor(
             }
             if (text.isNotEmpty()) copyOnPhone(text)
             _state.update { it.copy(clipBusy = null, clipFromPc = text, clipTruncated = info.truncated) }
+        }
+    }
+
+    private val mover by lazy { PcFileMover(repo, deviceId) }
+
+    private fun imagesAllowed(): Boolean {
+        val d = _state.value.device ?: return false
+        if (Permission.FILES in d.permissions) return true
+        _state.update { it.copy(clipImageOutcome = ClipImageOutcome.NEEDS_FILES, clipError = null) }
+        return false
+    }
+
+    /**
+     * Puts a picture from this phone on the PC's clipboard (0.10.1): it is sent to Downloads\PC Link like any file,
+     * then CLIPBOARD_SET names it. Pictures the PC cannot open (HEIC, WebP…) or larger than allowed go as JPEG.
+     */
+    fun sendImage(source: android.net.Uri) {
+        if (_state.value.clipImageBusy || !imagesAllowed()) return
+        _state.update { it.copy(clipImageBusy = true, clipImageOutcome = null, clipError = null) }
+        viewModelScope.launch {
+            val (bytes, ext) = withContext(Dispatchers.IO) { ClipImages.prepare(context, source) } ?: run {
+                _state.update { it.copy(clipImageBusy = false, clipError = QuickError.FAILED) }
+                return@launch
+            }
+            val name = "imagem-celular-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))}.$ext"
+            val (saved, pushError) = withContext(Dispatchers.IO) { mover.push(java.io.ByteArrayInputStream(bytes), name, null) {} }
+            if (pushError != null || saved == null) {
+                _state.update { it.copy(clipImageBusy = false, clipError = pushError ?: QuickError.FAILED) }
+                return@launch
+            }
+            val r = repo.runCommand(deviceId, CommandType.CLIPBOARD_SET, buildJsonObject { put("imageFile", JsonPrimitive(saved)) })
+            val err = quickError(r)
+            _state.update { it.copy(clipImageBusy = false, clipError = err, clipImageOutcome = if (err == null) ClipImageOutcome.SENT else null) }
+        }
+    }
+
+    /** Takes the picture copied on the PC (0.10.1), saves it in the phone's gallery and copies it on this phone. */
+    fun fetchImage() {
+        if (_state.value.clipImageBusy || !imagesAllowed()) return
+        _state.update { it.copy(clipImageBusy = true, clipImageOutcome = null, clipError = null) }
+        viewModelScope.launch {
+            val r = repo.runCommand(deviceId, CommandType.CLIPBOARD_GET, buildJsonObject { put("image", JsonPrimitive(true)) })
+            val err = quickError(r)
+            val info = (r as? AppResult.Success)?.value?.decode(ClipboardInfo.serializer())
+            if (err != null || info == null) {
+                _state.update { it.copy(clipImageBusy = false, clipError = err ?: QuickError.FAILED) }
+                return@launch
+            }
+            val file = info.imageFile ?: run {
+                _state.update { it.copy(clipImageBusy = false, clipImageOutcome = ClipImageOutcome.NONE_ON_PC) }
+                return@launch
+            }
+            val out = java.io.ByteArrayOutputStream()
+            val pullError = withContext(Dispatchers.IO) { mover.pull(dev.pclink.core.model.FileRoot.DOWNLOADS, "PC Link/$file", out) { _, _ -> } }
+            if (pullError != null) {
+                _state.update { it.copy(clipImageBusy = false, clipError = pullError) }
+                return@launch
+            }
+            val uri = withContext(Dispatchers.IO) { ScreenshotSaver.saveToGallery(context, out.toByteArray(), file, "image/png") }
+            if (uri == null) {
+                _state.update { it.copy(clipImageBusy = false, clipError = QuickError.FAILED) }
+                return@launch
+            }
+            if (uri.scheme == "content") runCatching {
+                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newUri(context.contentResolver, "PC Link", uri))
+            }
+            _state.update { it.copy(clipImageBusy = false, clipImageOutcome = ClipImageOutcome.SAVED) }
         }
     }
 

@@ -48,7 +48,7 @@ done. Stages above stay as the long-term map.
 | **0.9.12** | Encerrar | ✅ 2026-12-06. "Encerrar" in the live view no longer closes the app; clipboard buttons aligned. | Reported by the user. |
 | **Later** | Direct path | WebRTC peer path with TURN, when there is a cloud server. | Same session, input and quality messages. |
 | **0.10.0** | Files+ | ✅ 2026-12-06. SHA-256 check of every chunk, automatic retry of a failed chunk (resume from the same offset), several files sent at once. | Builds on 0.9.4 / 0.9.5. |
-| **0.10.1** | Files++ | Whole folders, clipboard images, faster transfers over the data channel. | Rest of the old 0.10.0 list. |
+| **0.10.1** | Files++ | ✅ 2026-12-06. Whole folders both ways, clipboard pictures both ways (as files in Downloads\PC Link), 4 MiB chunks. Data channel waits for the direct path. | Rest of the old 0.10.0 list. |
 | ~~0.11.0~~ | Gamer mode | Cancelled by the user on 2026-12-06 (not planned). | — |
 | **1.0.0** | Release | STRIDE review + fixes, Testcontainers / perf tests, CI green on GitHub (needs the `workflow` scope), signed installer, AAB, website docs. | Hardening before calling it done. |
 

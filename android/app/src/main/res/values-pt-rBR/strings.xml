@@ -178,12 +178,12 @@
     <string name="files_allow">Permitir arquivos</string>
     <string name="files_disallow">Deixar de permitir arquivos</string>
     <string name="files_refresh">Atualizar</string>
-    <string name="files_send">Enviar arquivo ao PC</string>
+    <string name="files_send">Enviar arquivos</string>
     <string name="files_up">Voltar uma pasta</string>
     <string name="files_folder">Pasta</string>
     <string name="files_empty">Esta pasta está vazia.</string>
     <string name="files_truncated">Esta pasta tem mais itens do que cabem aqui.</string>
-    <string name="files_note">Toque num arquivo para salvá-lo neste celular. Os arquivos enviados vão para Downloads\\PC Link no PC e nunca substituem outro arquivo.</string>
+    <string name="files_note">Toque num arquivo para salvá-lo neste celular, ou salve a pasta inteira que está na tela. Arquivos e pastas enviados vão para Downloads\\PC Link no PC e nunca substituem outro arquivo.</string>
     <string name="files_downloading">Baixando “%1$s”…</string>
     <string name="files_sending">Enviando “%1$s”…</string>
     <string name="files_progress">%1$s de %2$s</string>
@@ -211,7 +211,7 @@
     <string name="quick_clip_empty">O PC não tem texto copiado.</string>
     <string name="quick_clip_copied">Copiado também neste celular.</string>
     <string name="quick_clip_copied_cut">Copiado também neste celular (só o começo: o texto era muito longo).</string>
-    <string name="quick_clip_note">Só texto. Nada fica guardado no servidor.</string>
+    <string name="quick_clip_note">Texto e imagens. Nada fica guardado no servidor; as imagens passam por Downloads\\PC Link no PC.</string>
     <string name="quick_err_failed">Não funcionou. Tente de novo.</string>
     <!-- 0.5.0 monitoramento confiável -->
     <string name="dash_paused">O acesso remoto está pausado neste PC. O monitoramento continua; os comandos voltam quando a pessoa no PC retomar.</string>
@@ -309,4 +309,16 @@
         <item quantity="one">Enviado: %1$d arquivo está em Downloads\\PC Link no PC.</item>
         <item quantity="other">Enviados: %1$d arquivos estão em Downloads\\PC Link no PC.</item>
     </plurals>
+    <string name="files_send_folder">Enviar uma pasta</string>
+    <string name="files_download_folder">Salvar esta pasta</string>
+    <string name="files_scanning">Vendo o que tem na pasta…</string>
+    <string name="files_folder_cut">Só os primeiros 1000 arquivos, até 8 níveis de pastas, foram copiados.</string>
+    <string name="files_folder_saved">Salva neste celular: a pasta “%1$s”.</string>
+    <string name="files_folder_sent">Enviada: a pasta “%1$s” está em Downloads\\PC Link no PC.</string>
+    <string name="quick_clip_image_send">Enviar imagem</string>
+    <string name="quick_clip_image_fetch">Buscar imagem do PC</string>
+    <string name="quick_clip_image_sent">Imagem copiada no PC: cole lá com Ctrl+V.</string>
+    <string name="quick_clip_image_saved">Imagem salva na galeria do celular (Imagens/PC Link) e copiada neste celular.</string>
+    <string name="quick_clip_image_none">O PC não tem nenhuma imagem copiada.</string>
+    <string name="quick_clip_image_needs_files">Imagens também precisam da permissão de Arquivos: abra Arquivos na página deste PC e permita.</string>
 </resources>

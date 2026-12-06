@@ -168,6 +168,11 @@ public class CommandService {
                 Map<String, Object> safe = new LinkedHashMap<>();
                 safe.put("length", Math.max(0, r.path("length").asInt(0)));
                 safe.put("truncated", r.path("truncated").asBoolean(false));
+                // 0.10.1: the name of the picture the PC saved in Downloads\PC Link (a file name, no picture bytes).
+                String image = r.path("imageFile").asString(null);
+                if (image != null && CLIPBOARD_IMAGE_NAME.matcher(image).matches()) {
+                    safe.put("imageFile", image);
+                }
                 result = Json.write(safe);
             } else if (r != null && !r.isNull()) {
                 result = Json.write(r);
@@ -504,6 +509,9 @@ public class CommandService {
         return p;
     }
 
+    /** What the PC names a saved clipboard picture (PROTOCOL.md, 0.10.1), "(2)" and so on when the name was taken. */
+    static final java.util.regex.Pattern CLIPBOARD_IMAGE_NAME =
+            java.util.regex.Pattern.compile("^clipboard-[0-9]{8}-[0-9]{6}( \\([0-9]{1,4}\\))?\\.png$");
     private static final java.util.regex.Pattern IMAGE_NAME = java.util.regex.Pattern.compile("(?i)^.+\\.(png|jpe?g|bmp|gif)$");
 
     /** CLIPBOARD_SET with a picture, or CLIPBOARD_GET asking for one, also needs FILES (0.10.1). */

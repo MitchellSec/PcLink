@@ -177,12 +177,12 @@
     <string name="files_allow">Allow files</string>
     <string name="files_disallow">Stop allowing files</string>
     <string name="files_refresh">Refresh</string>
-    <string name="files_send">Send a file to the PC</string>
+    <string name="files_send">Send files</string>
     <string name="files_up">Back one folder</string>
     <string name="files_folder">Folder</string>
     <string name="files_empty">This folder is empty.</string>
     <string name="files_truncated">This folder has more items than fit here.</string>
-    <string name="files_note">Tap a file to save it on this phone. Files sent go to Downloads\\PC Link on the PC and never replace another file.</string>
+    <string name="files_note">Tap a file to save it on this phone, or save the whole folder on screen. Files and folders sent go to Downloads\\PC Link on the PC and never replace another file.</string>
     <string name="files_downloading">Downloading “%1$s”…</string>
     <string name="files_sending">Sending “%1$s”…</string>
     <string name="files_progress">%1$s of %2$s</string>
@@ -210,7 +210,7 @@
     <string name="quick_clip_empty">The PC has no text copied.</string>
     <string name="quick_clip_copied">Copied on this phone too.</string>
     <string name="quick_clip_copied_cut">Copied on this phone too (only the beginning: the text was very long).</string>
-    <string name="quick_clip_note">Text only. Nothing is kept on the server.</string>
+    <string name="quick_clip_note">Text and pictures. Nothing is kept on the server; pictures go through Downloads\\PC Link on the PC.</string>
     <string name="quick_err_failed">It did not work. Try again.</string>
     <!-- 0.5.0 reliable monitoring -->
     <string name="dash_paused">Remote access is paused on this PC. Monitoring keeps working; commands return when the person at the PC resumes it.</string>
@@ -308,4 +308,16 @@
         <item quantity="one">Sent: %1$d file is in Downloads\\PC Link on the PC.</item>
         <item quantity="other">Sent: %1$d files are in Downloads\\PC Link on the PC.</item>
     </plurals>
+    <string name="files_send_folder">Send a folder</string>
+    <string name="files_download_folder">Save this folder</string>
+    <string name="files_scanning">Looking inside the folder…</string>
+    <string name="files_folder_cut">Only the first 1000 files, up to 8 folder levels deep, were copied.</string>
+    <string name="files_folder_saved">Saved on this phone: the folder “%1$s”.</string>
+    <string name="files_folder_sent">Sent: the folder “%1$s” is in Downloads\\PC Link on the PC.</string>
+    <string name="quick_clip_image_send">Send a picture</string>
+    <string name="quick_clip_image_fetch">Get the PC\'s picture</string>
+    <string name="quick_clip_image_sent">Picture copied on the PC: paste it there with Ctrl+V.</string>
+    <string name="quick_clip_image_saved">Picture saved in the phone\'s gallery (Pictures/PC Link) and copied on this phone.</string>
+    <string name="quick_clip_image_none">The PC has no picture copied.</string>
+    <string name="quick_clip_image_needs_files">Pictures also need the Files permission: open Files on this PC\'s page and allow it.</string>
 </resources>
