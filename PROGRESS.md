@@ -113,6 +113,15 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-05 v0.8.0 "Tela mais fluida" (still RELAY). Server: the frame PUT returns once the phone has the
+  *previous* frame (one frame in flight; newest wins) — `LiveViewTest` checks frame 2 is taken at once and frame 3
+  waits, and `session.quality` relaying (owner only, AUTO|SHARP|FAST). Agent: `FrameTuner` (AUTO 800–1920 px by
+  measured frame time: 3 quick frames step up, 2 slow step down; SHARP 1920; FAST 960; ≤ ~20 fps), identical frames
+  are not re-sent — `FrameTunerTests` (2), 2 new `LiveViewHostTests`, 204 Windows tests green. Android: decoding runs
+  beside the next fetch (conflated), Auto / Nítida / Rápida chips (top in portrait, rail in landscape), the choice is
+  re-sent when a new session starts. Emulator against the dev PC (installer 0.8.0), screen changing constantly:
+  Auto 9–10 fps, Nítida 9–11 fps, Rápida 12–14 fps (0.7.x: ~8 fps at 1280 px); landscape rail shows the chips.
+  Not measured on a real phone over Wi-Fi/Tailscale yet (the 0.7.1 screenshot from the phone showed 2 fps there).
 * ✅ 2026-12-05 v0.7.2 live screen fits both orientations and zooms while controlling. Portrait: bar / picture / keys
   stacked (nothing overlays the picture); landscape: full-height picture with a side rail (badge, Encerrar, Controlar,
   keys). Two fingers pinch-zoom and pan around the fingers' centroid in view and control mode (clamped to the picture,
@@ -363,5 +372,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 8. ✅ 0.6.0 published (view-only live screen). Real phone: allow "Tela ao vivo", watch, then stop it from the PC tray
    item; try it over Tailscale too.
 9. ✅ 0.7.0 published (mouse + keyboard control). Real phone: "Controlar", tap, drag, type with "Teclado".
-10. Next: 0.8.0 (WebRTC/H.264, audio, adaptive quality).
+10. ✅ 0.8.0 published (smoother relay). Real phone: compare fps with Auto / Nítida / Rápida on Wi-Fi and Tailscale.
+11. Next: 0.9.0 (WebRTC/H.264 transport, audio).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

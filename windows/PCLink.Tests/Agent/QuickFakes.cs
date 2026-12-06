@@ -38,11 +38,17 @@ internal sealed class FakeQuick : IQuickActions
     }
 
     public int FramesCaptured;
+    /// <summary>True: every capture returns the same bytes (the screen did not change).</summary>
+    public bool SameFrames;
+    public int LastMaxSide;
+    public long LastQuality;
     public CapturedImage CaptureFrame(int monitorIndex, int maxSide, long quality)
     {
         if (CaptureThrows is not null) throw CaptureThrows;
-        Interlocked.Increment(ref FramesCaptured);
-        return new CapturedImage([0xFF, 0xD8, 0xFF, 0xD9], 1280, 720);
+        int n = Interlocked.Increment(ref FramesCaptured);
+        LastMaxSide = maxSide;
+        LastQuality = quality;
+        return new CapturedImage([0xFF, 0xD8, 0xFF, SameFrames ? (byte)0 : (byte)n, 0xD9], 1280, 720);
     }
 
     public CapturedImage Capture(int monitorIndex)

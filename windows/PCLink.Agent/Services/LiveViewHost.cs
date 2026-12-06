@@ -23,16 +23,14 @@ public sealed class BackendLiveFrameSink(BackendClient backend, DeviceTokenProvi
 }
 
 /// <summary>
-/// The PC side of the view-only live screen (0.6.0): decides on <c>session.request</c>, then captures the chosen
+/// The PC side of the live screen (view 0.6.0, control 0.7.0, adaptive quality 0.8.0): decides on <c>session.request</c>, then captures the chosen
 /// monitor and uploads frames until the session ends. One session at a time. The person at the PC is always told
 /// (a Windows notice when it starts and ends, the tray tooltip and a tray item to stop it while it runs).
 /// </summary>
 public sealed class LiveViewHost : IDisposable
 {
-    public const int FrameMaxSide = 1280;
-    public const long FrameQuality = 55;
-    /// <summary>At most ~8 frames per second; the server's back-pressure usually keeps it lower.</summary>
-    internal static readonly TimeSpan MinFrameInterval = TimeSpan.FromMilliseconds(125);
+    /// <summary>How long to wait before looking again when the screen did not change.</summary>
+    internal static readonly TimeSpan UnchangedRecheck = TimeSpan.FromMilliseconds(100);
     private const int MaxUploadFailures = 5;
 
     private readonly AgentConfigStore _config;
@@ -48,6 +46,7 @@ public sealed class LiveViewHost : IDisposable
     private sealed record Running(string SessionId, string? UserId, int Monitor, CancellationTokenSource Cts, Func<WsEnvelope, Task> Send)
     {
         public Task Loop { get; set; } = Task.CompletedTask;
+        public FrameTuner Tuner { get; } = new();
     }
 
     public LiveViewHost(AgentConfigStore config, IQuickActions quick, ILiveFrameSink sink, IUserNotifier notifier, ILogger<LiveViewHost> log,
@@ -115,6 +114,19 @@ public sealed class LiveViewHost : IDisposable
         return ok;
     }
 
+    /// <summary><c>session.quality</c> relayed from the phone (0.8.0): AUTO, SHARP or FAST for the session on screen.</summary>
+    internal bool OnQuality(SessionQualityPayload q)
+    {
+        lock (_gate)
+        {
+            if (_current is null || _current.SessionId != q.SessionId) return false;
+            _current.Tuner.Mode = q.Quality;
+            return true;
+        }
+    }
+
+    internal string? CurrentQuality { get { lock (_gate) return _current?.Tuner.Mode; } }
+
     /// <summary><c>session.ended</c> from the server (phone left, timeout, pause, permission revoked…).</summary>
     internal void OnEnded(string sessionId)
     {
@@ -168,13 +180,25 @@ public sealed class LiveViewHost : IDisposable
         var ct = run.Cts.Token;
         int failures = 0;
         var clock = new Stopwatch();
+        byte[]? last = null;
+        string? lastMode = null;
         while (!ct.IsCancellationRequested)
         {
             clock.Restart();
+            var (maxSide, quality, minInterval) = run.Tuner.Current;
             try
             {
-                var frame = _quick.CaptureFrame(run.Monitor, FrameMaxSide, FrameQuality);
+                var frame = _quick.CaptureFrame(run.Monitor, maxSide, quality);
+                // Same bytes as the last frame and same settings: the screen did not change, nothing to send.
+                if (last is not null && lastMode == run.Tuner.Mode && frame.Jpeg.AsSpan().SequenceEqual(last))
+                {
+                    await DelayQuietly(UnchangedRecheck, ct).ConfigureAwait(false);
+                    continue;
+                }
                 await _sink.UploadAsync(run.SessionId, frame, ct).ConfigureAwait(false);
+                run.Tuner.Report(clock.Elapsed);
+                last = frame.Jpeg;
+                lastMode = run.Tuner.Mode;
                 failures = 0;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
@@ -207,7 +231,7 @@ public sealed class LiveViewHost : IDisposable
                 await DelayQuietly(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
                 continue;
             }
-            var left = MinFrameInterval - clock.Elapsed;
+            var left = minInterval - clock.Elapsed;
             if (left > TimeSpan.Zero) await DelayQuietly(left, ct).ConfigureAwait(false);
         }
     }

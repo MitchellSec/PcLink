@@ -86,6 +86,24 @@ class LiveViewTest extends CommandTestSupport {
         assertThat(bytes("GET", "/sessions/" + sid + "/frame?after=0", null, null, intruder).statusCode()).isEqualTo(404);
         assertThat(call("GET", "/sessions", null, user).body().get(0).get("state").asString()).isEqualTo("ACTIVE");
 
+        // One frame in flight (0.8.0): frame 2 is taken at once because the phone already has frame 1; frame 3 then
+        // waits until the phone fetched frame 2 — and the phone gets the newest one, 3.
+        long t0 = System.currentTimeMillis();
+        assertThat(bytes("PUT", upload, JPEG, "image/jpeg", pc.deviceToken()).statusCode()).isEqualTo(204);
+        assertThat(System.currentTimeMillis() - t0).isLessThan(2000);
+        CompletableFuture<Integer> third = CompletableFuture.supplyAsync(() -> {
+            try {
+                return bytes("PUT", upload, JPEG, "image/jpeg", pc.deviceToken()).statusCode();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        Thread.sleep(400);
+        assertThat(third).isNotDone();
+        HttpResponse<byte[]> newest = bytes("GET", "/sessions/" + sid + "/frame?after=1", null, null, user);
+        assertThat(newest.headers().firstValue("X-Frame-Seq")).contains("3");
+        assertThat(third.get()).isEqualTo(204);
+
         // The phone ends it: the PC is told and further frames are refused.
         assertThat(call("DELETE", "/sessions/" + sid, null, user).status()).isEqualTo(204);
         assertThat(agentL.next("session.ended").get("payload").get("reason").asString()).isEqualTo("USER_ENDED");
@@ -153,6 +171,14 @@ class LiveViewTest extends CommandTestSupport {
         assertThat(relayed.get("sessionId").asString()).isEqualTo(sid);
         assertThat(relayed.get("payload").get("t").asString()).isEqualTo("mouse.click");
         assertThat(relayed.get("payload").get("x").asDouble()).isEqualTo(0.5);
+
+        // Quality (0.8.0) is relayed the same way; unknown values are refused.
+        userWs.sendText(envelope("session.quality", Map.of("sessionId", sid, "quality", "SHARP")), true).join();
+        assertThat(agentL.next("session.quality").get("payload").get("quality").asString()).isEqualTo("SHARP");
+        userWs.sendText(envelope("session.quality", Map.of("sessionId", sid, "quality", "ULTRA")), true).join();
+        assertThat(userL.next("error").get("payload").get("code").asString()).isEqualTo("VALIDATION_FAILED");
+        badWs.sendText(envelope("session.quality", Map.of("sessionId", sid, "quality", "FAST")), true).join();
+        assertThat(badL.next("error").get("payload").get("code").asString()).isEqualTo("FORBIDDEN");
 
         // Someone else, or the PC itself, cannot drive it.
         badWs.sendText(envelope("session.input", click), true).join();

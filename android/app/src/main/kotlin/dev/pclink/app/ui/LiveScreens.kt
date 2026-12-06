@@ -3,6 +3,7 @@ package dev.pclink.app.ui
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -111,6 +112,7 @@ fun LiveScreen(onBack: () -> Unit, vm: LiveViewModel = hiltViewModel()) {
                     LiveBadge(s)
                     TextButton(onClick = stop) { Text(stringResource(R.string.live_stop), color = Color.White) }
                     ControlToggle(s, vm)
+                    QualityChoice(s, vm, vertical = true)
                     if (s.control && s.phase == LivePhase.LIVE) ControlKeys(vm, toggleKeyboard)
                 }
             }
@@ -125,6 +127,7 @@ fun LiveScreen(onBack: () -> Unit, vm: LiveViewModel = hiltViewModel()) {
                     ControlToggle(s, vm)
                     LiveBadge(s)
                 }
+                QualityChoice(s, vm, vertical = false, modifier = Modifier.align(Alignment.CenterHorizontally))
                 LivePicture(s, vm, Modifier.weight(1f).fillMaxWidth())
                 if (s.control && s.phase == LivePhase.LIVE) {
                     Row(
@@ -259,6 +262,30 @@ private fun LiveBadge(s: LiveUiState) {
         style = PcLinkTheme.typography.caption, color = Color.White,
         modifier = Modifier.background(Color(0xCCB3261E), RoundedCornerShape(50)).padding(horizontal = Spacing.s, vertical = Spacing.xs),
     )
+}
+
+/** Auto / Nítida / Rápida (0.8.0): frame size and quality on the PC. */
+@Composable
+private fun QualityChoice(s: LiveUiState, vm: LiveViewModel, vertical: Boolean, modifier: Modifier = Modifier) {
+    if (s.phase != LivePhase.LIVE) return
+    val options = listOf("AUTO" to R.string.live_quality_auto, "SHARP" to R.string.live_quality_sharp, "FAST" to R.string.live_quality_fast)
+    @Composable
+    fun chip(value: String, label: Int) {
+        val selected = s.quality == value
+        Text(
+            stringResource(label), style = PcLinkTheme.typography.caption,
+            color = if (selected) Color.Black else Color.White,
+            modifier = Modifier.padding(2.dp)
+                .background(if (selected) Color.White else Color(0x33FFFFFF), RoundedCornerShape(50))
+                .clickable { vm.setQuality(value) }
+                .padding(horizontal = Spacing.s, vertical = Spacing.xs),
+        )
+    }
+    if (vertical) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { options.forEach { (v, l) -> chip(v, l) } }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) { options.forEach { (v, l) -> chip(v, l) } }
+    }
 }
 
 @Composable

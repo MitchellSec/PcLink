@@ -120,7 +120,9 @@ Live screen view (0.6.0, additive). The first `DESKTOP` sessions (view-only in 0
   `ACCEPTED`) or `session.reject` `{sessionId, reason}` (state `REJECTED`). While a session is open the PC shows a
   visible notice and a tray item to stop it.
 * Frames: `PUT /agent/sessions/{id}/frame?width=&height=` (device token, `Content-Type: image/jpeg`, ≤ 2 MiB) → `204`
-  once the phone has fetched it or after 3 s (back-pressure: the PC captures the next frame only then). The first
+  once the phone has fetched the *previous* frame (since 0.8.0; before, this one) or after 3 s. Back-pressure with one
+  frame in flight: the PC captures the next frame while the phone downloads this one; only the newest frame is kept,
+  so a slow phone skips frames instead of falling behind. The PC skips frames identical to the last one. The first
   frame moves the session to `ACTIVE`. `410 SESSION_ENDED` when the session is over (the PC stops), `404` when it is
   not this PC's, `413` when too large.
 * The phone: `GET /sessions/{id}/frame?after={seq}` (owner) waits up to 8 s for a frame newer than `seq` →
@@ -129,6 +131,10 @@ Live screen view (0.6.0, additive). The first `DESKTOP` sessions (view-only in 0
 * Ends with `DELETE /sessions/{id}` (`USER_ENDED`), `session.end` from the PC (`PC_ENDED`), the PC going offline
   (`DEVICE_OFFLINE`), pausing (`DEVICE_PAUSED`), losing `REMOTE_CONTROL` (`PERMISSION_REVOKED`), no accept within
   20 s (`TIMEOUT`) or no phone poll for 20 s (`VIEWER_GONE`). The PC gets `session.ended` `{sessionId, reason}`.
+* Quality (0.8.0, additive): the phone may send `session.quality` `{sessionId, quality: AUTO|SHARP|FAST}` on the
+  WebSocket, relayed to the PC like `session.input` (same owner, state and rate rules). `AUTO` (default) adapts size
+  and JPEG quality (800–1920 px) to how long each frame takes; `SHARP` = 1920 px, higher quality; `FAST` = 960 px,
+  lower quality, more frames. The PC caps frames at ~20 per second.
 * Control (0.7.0, additive): while a RELAY session is `ACCEPTED`/`ACTIVE`, its phone may send `session.input` on the
   WebSocket: `{sessionId, t, ...}` with the data-channel input fields of §3, restricted to: `mouse.move {x, y}`
   (normalized 0..1 on the session's monitor), `mouse.button {button: left|right|middle, down}`,
@@ -219,6 +225,7 @@ Envelope (both directions):
 | `session.rejected` / `session.ended` | server → both | `{sessionId, reason}` |
 | `session.end` | either → server | `{sessionId, reason}` |
 | `session.input` | user → server → device | `{sessionId, t, ...}` — mouse / keyboard for a RELAY session (0.7.0, see Sessions → Live screen view → Control) |
+| `session.quality` | user → server → device | `{sessionId, quality: AUTO|SHARP|FAST}` (0.8.0, RELAY live screen) |
 | `signal.offer` / `signal.answer` | peer → server → peer | `{sessionId, sdp}` |
 | `signal.ice` | peer → server → peer | `{sessionId, candidate, sdpMid, sdpMLineIndex}` |
 | `command.execute` | server → device | `CommandDto` plus `userId` (the issuing user, added 2026-12-05) |

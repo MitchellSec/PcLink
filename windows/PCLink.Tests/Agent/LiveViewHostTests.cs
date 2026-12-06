@@ -97,6 +97,30 @@ public sealed class LiveViewHostTests : IDisposable
     }
 
     [Fact]
+    public async Task UnchangedScreenIsNotSentAgain()
+    {
+        _quick.SameFrames = true;
+        await _host.OnRequestAsync(Request(), _config.Current.DeviceId, Send);
+        await Eventually(() => _quick.FramesCaptured >= 4);
+        Assert.Single(_sink.Frames); // captured several times, uploaded once
+        _quick.SameFrames = false;
+        await Eventually(() => _sink.Frames.Count >= 2);
+    }
+
+    [Fact]
+    public async Task PhoneQualityChoiceChangesTheFrameSettingsOfItsSessionOnly()
+    {
+        await _host.OnRequestAsync(Request(), _config.Current.DeviceId, Send);
+        await Eventually(() => _quick.FramesCaptured >= 1);
+        Assert.Equal(FrameTuner.Auto, _host.CurrentQuality);
+        Assert.False(_host.OnQuality(new SessionQualityPayload("other", FrameTuner.Sharp)));
+        Assert.True(_host.OnQuality(new SessionQualityPayload("s1", FrameTuner.Sharp)));
+        await Eventually(() => _quick.LastMaxSide == 1920);
+        Assert.True(_host.OnQuality(new SessionQualityPayload("s1", "ULTRA"))); // unknown → AUTO
+        Assert.Equal(FrameTuner.Auto, _host.CurrentQuality);
+    }
+
+    [Fact]
     public async Task RefusedWhenPausedOrWithoutPermission()
     {
         _config.Update(c => c.Permissions.Clear());
@@ -241,5 +265,44 @@ public sealed class RemoteInputTests : IDisposable
         var last = _input.Applied.Last().Event;
         Assert.Equal("mouse.button", last.T);
         Assert.False(last.Down);
+    }
+}
+
+public class FrameTunerTests
+{
+    private static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(60), Slow = TimeSpan.FromMilliseconds(400),
+        Middle = TimeSpan.FromMilliseconds(180);
+
+    [Fact]
+    public void AutoStepsUpAfterThreeQuickFramesAndDownAfterTwoSlowOnes()
+    {
+        var t = new FrameTuner();
+        Assert.Equal((1280, 55L), (t.Current.MaxSide, t.Current.Quality));
+        t.Report(Fast); t.Report(Fast);
+        Assert.Equal(FrameTuner.StartStep, t.Step);
+        t.Report(Fast);
+        Assert.Equal(1600, t.Current.MaxSide);
+        t.Report(Slow); t.Report(Middle); t.Report(Slow); // a middle frame breaks the run
+        Assert.Equal(1600, t.Current.MaxSide);
+        t.Report(Slow);
+        Assert.Equal(1280, t.Current.MaxSide);
+        for (int i = 0; i < 20; i++) t.Report(Slow);
+        Assert.Equal(800, t.Current.MaxSide); // never below the first step
+        for (int i = 0; i < 30; i++) t.Report(Fast);
+        Assert.Equal(1920, t.Current.MaxSide); // nor above the last
+    }
+
+    [Fact]
+    public void FixedModesIgnoreTimingAndUnknownModesMeanAuto()
+    {
+        var t = new FrameTuner { Mode = FrameTuner.Fast };
+        for (int i = 0; i < 10; i++) t.Report(Slow);
+        Assert.Equal((960, 42L), (t.Current.MaxSide, t.Current.Quality));
+        t.Mode = FrameTuner.Sharp;
+        Assert.Equal(1920, t.Current.MaxSide);
+        t.Mode = "whatever";
+        Assert.Equal(FrameTuner.Auto, t.Mode);
+        Assert.Equal(1280, t.Current.MaxSide);
+        Assert.True(t.Current.MinInterval >= TimeSpan.FromMilliseconds(50)); // ≤ 20 fps
     }
 }

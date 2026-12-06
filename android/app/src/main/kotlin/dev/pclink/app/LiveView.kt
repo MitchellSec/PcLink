@@ -96,6 +96,8 @@ data class LiveUiState(
     val end: LiveEnd? = null,
     /** One-finger gestures go to the PC (0.7.0); off = zoom and pan the picture. */
     val control: Boolean = false,
+    /** AUTO, SHARP or FAST (0.8.0); sent to the PC with `session.quality`. */
+    val quality: String = "AUTO",
 )
 
 /** View-only live screen of one PC monitor (0.6.0). Ends the session when the screen leaves. */
@@ -128,14 +130,24 @@ class LiveViewModel @Inject constructor(
             val fps = FpsMeter()
             var after = 0L
             var failures = 0
-            while (isActive) {
+            // Decode on another coroutine so the next frame is already being fetched (0.8.0); if decoding falls behind,
+            // only the newest frame is kept.
+            val frames = kotlinx.coroutines.channels.Channel<LiveFrame>(kotlinx.coroutines.channels.Channel.CONFLATED)
+            launch(Dispatchers.Default) {
+                for (f in frames) {
+                    val bmp = BitmapFactory.decodeByteArray(f.jpeg, 0, f.jpeg.size) ?: continue
+                    val first = _state.value.phase != LivePhase.LIVE
+                    _state.update { it.copy(phase = LivePhase.LIVE, frame = bmp, fps = fps.tick(System.currentTimeMillis())) }
+                    if (first && _state.value.quality != "AUTO") sendQuality(_state.value.quality)
+                }
+            }
+            try { while (isActive) {
                 when (val r = repo.nextFrame(id, after)) {
                     is AppResult.Success -> {
                         failures = 0
                         val f = r.value ?: continue
                         after = f.seq
-                        val bmp = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(f.jpeg, 0, f.jpeg.size) } ?: continue
-                        _state.update { it.copy(phase = LivePhase.LIVE, frame = bmp, fps = fps.tick(System.currentTimeMillis())) }
+                        frames.trySend(f)
                     }
                     is AppResult.Failure -> {
                         val e = r.error
@@ -148,11 +160,26 @@ class LiveViewModel @Inject constructor(
                         return@launch finish(liveEndFor(e))
                     }
                 }
-            }
+            } } finally { frames.close() } // lets the decoder (a child of this job) finish too
         }
     }
 
     fun setControl(on: Boolean) = _state.update { it.copy(control = on) }
+
+    /** AUTO, SHARP or FAST: remembered for this screen and sent to the PC (again on a new session). */
+    fun setQuality(quality: String) {
+        _state.update { it.copy(quality = quality) }
+        sendQuality(quality)
+    }
+
+    private fun sendQuality(quality: String) {
+        val id = sessionId ?: return
+        val payload = kotlinx.serialization.json.buildJsonObject {
+            put("sessionId", kotlinx.serialization.json.JsonPrimitive(id))
+            put("quality", kotlinx.serialization.json.JsonPrimitive(quality))
+        }
+        repo.realtime.send("session.quality", payload, sessionId = id)
+    }
 
     private var lastMove = 0L
 

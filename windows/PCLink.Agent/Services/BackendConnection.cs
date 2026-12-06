@@ -248,6 +248,9 @@ public sealed class BackendConnection(
             case WsTypes.SessionInput:
                 if (env.PayloadAs<SessionInputPayload>() is { } input) live?.OnInput(input);
                 break;
+            case WsTypes.SessionQuality:
+                if (env.PayloadAs<SessionQualityPayload>() is { } quality) live?.OnQuality(quality);
+                break;
             case WsTypes.SessionEnded:
                 if (env.PayloadAs<SessionEndPayload>() is { } ended) live?.OnEnded(ended.SessionId);
                 break;

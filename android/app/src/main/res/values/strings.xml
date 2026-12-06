@@ -221,4 +221,7 @@
     <string name="live_copy">Copy</string>
     <string name="live_paste">Paste</string>
     <string name="live_control_hint">Tap = click · hold = right click · drag = drag · two fingers = zoom</string>
+    <string name="live_quality_auto">Auto</string>
+    <string name="live_quality_sharp">Sharp</string>
+    <string name="live_quality_fast">Fast</string>
 </resources>

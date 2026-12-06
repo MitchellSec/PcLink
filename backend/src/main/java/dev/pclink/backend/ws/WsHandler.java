@@ -180,6 +180,19 @@ public class WsHandler extends TextWebSocketHandler {
                     reply(session, error, "Input not relayed", id);
                 }
             }
+            case "session.quality" -> {
+                UUID sessionId = uuid(text(payload, "sessionId"));
+                String quality = text(payload, "quality");
+                if (!p.isUser() || !payload.isObject() || quality == null
+                        || !java.util.Set.of("AUTO", "SHARP", "FAST").contains(quality)) {
+                    reply(session, "VALIDATION_FAILED", "User connection, sessionId and quality AUTO|SHARP|FAST required", id);
+                    return;
+                }
+                String error = live.relay(p.userId(), sessionId, "session.quality", payload);
+                if (error != null) {
+                    reply(session, error, "Quality not relayed", id);
+                }
+            }
             case "session.accept", "session.reject", "session.end" -> {
                 UUID sessionId = uuid(text(payload, "sessionId"));
                 if (!p.isDevice() || sessionId == null) {

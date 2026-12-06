@@ -222,4 +222,7 @@
     <string name="live_copy">Copiar</string>
     <string name="live_paste">Colar</string>
     <string name="live_control_hint">Toque = clique · segurar = botão direito · arrastar = arrastar · dois dedos = zoom</string>
+    <string name="live_quality_auto">Auto</string>
+    <string name="live_quality_sharp">Nítida</string>
+    <string name="live_quality_fast">Rápida</string>
 </resources>

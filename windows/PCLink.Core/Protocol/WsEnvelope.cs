@@ -48,6 +48,7 @@ public static class WsTypes
     public const string SessionEnded = "session.ended";
     public const string SessionEnd = "session.end";
     public const string SessionInput = "session.input";
+    public const string SessionQuality = "session.quality";
     public const string SignalOffer = "signal.offer";
     public const string SignalAnswer = "signal.answer";
     public const string SignalIce = "signal.ice";
@@ -67,5 +68,8 @@ public sealed record SessionRequestPayload(string SessionId, string? UserId, Ses
 public sealed record SessionDecisionPayload(string SessionId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason);
 public sealed record SessionEndPayload(string SessionId, string? Reason);
 /// <summary>Mouse / keyboard from the phone for a RELAY session (PROTOCOL.md: Live screen view → Control, 0.7.0).</summary>
+/// <summary><c>session.quality</c> (0.8.0): AUTO, SHARP or FAST for a RELAY live screen.</summary>
+public sealed record SessionQualityPayload(string SessionId, string Quality);
+
 public sealed record SessionInputPayload(string SessionId, string T, double? X = null, double? Y = null, string? Button = null,
     bool? Down = null, bool? Double = null, int? Dy = null, string? Key = null, List<string>? Mods = null, string? Text = null);

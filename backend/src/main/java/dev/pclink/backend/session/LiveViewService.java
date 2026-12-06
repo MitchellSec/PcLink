@@ -191,11 +191,16 @@ public class LiveViewService {
 
     static final int MAX_INPUT_PER_SECOND = 60;
 
-    /**
-     * Relays one {@code session.input} from the phone to its PC. Returns null when relayed or silently dropped (rate),
-     * else the error code to answer with.
-     */
+    /** Relays one {@code session.input} from the phone to its PC; see {@link #relay}. */
     public String relayInput(UUID userId, UUID sessionId, Object payload) {
+        return relay(userId, sessionId, "session.input", payload);
+    }
+
+    /**
+     * Relays a phone message ({@code session.input}, {@code session.quality} since 0.8.0) to the session's PC. Returns
+     * null when relayed or silently dropped (rate), else the error code to answer with.
+     */
+    public String relay(UUID userId, UUID sessionId, String type, Object payload) {
         Live s = sessionId == null ? null : sessions.get(sessionId);
         if (s == null || !s.userId.equals(userId)) {
             return "FORBIDDEN";
@@ -213,13 +218,16 @@ public class LiveViewService {
                 return null;
             }
         }
-        ws.toDevice(s.deviceId, "session.input", s.id, payload);
+        ws.toDevice(s.deviceId, type, s.id, payload);
         return null;
     }
 
     // ---------- frames ----------
 
-    /** The PC uploads a frame; returns once the phone took it, or after {@link #FRAME_ACK_MILLIS}. */
+    /**
+     * The PC uploads a frame; returns once the phone took the previous one (one frame in flight, since 0.8.0), or after
+     * {@link #FRAME_ACK_MILLIS}. Only the newest frame is kept, so an unfetched older one is simply replaced.
+     */
     public void putFrame(UUID deviceId, UUID sessionId, long declaredLength, InputStream body, int width, int height)
             throws IOException, InterruptedException {
         if (declaredLength > MAX_FRAME_BYTES) {
@@ -249,7 +257,7 @@ public class LiveViewService {
             s.state = State.ACTIVE;
             s.notifyAll();
             long deadline = System.currentTimeMillis() + FRAME_ACK_MILLIS;
-            while (s.open() && s.delivered < seq) {
+            while (s.open() && s.delivered < seq - 1) {
                 long left = deadline - System.currentTimeMillis();
                 if (left <= 0) {
                     break;
