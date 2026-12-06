@@ -54,7 +54,7 @@ _Last updated: 2026-12-05._
 * ⏳ Sessions + signaling, TURN credentials, other command types, telemetry snapshots/history, notifications/FCM,
   retention jobs, Testcontainers (PostgreSQL) test.
 
-### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 222 green
+### Windows (`windows/`) — `dotnet build windows/PCLink.sln -c Release`: 0 warnings · `dotnet test`: 240 green
 * ✅ PC Link page (`StatusPageServer` + `StatusPage/`): loopback-only page (random port, per-run token, Host check,
   strict CSP, read-only) with the connection code(s), countdown and fingerprint, "Signal Room" design, pt-BR + en.
   Opened in an Edge app window (own profile); the console now only points to it. Covered by `StatusPageServerTests`.
@@ -113,6 +113,20 @@ _Last updated: 2026-12-05._
   `values-night`, `windowSplashScreenBackground`), and `MainActivity` re-applies `SystemBarStyle` from the Compose
   theme. Checked on the API 36 emulator: light mode → light splash and app with dark status-bar icons; dark mode →
   dark splash and app with light icons (before: dark splash and white icons in light mode).
+* ✅ 2026-12-06 v0.9.5 "Arquivos". New commands `FILE_LIST`, `FILE_READ`, `FILE_WRITE` (FILES permission, checked by the
+  backend and again by the agent). Chunks of 2 MiB (protocol: ≤ 4 MiB) travel through in-memory hand-offs
+  (`FileChunkStore`, `UploadChunkStore`, 4 entries each, 2 min, taken once); the phone hands a chunk over first
+  (`PUT /devices/{id}/file-chunks/{chunkId}`) and the FILE_WRITE command claims it, so no file byte or chunk id is
+  stored. The agent keeps to the user's six folders, canonicalizes paths, refuses `..`, links and junctions, hides
+  hidden/system entries, caps a listing at 56 KiB, writes received files to Downloads\PC Link through a `.pclink-part`
+  file and never overwrites (`name (2).ext`), checks free space, and shows a notice when a download starts and when a
+  file starts arriving / is saved. Phone: "Arquivos do PC" screen (folders, save with the system picker, "Enviar
+  arquivo ao PC", progress, cancel; stops if the file changes mid-download). Tests: backend `FileTransferTest`, Windows
+  240 green (`FileCommandsTests`: roots, `..`, junction, chunks, offsets, unique names, disk full, notices), Android 62
+  green (`FileTransferTest`). Emulator against the dev PC (installer 0.9.5): a 5 MB file from Documents saved on the
+  phone with the same SHA-256; a 3.5 MB file from the phone arrived in Downloads\PC Link with the same SHA-256;
+  agent log "Running FileList/FileRead/FileWrite" and "Saved a file from the owner's phone (3500000 bytes)". A first
+  build showed "DownloadsPC Link" (unescaped backslash in strings.xml); fixed. Test files removed afterwards.
 * ✅ 2026-12-06 v0.9.4 "Área de transferência". New commands `CLIPBOARD_SET` (text 1..10000 chars, phone → PC) and
   `CLIPBOARD_GET` (PC → phone, up to 262144 chars), Clipboard permission checked by the backend and again by the agent,
   a notice on the PC every time. The text never reaches the database: SET params are stored as `{length}` and the text
@@ -450,5 +464,6 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 13. ✅ 0.9.2 published (CPU and GPU side by side on the PC page).
 14. ✅ 0.9.3 published (movable tiles on the PC page). Real phone: hold and drag a tile, close the app, check the order.
 15. ✅ 0.9.4 published (clipboard text both ways). Real phone: send a text, copy something on the PC and fetch it.
-16. Next: 0.9.5 (direct WebRTC path with TURN for other networks, Opus audio).
+16. ✅ 0.9.5 published (PC files on the phone). Real phone: browse, save a photo, send a file to the PC.
+17. Next: 0.9.6 (direct WebRTC path with TURN for other networks, Opus audio).
 Blocked / outside versions: GitHub push needs `gh auth refresh -h github.com -s workflow`.

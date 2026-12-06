@@ -169,7 +169,7 @@
     <string name="files_card_body">Veja as pastas deste PC, salve arquivos no celular e envie arquivos para o PC.</string>
     <string name="files_open">Abrir arquivos do PC</string>
     <string name="files_screen_title">Arquivos do PC</string>
-    <string name="files_allow_body">Veja as pastas Área de trabalho, Documentos, Downloads, Imagens, Músicas e Vídeos do PC, baixe arquivos para este celular e envie arquivos para a pasta Downloads\PC Link do PC. O PC mostra um aviso a cada vez.</string>
+    <string name="files_allow_body">Veja as pastas Área de trabalho, Documentos, Downloads, Imagens, Músicas e Vídeos do PC, baixe arquivos para este celular e envie arquivos para a pasta Downloads\\PC Link do PC. O PC mostra um aviso a cada vez.</string>
     <string name="files_allow">Permitir arquivos</string>
     <string name="files_disallow">Deixar de permitir arquivos</string>
     <string name="files_refresh">Atualizar</string>
@@ -178,12 +178,12 @@
     <string name="files_folder">Pasta</string>
     <string name="files_empty">Esta pasta está vazia.</string>
     <string name="files_truncated">Esta pasta tem mais itens do que cabem aqui.</string>
-    <string name="files_note">Toque num arquivo para salvá-lo neste celular. Os arquivos enviados vão para Downloads\PC Link no PC e nunca substituem outro arquivo.</string>
+    <string name="files_note">Toque num arquivo para salvá-lo neste celular. Os arquivos enviados vão para Downloads\\PC Link no PC e nunca substituem outro arquivo.</string>
     <string name="files_downloading">Baixando “%1$s”…</string>
     <string name="files_sending">Enviando “%1$s”…</string>
     <string name="files_progress">%1$s de %2$s</string>
     <string name="files_saved">Salvo neste celular: “%1$s”.</string>
-    <string name="files_sent">Enviado: “%1$s” está em Downloads\PC Link no PC.</string>
+    <string name="files_sent">Enviado: “%1$s” está em Downloads\\PC Link no PC.</string>
     <string name="files_root_desktop">Área de trabalho</string>
     <string name="files_root_documents">Documentos</string>
     <string name="files_root_downloads">Downloads</string>

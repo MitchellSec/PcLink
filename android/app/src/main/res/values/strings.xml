@@ -168,7 +168,7 @@
     <string name="files_card_body">Browse this PC\'s folders, save files on the phone and send files to the PC.</string>
     <string name="files_open">Open the PC\'s files</string>
     <string name="files_screen_title">PC files</string>
-    <string name="files_allow_body">See the Desktop, Documents, Downloads, Pictures, Music and Videos folders of the PC, download files to this phone and send files to the PC\'s Downloads\PC Link folder. The PC shows a notice every time.</string>
+    <string name="files_allow_body">See the Desktop, Documents, Downloads, Pictures, Music and Videos folders of the PC, download files to this phone and send files to the PC\'s Downloads\\PC Link folder. The PC shows a notice every time.</string>
     <string name="files_allow">Allow files</string>
     <string name="files_disallow">Stop allowing files</string>
     <string name="files_refresh">Refresh</string>
@@ -177,12 +177,12 @@
     <string name="files_folder">Folder</string>
     <string name="files_empty">This folder is empty.</string>
     <string name="files_truncated">This folder has more items than fit here.</string>
-    <string name="files_note">Tap a file to save it on this phone. Files sent go to Downloads\PC Link on the PC and never replace another file.</string>
+    <string name="files_note">Tap a file to save it on this phone. Files sent go to Downloads\\PC Link on the PC and never replace another file.</string>
     <string name="files_downloading">Downloading “%1$s”…</string>
     <string name="files_sending">Sending “%1$s”…</string>
     <string name="files_progress">%1$s of %2$s</string>
     <string name="files_saved">Saved on this phone: “%1$s”.</string>
-    <string name="files_sent">Sent: “%1$s” is in Downloads\PC Link on the PC.</string>
+    <string name="files_sent">Sent: “%1$s” is in Downloads\\PC Link on the PC.</string>
     <string name="files_root_desktop">Desktop</string>
     <string name="files_root_documents">Documents</string>
     <string name="files_root_downloads">Downloads</string>

@@ -260,9 +260,9 @@ or to disk (SECURITY.md): each chunk is held in memory, handed over once, and dr
   `PUT /devices/{id}/file-chunks/{chunkId}` (owner, FILES permission, PC online, `chunkId` a UUID the app makes,
   `application/octet-stream`, 1 byte..4 MiB) → `204` — then creates the command with that `chunkId`; the server moves
   the chunk to the command (unknown or taken `chunkId` → `400`) and stores its `length` instead of the id. The agent
-  takes it with `GET /agent/commands/{commandId}/file` and appends it to `DownloadsPC Link<name>.pclink-part`;
+  takes it with `GET /agent/commands/{commandId}/file` and appends it to `Downloads\PC Link\<name>.pclink-part`;
   `offset` must equal what was written so far for that `uploadId` (`offset: 0` starts over), else `OFFSET_MISMATCH`.
-  On `last: true` the part becomes `DownloadsPC Link<name>` — never overwriting: `name (2).ext`, … — and the result
+  On `last: true` the part becomes `Downloads\PC Link\<name>` — never overwriting: `name (2).ext`, … — and the result
   carries `savedAs`. `name` is 1..200 characters without ` / : * ? " < > |` or control characters and is not a
   reserved device name. Not enough free space → `DISK_FULL`. The PC shows a notice when a file starts arriving and when
   it is saved. An agent restart forgets unfinished uploads (`OFFSET_MISMATCH`; the app starts over).
