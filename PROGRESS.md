@@ -458,6 +458,7 @@ _Last updated: 2026-12-06._
   screen changes a second: 54–59 units/s on both monitors, 0.4–3 Mbps (about 10 Mbps before the rate control), 9–30 % of a core.
   Not yet watched on the real phone; NVENC / AMF not measured (they may refuse the rate values and keep their defaults).
 * Started with Windows, the page now also opens by itself when a phone starts showing its screen (unit test only).
+* Published on the website: update.json 33 / 1.0.1, APK sha256 `adce9515…ee89d71e`, ZIP, manual and signer checked.
 * Installer 1.0.1 installed, server ready in 27 s, same device key, connected. (Started from a scheduled task with the
   default low priority it took 134 s.) Tests: Windows 293 green, website 11 green.
 
