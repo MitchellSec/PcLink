@@ -309,7 +309,7 @@ public sealed class LiveViewHost : IDisposable
     }
 
     /// <summary>
-    /// H.264 (0.9.0): captures and encodes changed frames, at most 60 per second, and uploads each unit; the upload
+    /// H.264 (0.9.0): captures and encodes about 60 frames per second (1.0.1: also while the screen is still) and uploads each unit; the upload
     /// returns when the phone keeps up. A size or bitrate change reopens the encoder (it starts with a key unit). When
     /// the encoder cannot open or fails, the session goes on with JPEG frames (the server tells the phone).
     /// </summary>

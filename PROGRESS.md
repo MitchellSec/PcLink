@@ -432,8 +432,8 @@ _Last updated: 2026-12-06._
   window as the on-screen indicator. (Entries below that mention the launcher/console are history.)
 * ✅ 2026-12-04 personal-server mode: launcher sets `PCLINK_REGISTRATION=first-user-only`, keeps the server in the
   same console (closing the window stops server + agent — verified), shows LAN and Tailscale (`100.x`) addresses.
-  Optional task **Start PC Link with Windows** = HKCU `Run` value "PC Link" (the Startup-folder shortcut was
-  skipped by Windows after a reboot on the dev notebook; the installer deletes the old shortcut), minimized (visible window,
+  Optional task **Start PC Link with Windows** = HKCU `Run` value "PC Link" (it replaced a Startup-folder
+  shortcut, which the installer deletes; the real cause of the missing autostart is in the 1.0.1 notes), minimized (visible window,
   removed on uninstall). No `-Publish` any more: the installer stays local.
 * ✅ `PCLink-Setup-<version>.exe` (140 MB, Inno Setup 6, per-user, no admin, no service): self-contained agent,
   local backend jar, trimmed Java 21 runtime (jlink), launcher `PCLink.ps1` (per-install JWT secret, starts the
@@ -445,6 +445,21 @@ _Last updated: 2026-12-06._
 * ⏳ CI (`windows.yml`, `release.yml`) calls the script but has not run it.
 
 ## Manual verifications
+
+### 2026-12-06 — 1.0.1 starts with Windows, clean page window, steady FPS (dev PC)
+* Autostart: the earlier "Windows skipped the Startup entry" was wrong. The installer had been run from a packaged
+  (MSIX) app, whose registry and new AppData files are private, so the real HKCU `Run` value was never written. Installed
+  from outside that app: Explorer started `PCLink.Agent.exe --background` after two real restarts (20:39 and 20:43).
+  Always install and start PC Link outside packaged terminals. No code change was needed for this.
+* Page window: Edge synced the user's extensions into the page's own profile (MetaMask opened). Now
+  `--disable-extensions --disable-sync`; on the real install the page runs with 0 extension processes.
+* Live screen PC → phone: the last picture is encoded again while the screen is still, and the encoder uses
+  peak-constrained VBR with a QP floor of 22. `GpuEncoderRate` (`PCLINK_HW_TESTS=1`, Quick Sync, 1920 px) with only 15–18
+  screen changes a second: 54–59 units/s on both monitors, 0.4–3 Mbps (about 10 Mbps before the rate control), 9–30 % of a core.
+  Not yet watched on the real phone; NVENC / AMF not measured (they may refuse the rate values and keep their defaults).
+* Started with Windows, the page now also opens by itself when a phone starts showing its screen (unit test only).
+* Installer 1.0.1 installed, server ready in 27 s, same device key, connected. (Started from a scheduled task with the
+  default low priority it took 134 s.) Tests: Windows 293 green, website 11 green.
 
 ### 2026-12-06 — 1.0.0 phone screen on the PC (installer 1.0.0 on the dev PC + emulator)
 * Installer 1.0.0 built (149.2 MB) and installed silently; agent + server UP.
@@ -584,7 +599,7 @@ Working versions: **0.3.0 — Power**, **0.4.0 — Quick controls** (phone tests
 1. ✅ 0.4.0 published (it includes the 0.3.1 status-bar fix). Update the phone in-app. Note: Vercel blocked two deploys
    for ~1 h ("commit author doesn't have access to this team"); the same script worked again later, nothing changed here.
 2. Real phone: connect with the code on the PC Link page, allow power control, try Lock, then Sleep/Restart; record it.
-3. Reboot the notebook to confirm the HKCU Run autostart; check the tray icon (click, menu, tooltip).
+3. ✅ HKCU Run autostart confirmed after two restarts (1.0.1). Check the tray icon (click, menu, tooltip).
 4. ✅ Android status-bar icons on the light theme (0.3.1, emulator-verified).
 5. Real phone 0.4.0: media keys + volume, screenshot of each monitor (the PC must show the notice), end a harmless app.
 6. ✅ 0.5.0 published (see Website). Real phone: turn on Alertas, check the Histórico card after ~15 min; on the PC use

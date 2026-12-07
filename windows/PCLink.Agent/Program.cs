@@ -18,7 +18,8 @@ if (Bundle.IsInstalled && Environment.UserInteractive)
     Bundle.PrepareUserData(PcLinkPaths.DataDirectory);
     Environment.CurrentDirectory = PcLinkPaths.DataDirectory;
 }
-if (background) Environment.SetEnvironmentVariable("PCLINK_OPEN_PAGE", "0");
+// Started with Windows: no page now, but a phone that starts showing its screen still opens it.
+if (background && Environment.GetEnvironmentVariable("PCLINK_OPEN_PAGE") != "0") Environment.SetEnvironmentVariable("PCLINK_OPEN_PAGE", "phone");
 
 // One PC Link per user: opening it again just shows the page of the one already running.
 using var single = new Mutex(initiallyOwned: true, @"Local\PCLink.Agent", out bool firstInstance);

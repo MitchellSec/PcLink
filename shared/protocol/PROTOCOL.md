@@ -157,6 +157,9 @@ video instead of JPEG frames (see Video below). `WEBRTC`/`TAILSCALE` still answe
     frames. Before the PC accepts, the call waits.
   * Quality for video: `AUTO` (default) 60 fps up to 1920 px, 10 Mbps, stepping down to 1600 / 1280 px when the phone
     cannot keep up; `SHARP` 1920 px, 16 Mbps; `FAST` 1280 px, 5 Mbps. A size change starts with a key unit.
+    1.0.1: the rate is steady. While the screen is still the PC encodes the last picture again (small units), so the phone
+    receives about 60 units a second all the time. The Mbps above are ceilings: the encoder spends less when the
+    picture needs less. Nothing changes in the messages.
 * Audio (0.9.1, additive): the phone may add `audio: ["PCM16"]` to `POST /sessions`; the PC answers `session.accept`
   with `audio: "PCM16"` when it can capture its sound output (WASAPI loopback of the default playback device), and
   `session.accepted` carries it to the phone. Format: signed 16-bit little-endian PCM, interleaved, at the device's

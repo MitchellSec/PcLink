@@ -56,7 +56,6 @@ Name: "{userdesktop}\PC Link"; Filename: "{app}\Agent\PCLink.Agent.exe"; Working
   IconFilename: "{app}\pclink.ico"; Tasks: desktopicon
 [Registry]
 ; Start with Windows: a value in HKCU\...\Run (listed in Task Manager > Startup apps, removed on uninstall).
-; Not a Startup-folder shortcut: on the dev notebook Windows skipped that shortcut after a reboot.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PC Link"; \
   ValueData: """{app}\Agent\PCLink.Agent.exe"" --background"; \
   Flags: uninsdeletevalue; Tasks: startup

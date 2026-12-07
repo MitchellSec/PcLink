@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>PC Link 1.0.0 — Manual de instalação e uso</title>
+<title>PC Link 1.0.1 — Manual de instalação e uso</title>
 <style>
   @page { size: A4; margin: 16mm 15mm 18mm; }
   :root { --ink:#16171a; --muted:#5c6068; --line:#e3e1dc; --accent:#c2410c; --soft:#f6f4ef; }
@@ -43,7 +43,7 @@
     <h1>PC Link</h1>
     <p class="lead">Manual de instalação e uso. Do download até cada tela do app, passo a passo.</p>
   </div>
-  <div class="meta">Versão 1.0.0 · dezembro de 2026 · Windows 10/11 (x64) + Android 8.0 ou mais novo</div>
+  <div class="meta">Versão 1.0.1 · dezembro de 2026 · Windows 10/11 (x64) + Android 8.0 ou mais novo</div>
 </div>
 
 <section>
@@ -75,16 +75,16 @@
   <h3>2. O que vem no ZIP</h3>
   <table>
     <tr><th>Arquivo</th><th>Para quê</th></tr>
-    <tr><td><code>PCLink-Setup-1.0.0.exe</code></td><td>Instalador do Windows. Já inclui tudo que o PC precisa: o agente, o
+    <tr><td><code>PCLink-Setup-1.0.1.exe</code></td><td>Instalador do Windows. Já inclui tudo que o PC precisa: o agente, o
       servidor e o Java. Não pede administrador.</td></tr>
-    <tr><td><code>PCLink-Android-1.0.0.apk</code></td><td>App do celular (Android 8.0 ou mais novo).</td></tr>
-    <tr><td><code>Manual-PC-Link-1.0.0.pdf</code></td><td>Este manual.</td></tr>
+    <tr><td><code>PCLink-Android-1.0.1.apk</code></td><td>App do celular (Android 8.0 ou mais novo).</td></tr>
+    <tr><td><code>Manual-PC-Link-1.0.1.pdf</code></td><td>Este manual.</td></tr>
     <tr><td><code>SHA256SUMS.txt</code></td><td>Somas de verificação para conferir que os arquivos não foram alterados.</td></tr>
   </table>
   <p>Opcional, só se você quiser usar fora de casa: o <b>Tailscale</b> (gratuito para uso pessoal), baixado em
   <code>tailscale.com/download</code> no PC e pela Play Store no celular. Veja a seção 6.</p>
   <p class="small">Conferir os arquivos (opcional), no PowerShell, dentro da pasta extraída:
-  <code>Get-FileHash .\PCLink-Setup-1.0.0.exe</code> e compare com a linha correspondente do SHA256SUMS.txt.</p>
+  <code>Get-FileHash .\PCLink-Setup-1.0.1.exe</code> e compare com a linha correspondente do SHA256SUMS.txt.</p>
 </section>
 
 <section>
@@ -92,7 +92,7 @@
   <h2>3. Instalar no PC (Windows)</h2>
   <ol>
     <li>Extraia o ZIP (botão direito → <b>Extrair tudo</b>).</li>
-    <li>Dê dois cliques em <code>PCLink-Setup-1.0.0.exe</code>.</li>
+    <li>Dê dois cliques em <code>PCLink-Setup-1.0.1.exe</code>.</li>
     <li>Se aparecer <b>"O Windows protegeu o computador"</b> (SmartScreen), clique em <b>Mais informações</b> →
       <b>Executar assim mesmo</b>. Isso acontece porque o instalador ainda não tem assinatura digital paga; as somas
       SHA-256 do ZIP servem para conferir que ele é o original.</li>
@@ -110,7 +110,7 @@
 
   <h2 style="margin-top:8mm">4. Instalar no celular (Android)</h2>
   <ol>
-    <li>Copie <code>PCLink-Android-1.0.0.apk</code> para o celular (cabo USB, Google Drive, ou baixe direto no celular
+    <li>Copie <code>PCLink-Android-1.0.1.apk</code> para o celular (cabo USB, Google Drive, ou baixe direto no celular
       pelo site do PC Link).</li>
     <li>Toque no arquivo. O Android pede permissão para <b>instalar apps desta fonte</b> (o navegador ou o
       gerenciador de arquivos): ative e volte.</li>
@@ -262,6 +262,8 @@
       Wi-Fi e se o Firewall do Windows permite o PC Link em redes privadas. Fora de casa, ligue o Tailscale nos dois.</td></tr>
     <tr><td>Código inválido ou expirado</td><td>Use o código que está na página agora; cada um vale uma vez e por poucos minutos.</td></tr>
     <tr><td>PC aparece Offline</td><td>O PC está desligado, suspenso ou o PC Link foi fechado. Abra o PC Link no PC.</td></tr>
+    <tr><td>O PC Link não abre com o Windows</td><td>Gerenciador de Tarefas → Aplicativos de inicialização: deixe "PC Link" como
+      Habilitado. Se não estiver na lista, rode o instalador de novo com "Iniciar o PC Link junto com o Windows" marcado.</td></tr>
     <tr><td>SmartScreen bloqueou o instalador</td><td>Mais informações → Executar assim mesmo (seção 3).</td></tr>
     <tr><td>Celular parou de aparecer no PC</td><td>O celular bloqueou: toque na notificação "O celular bloqueou" para continuar.</td></tr>
     <tr><td>Imagem lenta</td><td>Fique mais perto do roteador ou use Wi-Fi de 5 GHz; feche apps pesados no celular.</td></tr>

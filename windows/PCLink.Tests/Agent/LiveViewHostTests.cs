@@ -659,6 +659,7 @@ public class AnnexBTests
 }
 
 /// <summary>Runs on a real PC only (PCLINK_HW_TESTS=1): the GPU encoder opens, starts with a key unit, closes cleanly.</summary>
+[Collection("hardware video")] // one capture of a monitor at a time
 public class HardwareVideoTests
 {
     [Fact]
@@ -681,21 +682,32 @@ public class HardwareVideoTests
     }
 }
 
-/// <summary>Measurement on a real PC (PCLINK_HW_TESTS=1): units per second from monitor 1 while something moves on it.</summary>
-public class HardwareVideoRateTests
+/// <summary>Measurement on a real PC (PCLINK_HW_TESTS=1): the rate stays near 60 a second, still screen or not (1.0.1).</summary>
+[Collection("hardware video")] // one capture of a monitor at a time
+public class HardwareVideoRateTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Fact]
     public void GpuEncoderRate()
     {
         if (Environment.GetEnvironmentVariable("PCLINK_HW_TESTS") != "1") return;
-        foreach (var side in new[] { 1920, 1280 })
+        int monitors = Math.Min(2, new WindowsQuickActions().ListMonitors().Monitors.Count);
+        for (int monitor = 0; monitor < monitors; monitor++)
         {
-            using var source = new MediaFoundationVideoFactory().Open(0, new VideoSettings(side, 10_000_000, 60));
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            int units = 0;
-            while (sw.Elapsed < TimeSpan.FromSeconds(5)) if (source.Next(TimeSpan.FromMilliseconds(100)) is not null) units++;
+            using var source = new MediaFoundationVideoFactory().Open(monitor, new VideoSettings(1920, 10_000_000, 60));
             var e = (H264ScreenEncoder)source;
-            Console.WriteLine($"{side} px: {units / 5.0:F1} units/s; frames {e.StatFrames}, encodes {e.StatEncodes}, early {e.StatEarly}, late {e.StatLate}, waited for input {e.StatNoInputMs} ms");
+            using var me = System.Diagnostics.Process.GetCurrentProcess();
+            for (int second = 0; second < 8; second++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var cpu = me.TotalProcessorTime;
+                int units = 0, changed = e.StatFrames;
+                long bytes = 0;
+                while (sw.Elapsed < TimeSpan.FromSeconds(1))
+                    if (source.Next(TimeSpan.FromMilliseconds(100)) is { } u) { units++; bytes += u.Data.Length; }
+                me.Refresh();
+                output.WriteLine($"monitor {monitor + 1} s{second + 1}: {units} units/s, {bytes * 8 / 1e6:F2} Mbps, {e.StatFrames - changed} screen changes, {(me.TotalProcessorTime - cpu).TotalMilliseconds / 10:F0}% of a core ({source.Name})");
+                if (second > 0) Assert.InRange(units, 50, 90);
+            }
         }
     }
 }

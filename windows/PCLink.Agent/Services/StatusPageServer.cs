@@ -63,9 +63,13 @@ public sealed class StatusPageServer : BackgroundService
     /// <summary>A phone started showing its screen: open the page unless it is already open (it polls every 2 s).</summary>
     private void OnPhoneStarted()
     {
-        if (Port == 0 || Environment.GetEnvironmentVariable("PCLINK_OPEN_PAGE") == "0") return;
+        if (Port == 0 || !OpensForPhone(Environment.GetEnvironmentVariable("PCLINK_OPEN_PAGE"))) return;
         if (Environment.TickCount64 - Interlocked.Read(ref _lastStatePoll) > 5_000) OpenWindow(Url);
     }
+
+    /// <summary>PCLINK_OPEN_PAGE: "0" never opens the page by itself, "phone" (--background) only when a phone shows its screen.</summary>
+    internal static bool OpensAtStart(string? setting) => setting is not ("0" or "phone");
+    internal static bool OpensForPhone(string? setting) => setting != "0";
 
     internal string Url => $"http://127.0.0.1:{Port}/{Token}/";
 
@@ -81,7 +85,7 @@ public sealed class StatusPageServer : BackgroundService
         {
             File.WriteAllText(urlFile, Url);
             ConnectionCodeDisplay.UsePage(Url);
-            if (Environment.GetEnvironmentVariable("PCLINK_OPEN_PAGE") != "0") StatusPageWindow.Open(Url);
+            if (OpensAtStart(Environment.GetEnvironmentVariable("PCLINK_OPEN_PAGE"))) StatusPageWindow.Open(Url);
             while (!ct.IsCancellationRequested)
             {
                 var client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
@@ -237,6 +241,13 @@ public sealed class StatusPageServer : BackgroundService
 /// <summary>Opens the PC Link page in its own app-style window (Edge --app), or the default browser as a fallback.</summary>
 public static class StatusPageWindow
 {
+    /// <summary>
+    /// Own browser profile, so the window keeps its size. 1.0.1: a separate profile is not enough to keep extensions
+    /// away from the page: Edge signs it in with the Windows account and syncs them in (MetaMask opened its own tab).
+    /// </summary>
+    internal static string[] EdgeArguments(string url, string profile) =>
+        ["--app=" + url, "--window-size=560,860", "--user-data-dir=" + profile, "--no-first-run", "--disable-extensions", "--disable-sync"];
+
     public static void Open(string url)
     {
         string? edge = new[]
@@ -248,13 +259,10 @@ public static class StatusPageWindow
         {
             if (edge is not null)
             {
-                // Own browser profile: the user's extensions never see the page, and the window keeps its size.
                 string profile = Path.Combine(PcLinkPaths.DataDirectory, "page-profile");
-                Process.Start(new ProcessStartInfo(edge)
-                {
-                    ArgumentList = { "--app=" + url, "--window-size=560,860", "--user-data-dir=" + profile, "--no-first-run" },
-                    UseShellExecute = false,
-                });
+                var psi = new ProcessStartInfo(edge) { UseShellExecute = false };
+                foreach (string a in EdgeArguments(url, profile)) psi.ArgumentList.Add(a);
+                Process.Start(psi);
             }
             else
             {

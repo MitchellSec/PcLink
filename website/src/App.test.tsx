@@ -65,7 +65,7 @@ describe('download page', () => {
       expect(link).toHaveAttribute('href', '/dl/PCLink-Android.apk');
     }
     expect(screen.getByText('./scripts/build-installer.ps1')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: dictionaries.en.downloads.manualButton })).toHaveAttribute('href', '/dl/Manual-PC-Link-1.0.0.pdf');
+    expect(screen.getByRole('link', { name: dictionaries.en.downloads.manualButton })).toHaveAttribute('href', '/dl/Manual-PC-Link-1.0.1.pdf');
   });
 
   it('renders in pt-BR', () => {

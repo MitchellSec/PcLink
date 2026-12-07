@@ -20,9 +20,9 @@ export const APK_URL = '/dl/PCLink-Android.apk';
 export const CHECKSUMS_URL = '/dl/SHA256SUMS.txt';
 
 /**
- * The ready-to-install bundle of the current release (1.0.0): Windows installer + Android app + PDF manual +
+ * The ready-to-install bundle of the current release (1.0.1): Windows installer + Android app + PDF manual +
  * checksums, built by scripts/release-bundle.ps1 and published with the site (and on the GitHub release).
  */
-export const RELEASE_VERSION = '1.0.0';
+export const RELEASE_VERSION = '1.0.1';
 export const BUNDLE_URL: string | null = `/dl/PCLink-${RELEASE_VERSION}.zip`;
 export const MANUAL_URL = `/dl/Manual-PC-Link-${RELEASE_VERSION}.pdf`;

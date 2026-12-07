@@ -20,7 +20,7 @@ public interface IVideoSource : IDisposable
     /// <summary>The encoder in use, for the log.</summary>
     string Name { get; }
 
-    /// <summary>The next access unit, or null when the screen did not change within <paramref name="wait"/>.</summary>
+    /// <summary>The next access unit, or null when none is ready within <paramref name="wait"/>.</summary>
     EncodedUnit? Next(TimeSpan wait);
 
     /// <summary>How long the last unit took in the encoder (for the log).</summary>
@@ -40,6 +40,32 @@ public sealed class NoVideoEncoderFactory : IVideoEncoderFactory
 {
     public bool Available => false;
     public IVideoSource Open(int monitorIndex, VideoSettings settings) => throw new NotSupportedException("No video encoder");
+}
+
+/// <summary>
+/// When the live screen's next frame goes (1.0.1: a steady rate from the start). Changed pictures go at once, up to the
+/// target rate; while nothing changes the last picture is encoded again at that rate, so the phone always gets
+/// about 60 frames a second instead of a rate that rises and falls with what happens on the screen.
+/// </summary>
+internal readonly struct FramePacer(int fps)
+{
+    /// <summary>The capture wait is in whole milliseconds: a frame due within this goes now.</summary>
+    private static readonly TimeSpan Slack = TimeSpan.FromMilliseconds(1);
+    private readonly TimeSpan _frame = TimeSpan.FromSeconds(1.0 / fps);
+
+    /// <summary>3/4 of a frame after the last one, so 60 and 75 Hz monitors keep every frame (their pace is irregular when
+    /// an app draws at its own rate) and a 144 Hz one sends every other. A repeat never holds back a real change.</summary>
+    public TimeSpan UntilChange(TimeSpan sinceEncoded, bool lastWasRepeat) => lastWasRepeat ? TimeSpan.Zero : Left(_frame * 0.75, sinceEncoded);
+
+    /// <summary>One frame after the last one, but only when the screen has been still for a frame and a half: a moving
+    /// picture that comes a little late must not be doubled.</summary>
+    public TimeSpan UntilRepeat(TimeSpan sinceEncoded, TimeSpan sinceChange)
+    {
+        TimeSpan a = Left(_frame, sinceEncoded), b = Left(_frame * 1.5, sinceChange);
+        return a > b ? a : b;
+    }
+
+    private static TimeSpan Left(TimeSpan target, TimeSpan passed) => target - passed is var left && left > Slack ? left : TimeSpan.Zero;
 }
 
 /// <summary>Annex B helpers.</summary>
@@ -104,9 +130,6 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
     private static readonly Guid LowLatency = new("9c27891a-ed7a-40e1-88e8-b22727a024ee");
     private static readonly Guid MaxKeyframeSpacing = new("c16eb52b-73a1-476f-8d62-839d6a020652");
     private const int Pool = 4;
-    /// <summary>After this long without a change the last picture is encoded again, once or twice, to sharpen it.</summary>
-    private static readonly TimeSpan Refine = TimeSpan.FromMilliseconds(250);
-    private const int MaxRefines = 2;
     [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
     [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
     private bool _timer;
@@ -134,14 +157,12 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
     private readonly BlockingCollection<EncodedUnit> _outputs = new();
     private volatile Exception? _failure;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private TimeSpan _lastEncoded;
-    /// <summary>Frames closer than this are not encoded: 3/4 of a frame at the target rate, so 60 and 75 Hz monitors keep
-    /// every frame (their pace is irregular when an app draws at its own rate) and a 144 Hz one sends every other.</summary>
-    private readonly TimeSpan _minInterval;
-    private bool _havePicture, _dirty;
+    private TimeSpan _lastEncoded, _lastChange;
+    private readonly FramePacer _pacer;
+    private bool _havePicture, _dirty, _lastWasRepeat;
     public TimeSpan LastEncode { get; private set; }
     internal int StatFrames, StatEncodes, StatEarly, StatNoInputMs, StatLate;
-    private int _refines, _slot;
+    private int _slot;
     /// <summary>Frames given to the encoder whose unit has not been returned yet.</summary>
     private int _inEncoder;
     private int _w, _h, _srcW, _srcH;
@@ -152,7 +173,7 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
     {
         _monitor = monitor;
         _settings = settings;
-        _minInterval = TimeSpan.FromSeconds(0.75 / settings.Fps);
+        _pacer = new FramePacer(settings.Fps);
         // 1 ms timer while the session runs: the default 15.6 ms turns every short capture wait into a lost frame
         // (measured: ~34 fps instead of 60). Only this process is affected (Windows 10 2004+); ended in Dispose.
         _timer = timeBeginPeriod(1) == 0;
@@ -244,6 +265,7 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
                     var attrs = mft.Attributes;
                     attrs.Set(TransformAttributeKeys.TransformAsyncUnlock, 1u);
                     attrs.Set(LowLatency, 1u);
+                    TuneRate(mft);
                     // Refused by an encoder of another GPU than the one showing this monitor.
                     mft.ProcessMessage(TMessageType.MessageSetD3DManager, (nuint)_manager.NativePointer);
                     mft.SetOutputType(0, OutputType(), 0);
@@ -266,6 +288,42 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
         _events = _mft.QueryInterface<IMFMediaEventGenerator>();
         _pump = new Thread(PumpEvents) { IsBackground = true, Name = "PC Link H.264 events" };
         _pump.Start();
+    }
+
+    private static readonly Guid CodecApi = new("901db4c7-31ce-41a2-85dc-8fa0bf41b8da");
+    private static readonly Guid RateControlMode = new("1c0608e9-370c-4710-8a58-cb6181c42423");
+    private static readonly Guid MaxBitRate = new("9651eae4-39b9-4ebf-85ef-d7f444ec7465");
+    private static readonly Guid MeanBitRate = new("f7222374-2144-4815-b550-a37f8e12ee52");
+    private static readonly Guid MinQp = new("0ee22c6a-a37c-4568-b5f1-9d4c2b3ab886");
+
+    /// <summary>
+    /// Spend only what the picture needs, with the target bitrate as the ceiling. By default Quick Sync pads a still
+    /// screen up to the target (~10 Mbps measured; 0.4-1.5 with this). The QP floor stops it from polishing a picture
+    /// that already looks clean. Best effort: an encoder that refuses a value keeps its own default.
+    /// </summary>
+    private void TuneRate(IMFTransform mft)
+    {
+        SetCodecValue(mft, RateControlMode, 1); // eAVEncCommonRateControlMode_PeakConstrainedVBR
+        SetCodecValue(mft, MeanBitRate, (uint)_settings.Bitrate);
+        SetCodecValue(mft, MaxBitRate, (uint)_settings.Bitrate);
+        SetCodecValue(mft, MinQp, 22);
+    }
+
+    /// <summary>ICodecAPI::SetValue with an unsigned number; the HRESULT (encoders refuse what they do not know).</summary>
+    private static int SetCodecValue(IMFTransform mft, Guid key, uint value)
+    {
+        Guid iid = CodecApi;
+        int hr = Marshal.QueryInterface(mft.NativePointer, in iid, out IntPtr api);
+        if (hr < 0) return hr;
+        try
+        {
+            byte* variant = stackalloc byte[24];
+            new Span<byte>(variant, 24).Clear();
+            *(ushort*)variant = 19; // VT_UI4
+            *(uint*)(variant + 8) = value;
+            return ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, void*, int>)(*(void***)api)[9])(api, &key, variant);
+        }
+        finally { Marshal.Release(api); }
     }
 
     private IMFMediaType OutputType()
@@ -349,11 +407,11 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
             // Lost earlier (resolution change, secure desktop): try again; SCREEN_UNAVAILABLE makes the loop wait.
             _dup = DxgiFrameSource.Duplicate(_output!, _device!);
         }
-        // With a newer picture waiting to be encoded, only wait until it may go.
-        var sinceLast = _clock.Elapsed - _lastEncoded;
-        if (_dirty) wait = _minInterval - sinceLast;
-        if (_dirty && wait < TimeSpan.FromMilliseconds(1)) wait = TimeSpan.Zero;
+        // With a newer picture waiting to be encoded, only wait until it may go; with a still screen, until the last one is due again.
+        var now = _clock.Elapsed;
+        if (_dirty) wait = _pacer.UntilChange(now - _lastEncoded, _lastWasRepeat);
         else if (_inEncoder > 0) wait = TimeSpan.FromMilliseconds(2); // a unit is on its way: come back for it soon
+        else if (_havePicture && _pacer.UntilRepeat(now - _lastEncoded, now - _lastChange) is var due && due < wait) wait = due;
         var result = _dup.AcquireNextFrame((uint)Math.Clamp(wait.TotalMilliseconds, 0, 10_000), out var info, out IDXGIResource? resource);
         bool changed = false;
         if (result.Success)
@@ -384,16 +442,18 @@ internal sealed unsafe class H264ScreenEncoder : IVideoSource
             StatFrames++;
             _havePicture = true;
             _dirty = true;
-            _refines = 0;
+            _lastChange = _clock.Elapsed;
         }
+        now = _clock.Elapsed;
         if (_dirty)
         {
-            if (_clock.Elapsed - _lastEncoded < _minInterval - TimeSpan.FromMilliseconds(1)) { StatEarly++; return null; } // too soon: the next call encodes the newest
+            if (_pacer.UntilChange(now - _lastEncoded, _lastWasRepeat) > TimeSpan.Zero) { StatEarly++; return null; } // too soon: the next call encodes the newest
             _dirty = false;
+            _lastWasRepeat = false;
             return Encode();
         }
-        if (!_havePicture || _refines >= MaxRefines || _clock.Elapsed - _lastEncoded < Refine) return null;
-        _refines++;
+        if (!_havePicture || _pacer.UntilRepeat(now - _lastEncoded, now - _lastChange) > TimeSpan.Zero) return null;
+        _lastWasRepeat = true;
         return Encode();
     }
 
