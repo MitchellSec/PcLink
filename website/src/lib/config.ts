@@ -21,8 +21,14 @@ export const CHECKSUMS_URL = '/dl/SHA256SUMS.txt';
 
 /**
  * The ready-to-install bundle of the current release (1.0.1): Windows installer + Android app + PDF manual +
- * checksums, built by scripts/release-bundle.ps1 and published with the site (and on the GitHub release).
+ * checksums, built by scripts/release-bundle.ps1 and published on the GitHub release (the manual also with the site).
  */
 export const RELEASE_VERSION = '1.0.1';
-export const BUNDLE_URL: string | null = `/dl/PCLink-${RELEASE_VERSION}.zip`;
+/** A file of the current release on GitHub Releases (kept off the website: Vercel has storage and transfer limits). */
+export function releaseAssetUrl(repoUrl: string | null, file: string): string | null {
+  return repoUrl ? `${repoUrl}/releases/download/v${RELEASE_VERSION}/${file}` : null;
+}
+/** The Windows installer alone (149 MB) and the bundle ZIP; hidden while the repository is not public. */
+export const INSTALLER_URL = releaseAssetUrl(GITHUB_URL, `PCLink-Setup-${RELEASE_VERSION}.exe`);
+export const BUNDLE_URL = releaseAssetUrl(GITHUB_URL, `PCLink-${RELEASE_VERSION}.zip`);
 export const MANUAL_URL = `/dl/Manual-PC-Link-${RELEASE_VERSION}.pdf`;

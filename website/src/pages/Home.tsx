@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext';
+import { InstallIcon } from '../components/InstallIcon';
+import { INSTALLER_URL } from '../lib/config';
 
 export function Home() {
   const { t } = useI18n();
@@ -12,9 +14,11 @@ export function Home() {
           <h1 className="rise rise-2">{h.title}</h1>
           <p className="lead rise rise-3">{h.lead}</p>
           <div className="cta-row rise rise-4">
-            <Link className="btn btn-primary" to="/downloads">
-              {t.common.downloadWindows} <Arrow />
-            </Link>
+            {INSTALLER_URL ? (
+              <a className="btn btn-primary" href={INSTALLER_URL}><InstallIcon /> {t.downloads.installerButton}</a>
+            ) : (
+              <Link className="btn btn-primary" to="/downloads">{t.common.downloadWindows} <Arrow /></Link>
+            )}
             <Link className="btn btn-outline" to="/docs">{t.common.learnMore}</Link>
           </div>
           <ul className="facts">

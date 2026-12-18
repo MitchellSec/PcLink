@@ -33,8 +33,7 @@ $manual = Get-ChildItem (Join-Path $repo 'release') -Recurse -Filter 'Manual-PC-
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($manual) {
     Copy-Item $manual.FullName (Join-Path $dl $manual.Name)
-    # The ready-to-install bundle of the same release (installer + APK + manual + checksums).
-    Get-ChildItem $manual.DirectoryName -Filter 'PCLink-*.zip' | Copy-Item -Destination $dl
+    # The installer and the bundle ZIP are served from the GitHub release (website/src/lib/config.ts), not from Vercel.
 }
 Get-ChildItem $dl -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name

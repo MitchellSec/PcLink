@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
 import { dictionaries } from './i18n/dictionaries';
 import type { Locale } from './i18n/dictionaries';
+import { releaseAssetUrl } from './lib/config';
 
 function renderAt(path: string, locale: Locale = 'en') {
   return render(
@@ -66,6 +67,11 @@ describe('download page', () => {
     }
     expect(screen.getByText('./scripts/build-installer.ps1')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: dictionaries.en.downloads.manualButton })).toHaveAttribute('href', '/dl/Manual-PC-Link-1.0.1.pdf');
+  });
+
+  it('points the installer and the bundle at the GitHub release', () => {
+    expect(releaseAssetUrl('https://github.com/o/r', 'PCLink-Setup-1.0.1.exe')).toBe('https://github.com/o/r/releases/download/v1.0.1/PCLink-Setup-1.0.1.exe');
+    expect(releaseAssetUrl(null, 'x.exe')).toBeNull();
   });
 
   it('renders in pt-BR', () => {
